@@ -212,8 +212,8 @@
     '：播放 / 暂停当前页面的音频。': ': Play or pause audio on this page.',
     'AI 歌词转写': 'AI lyric transcription',
     '启用 AI 歌词转写（实验性）': 'Enable AI lyric transcription (experimental)',
-    '对本地音频转写出歌词，当公开歌词库查不到时可以试试。首次使用会在电脑上联网下载约 75MB 的语音识别模型，之后离线可用；转写时间可能长于歌曲本身时长，视电脑性能而定。仅桌面端可用，手机需先连接电脑。':
-      'Transcribes lyrics straight from local audio, for when the public lyrics database has nothing. The first use downloads a roughly 75MB speech-recognition model on the computer (needs internet); it works offline afterward. Transcribing can take longer than the song itself, depending on the computer. Desktop only — the phone needs to connect to a computer first.',
+    '对本地音频转写出歌词，当公开歌词库查不到时可以试试。首次使用会在电脑上联网下载约 500MB 的语音识别模型，之后离线可用；转写时间可能明显长于歌曲本身时长，视电脑性能而定；识别结果仅供参考，请人工核对后再保存。仅桌面端可用，手机需先连接电脑。':
+      'Transcribes lyrics straight from local audio, for when the public lyrics database has nothing. The first use downloads a roughly 500MB speech-recognition model on the computer (needs internet); it works offline afterward. Transcribing can take noticeably longer than the song itself, depending on the computer; treat the result as a draft and proofread it before saving. Desktop only — the phone needs to connect to a computer first.',
     'AI 生成歌词（实验性）': 'Generate lyrics with AI (experimental)',
     '需先在设置中连接电脑才能使用 AI 歌词转写（手机不支持本地转写）。': 'Connect to a computer in Settings first to use AI lyric transcription (the phone can\'t transcribe locally).',
     '请先选择本地音频文件。': 'Please choose a local audio file first.',
