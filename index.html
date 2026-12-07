@@ -191,6 +191,8 @@
               <div class="acc-body"><div style="margin-bottom:12px">
               <label for="tagLyrics" class="sr-only">歌词内容</label>
               <select id="tagLyricsFormat" aria-label="歌词来源格式" style="margin-bottom:8px"><option value="auto">自动识别</option><option value="lrc">标准 LRC</option><option value="enhanced-lrc">增强 LRC（逐词时间）</option><option value="plain">纯文本</option><option value="srt">SRT 字幕</option><option value="vtt">WebVTT 字幕</option></select>
+              <button id="aiLyricsBtn" type="button" hidden style="margin-bottom:8px">AI 生成歌词（实验性）</button>
+              <small id="aiLyricsHint" class="hint" hidden></small>
               <textarea id="tagLyrics" placeholder="可以粘贴 LRC 格式或纯文本歌词..."></textarea>
               <small id="tagLyricsSource" class="hint" aria-live="polite"></small>
               <details class="acc-sub" id="translationDetails" style="margin-top:8px">
@@ -407,6 +409,11 @@
       <div class="settings-row"><label for="discordDetailsToggle">分享作者和歌曲标题</label><input id="discordDetailsToggle" class="switch" type="checkbox" role="switch" checked></div>
       <p class="settings-about">关闭后仍会显示 MusicDesk 正在听，但不发送作者或歌曲标题。电脑端需要 Discord 桌面版正在运行；Android 需先连接运行 Discord 的电脑。</p>
       <p id="discordPresenceStatus" class="status" aria-live="polite">电脑端可直接连接 Discord；Android 端需通过已配对电脑转发。</p>
+    </section>
+    <section class="card settings-card">
+      <h2>AI 歌词转写</h2>
+      <div class="settings-row"><label for="aiLyricsToggle">启用 AI 歌词转写（实验性）</label><input id="aiLyricsToggle" class="switch" type="checkbox" role="switch"></div>
+      <p class="settings-about">对本地音频转写出歌词，当公开歌词库查不到时可以试试。首次使用会在电脑上联网下载约 75MB 的语音识别模型，之后离线可用；转写时间可能长于歌曲本身时长，视电脑性能而定。仅桌面端可用，手机需先连接电脑。</p>
     </section>
     <section class="card settings-card web-setting">
       <h2>手机配对</h2>

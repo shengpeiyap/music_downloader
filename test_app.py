@@ -1468,6 +1468,57 @@ class LanApiTests(unittest.TestCase):
             server.server_close()
             worker.join(timeout=3)
 
+    def test_api_transcribe_lyrics_endpoint(self):
+        server = create_musicdesk_server("0.0.0.0", 0, "pairing-secret-for-regression-tests")
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        boundary = "musicdesk-transcribe-boundary"
+
+        def post_multipart(parts: bytes):
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection.request(
+                "POST", "/api/transcribe_lyrics", body=parts,
+                headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            )
+            response = connection.getresponse()
+            payload = json.loads(response.read())
+            connection.close()
+            return response.status, payload
+
+        audio_part = (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"audio_file\"; filename=\"a.mp3\"\r\n"
+            "Content-Type: audio/mpeg\r\n\r\n"
+        ).encode("utf-8") + b"\x00\x00" + f"\r\n--{boundary}--\r\n".encode("utf-8")
+        empty_body = f"--{boundary}--\r\n".encode("utf-8")
+
+        try:
+            with patch("app.transcribe_lyrics_from_audio", return_value="[00:01.00]la la la") as mocked:
+                status, payload = post_multipart(audio_part)
+                self.assertEqual(status, 200)
+                self.assertEqual(payload["lyrics"], "[00:01.00]la la la")
+                mocked.assert_called_once()
+
+            with patch("app.transcribe_lyrics_from_audio", side_effect=ValueError("未能从音频中识别出歌词，请确认音频包含人声。")) as mocked:
+                status, payload = post_multipart(audio_part)
+                self.assertEqual(status, 400)
+                self.assertEqual(payload["error"], "未能从音频中识别出歌词，请确认音频包含人声。")
+
+            with patch("app.transcribe_lyrics_from_audio") as mocked:
+                status, payload = post_multipart(empty_body)
+                self.assertEqual(status, 400)
+                self.assertEqual(payload["error"], "请先选择本地音频文件。")
+                mocked.assert_not_called()
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=3)
+
+    def test_transcribe_module_keeps_faster_whisper_import_lazy(self):
+        source = (Path(__file__).parent / "desktop" / "transcribe.py").read_text(encoding="utf-8")
+        for line in source.splitlines():
+            if "import faster_whisper" in line:
+                self.assertNotEqual(line, line.lstrip(), "faster_whisper must be imported inside a function, not at module level")
+
 
 class BatchDownloadWiringTests(unittest.TestCase):
     def test_batch_ui_and_capability_are_wired(self):
