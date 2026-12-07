@@ -618,5 +618,39 @@ def make_handler(services):
                     self.send_json(400, {"error": str(exc) or "转换失败。"})
                 return
 
+            if self.path == "/api/transcribe_lyrics":
+                try:
+                    raw = self.read_request_body(services.MAX_UPLOAD, "multipart/form-data")
+                    message = services.BytesParser(policy=services.default).parsebytes(
+                        b"Content-Type: " + self.headers.get("Content-Type", "").encode("ascii", "replace") + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw
+                    )
+                    fields = {part.get_param("name", header="content-disposition"): part for part in message.iter_parts()}
+                    file_part = fields.get("audio_file")
+                    local_audio_id = str(fields["local_audio_id"].get_content()).strip() if fields.get("local_audio_id") else ""
+                    local_audio_path = services.resolve_selected_audio(self.server, local_audio_id) if local_audio_id else None
+                    if local_audio_path is not None and not services.is_loopback_address(self.client_address[0]):
+                        local_audio_path = None
+                    if local_audio_id and local_audio_path is None:
+                        raise ValueError("所选音乐文件已失效，请重新选择。")
+                    has_file = bool(file_part and file_part.get_filename())
+                    if not has_file and local_audio_path is None:
+                        raise ValueError("请先选择本地音频文件。")
+
+                    with services.tempfile.TemporaryDirectory(prefix="musicdesk-") as work:
+                        if local_audio_path is not None:
+                            source = local_audio_path
+                        else:
+                            selected_name = file_part.get_filename()
+                            suffix = services.Path(selected_name).suffix[:12]
+                            source = services.Path(work) / ("input" + suffix)
+                            source.write_bytes(file_part.get_payload(decode=True) or b"")
+                        lyrics = services.transcribe_lyrics_from_audio(source)
+                    self.send_json(200, {"lyrics": lyrics})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                except Exception:
+                    self.send_json(503, {"error": "AI 歌词转写失败，请稍后重试。"})
+                return
+
             self.send_json(404, {"error": "找不到该接口。"})
     return Handler

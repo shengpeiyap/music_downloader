@@ -210,6 +210,19 @@
     '随机播放': 'Shuffle order', '音乐资料，': 'Music details, ', '音频试听与裁剪': 'Audio Preview & Trimming',
     '首选：yt-dlp': 'Preferred: yt-dlp', '，再填入终端显示的地址和一次性配对密钥。手机与电脑需在同一 Wi‑Fi。': ', then enter the server address and one-time pairing token shown in the terminal. Your phone and computer must use the same Wi-Fi.',
     '：播放 / 暂停当前页面的音频。': ': Play or pause audio on this page.',
+    'AI 歌词转写': 'AI lyric transcription',
+    '启用 AI 歌词转写（实验性）': 'Enable AI lyric transcription (experimental)',
+    '对本地音频转写出歌词，当公开歌词库查不到时可以试试。首次使用会在电脑上联网下载约 500MB 的语音识别模型，之后离线可用；转写时间可能明显长于歌曲本身时长，视电脑性能而定；识别结果仅供参考，请人工核对后再保存。仅桌面端可用，手机需先连接电脑。':
+      'Transcribes lyrics straight from local audio, for when the public lyrics database has nothing. The first use downloads a roughly 500MB speech-recognition model on the computer (needs internet); it works offline afterward. Transcribing can take noticeably longer than the song itself, depending on the computer; treat the result as a draft and proofread it before saving. Desktop only — the phone needs to connect to a computer first.',
+    'AI 生成歌词（实验性）': 'Generate lyrics with AI (experimental)',
+    '需先在设置中连接电脑才能使用 AI 歌词转写（手机不支持本地转写）。': 'Connect to a computer in Settings first to use AI lyric transcription (the phone can\'t transcribe locally).',
+    '请先选择本地音频文件。': 'Please choose a local audio file first.',
+    '正在使用本地 AI 模型转写歌词，首次使用需下载模型，可能需要几分钟…': 'Transcribing lyrics with the local AI model. The first use needs to download the model, which can take a few minutes…',
+    'AI 歌词转写完成，请检查内容后保存。': 'AI transcription finished — please check the lyrics before saving.',
+    'AI 歌词转写功能不可用（缺少依赖）。': 'AI lyric transcription is unavailable (missing dependency).',
+    '未能从音频中识别出歌词，请确认音频包含人声。': 'No lyrics could be recognized from the audio — please check that it contains vocals.',
+    'AI 歌词转写失败，请稍后重试。': 'AI lyric transcription failed; please try again later.',
+    '所选音乐文件已失效，请重新选择。': 'The selected music file is no longer valid; please choose it again.',
   };
 
   Object.assign(translations, {
@@ -451,6 +464,7 @@
       [/^例如：3 或 3\/12$/, 'e.g. 3 or 3/12'],
       [/^例如：(.+)$/, 'e.g. $1'],
       [/^MusicBrainz 搜索失败（(.+)）；yt-dlp 备用搜索也失败（(.+)）。$/, 'MusicBrainz search failed ($1); the yt-dlp fallback search also failed ($2).'],
+      [/^AI 歌词转写失败：(.+)$/, 'AI lyric transcription failed: $1'],
       [/^导出成功，已保存为 (.+)$/, 'Exported and saved as $1'],
       [/^本机封装完成，已保存为 (.+)$/, 'Packaged on this device and saved as $1'],
       [/^转换完成，已保存为 (.+)$/, 'Conversion finished and saved as $1'],

@@ -32,6 +32,7 @@ from desktop.lyrics import LyricsService
 from desktop.metadata import MetadataService
 from desktop.server import make_handler
 from desktop.tagging import TaggingService
+from desktop.transcribe import TranscribeService
 from desktop import discord_presence
 from musicdesk_core import batch as batch_queue
 from musicdesk_core import (
@@ -55,6 +56,7 @@ _metadata_service = MetadataService(sys.modules[__name__])
 _lyrics_service = LyricsService(sys.modules[__name__])
 _downloads_service = DownloadsService(sys.modules[__name__])
 _tagging_service = TaggingService(sys.modules[__name__])
+_transcribe_service = TranscribeService(sys.modules[__name__])
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 FORMATS = {"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac", "ogg": "audio/ogg", "m4a": "audio/mp4"}
@@ -260,6 +262,10 @@ def fetch_lrc_lyrics(title: str, artist: str) -> str:
 
 def search_lrc_track(title: str, artist: str) -> dict | None:
     return _lyrics_service.search_lrc_track(title, artist)
+
+
+def transcribe_lyrics_from_audio(path) -> str:
+    return _transcribe_service.transcribe_to_lrc(path)
 
 
 

@@ -136,6 +136,10 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
 
 歌词、封面、候选列表都是锦上添花：失败时给提示或留空，音频照常下载和保存。
 
+### 3.7a AI 歌词转写（本地 Whisper，仅桌面端）
+
+`/api/transcribe_lyrics`（`desktop/transcribe.py`）用本地 `faster-whisper`（`small` 模型）对音频转写歌词，供 LRCLIB 查不到时手动试一试；在设置页按开关选择开启，编辑页按钮手动触发，不会自动跑在下载流程里。模型首次使用时联网下载（约 500MB），之后离线可用，便携版不打包模型。最初用的是 `tiny`，但真机测试发现它对着唱歌（尤其带转音的日语歌）识别出来的歌词和原词差异很大，换成 `small` 后明显好转；即便如此，转写结果也只是草稿，不保证准确，编辑页的提示文案要求用户校对后再保存。`desktop/transcribe.py` 里 `faster_whisper` 必须在方法内部按需 import，不能放在模块顶层，否则没用到这功能时也要付 ctranslate2 的导入开销，甚至没装这个重依赖时直接导入失败。`build_windows.bat` 相应加了 `--collect-all faster_whisper --collect-all ctranslate2`。Android 端没有对应的 `AndroidMusic` 桥接方法，只能在手机配对电脑后，通过现有的 `/api/*` 转发机制使用；未配对时编辑页按钮直接隐藏。`requirements.txt` 把 `av` 锁在 `<19`：`faster-whisper` 自己只声明 `av>=11` 没有上限，而最新的 PyAV（19.x）把 `av.open()` 的 `metadata_errors` 参数删掉了，faster-whisper 1.2.1 还在传这个参数，装到 19.x 会导致转写 100% 报错（表现为 `/api/transcribe_lyrics` 一直 400，错误信息里有 `metadata_errors`）。
+
 ### 3.8 安全边界
 
 - 局域网模式一定要有配对令牌：

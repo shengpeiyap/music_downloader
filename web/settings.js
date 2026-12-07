@@ -37,7 +37,10 @@ function updateApiConnectionMessage(connected, message = '') {
   $('androidCustomNote').firstChild.textContent = connected
     ? '已连接电脑：封装与格式转换会在电脑完成后回传；所选音频将通过配对的局域网连接发送到电脑。'
     : '未连接电脑：选择本地音频后，可在手机本机编辑标签、裁剪、转换格式并封装导出。';
+  if (window.updateAiLyricsVisibility) window.updateAiLyricsVisibility();
 }
+
+function aiLyricsSettingEnabled() { return localStorage.getItem('musicdesk-ai-lyrics') === '1'; }
 
 function updateAndroidApiGates() {
   if (!window.AndroidMusic) return;
@@ -202,6 +205,12 @@ function initSettings() {
   discordToggle.addEventListener('change', () => {
     localStorage.setItem('musicdesk-discord-presence', discordToggle.checked ? '1' : '0');
     window.syncDiscordPresence(true);
+  });
+  const aiLyricsToggle = $('aiLyricsToggle');
+  aiLyricsToggle.checked = aiLyricsSettingEnabled();
+  aiLyricsToggle.addEventListener('change', () => {
+    localStorage.setItem('musicdesk-ai-lyrics', aiLyricsToggle.checked ? '1' : '0');
+    if (window.updateAiLyricsVisibility) window.updateAiLyricsVisibility();
   });
   discordDetailsToggle.addEventListener('change', () => {
     localStorage.setItem('musicdesk-discord-share-details', discordDetailsToggle.checked ? '1' : '0');

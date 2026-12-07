@@ -753,6 +753,53 @@ window.onAndroidCustomPackageComplete = (error, filename) => {
   $('customStatus').textContent = friendlyMessage(error) || `本机封装完成，已保存为 ${filename}`;
 };
 
+// Local Whisper transcription is desktop-only; the phone can only reach it by relaying through
+// a paired desktop's API (there is no native Android bridge method for this feature).
+function updateAiLyricsVisibility() {
+  const btn = $('aiLyricsBtn'), hint = $('aiLyricsHint');
+  if (!aiLyricsSettingEnabled()) {
+    btn.hidden = true;
+    hint.hidden = true;
+  } else if (window.AndroidMusic && !androidApiConnected) {
+    btn.hidden = true;
+    hint.hidden = false;
+    hint.textContent = '需先在设置中连接电脑才能使用 AI 歌词转写（手机不支持本地转写）。';
+  } else {
+    btn.hidden = false;
+    hint.hidden = true;
+  }
+}
+window.updateAiLyricsVisibility = updateAiLyricsVisibility;
+updateAiLyricsVisibility();
+
+$('aiLyricsBtn').addEventListener('click', async () => {
+  const audioFile = $('customAudioInput').files[0];
+  const desktopAudio = selectedDesktopCustomAudio;
+  if (!audioFile && !desktopAudio) {
+    $('customStatus').textContent = '请先选择本地音频文件。';
+    return;
+  }
+  $('aiLyricsBtn').disabled = true;
+  $('customStatus').textContent = '正在使用本地 AI 模型转写歌词，首次使用需下载模型，可能需要几分钟…';
+  try {
+    const formData = new FormData();
+    if (audioFile) formData.append('audio_file', audioFile);
+    if (desktopAudio) formData.append('local_audio_id', desktopAudio.url.split('/').pop());
+    const response = await requestMusicDeskApi('/api/transcribe_lyrics', {method: 'POST', body: formData});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || 'AI 歌词转写失败');
+    customSelectedLyricKey = '';
+    $('tagLyrics').value = result.lyrics || '';
+    $('tagLyricsFormat').value = 'lrc';
+    renderCustomLyricsPreview();
+    $('customStatus').textContent = 'AI 歌词转写完成，请检查内容后保存。';
+  } catch (err) {
+    $('customStatus').textContent = friendlyMessage(err);
+  } finally {
+    $('aiLyricsBtn').disabled = false;
+  }
+});
+
 // Tells the person which tag fields of the chosen file hold lyrics (e.g. "ID3 USLT + ID3 SYLT")
 // and whether those lyrics carry LRC timestamps.
 function showEmbeddedLyricsSource(data) {
