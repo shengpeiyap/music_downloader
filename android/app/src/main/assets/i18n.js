@@ -402,6 +402,16 @@
     '无法开始批量下载。': 'Could not start the batch download.',
     '读取播放列表失败。': 'Failed to read the playlist.',
     '批量任务状态读取失败。': 'Failed to read the batch job status.',
+    '请输入有效的播放列表链接。': 'Please enter a valid playlist link.',
+    '批量下载目前支持 YouTube / YouTube Music 的播放列表链接，以及 Spotify 播放列表/专辑链接（https）。':
+      'Batch download currently supports YouTube/YouTube Music playlist links, as well as Spotify playlist/album links (https).',
+    '请粘贴 Spotify 播放列表或专辑链接（地址里包含 /playlist/ 或 /album/）。':
+      'Please paste a Spotify playlist or album link (the address contains /playlist/ or /album/).',
+    '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或不存在）。':
+      'No downloadable tracks were found (the Spotify playlist/album may be private or may not exist).',
+    '解析 Spotify 曲目信息失败。': 'Failed to parse the Spotify track information.',
+    '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或为空）。':
+      'No downloadable tracks were found (the Spotify playlist/album may be private or empty).',
   });
   Object.assign(translations, {
     '显示歌词译文（双语歌词）': 'Show lyric translations (bilingual lyrics)',

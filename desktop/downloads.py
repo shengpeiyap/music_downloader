@@ -11,8 +11,11 @@ class DownloadsService:
         self.services = services
 
     def list_playlist_entries(self, url: str) -> dict:
-        """List a YouTube / YouTube Music playlist without downloading anything."""
-        playlist_url = self.services.batch_queue.parse_playlist_url(url)['url']
+        """List a YouTube / YouTube Music playlist, or a Spotify playlist/album, without downloading anything."""
+        parsed = self.services.batch_queue.parse_playlist_url(url)
+        if parsed.get('kind') in ('spotify-playlist', 'spotify-album'):
+            return self._list_spotify_tracks(parsed['url'])
+        playlist_url = parsed['url']
         command = self.services.find_executable('yt-dlp') + self.services.get_ytdlp_js_runtime_args() + ['--flat-playlist', '--dump-json', '--no-warnings', '--playlist-end', str(self.services.batch_queue.MAX_BATCH_TRACKS), playlist_url]
         process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=120)
         entries, title = ([], '')
@@ -30,13 +33,53 @@ class DownloadsService:
             raise ValueError(' '.join(details[-2:])[-300:] or '没有读取到可下载的曲目（播放列表可能是私有的或为空）。')
         return {'title': title, 'entries': entries}
 
+    def _list_spotify_tracks(self, url: str) -> dict:
+        """List a Spotify playlist/album's tracks via spotdl's own bundled API client.
+
+        spotdl ships its own Spotify API credentials, so this needs no Developer Dashboard app
+        or Premium account from us or the user — only the catalog browse used by ``save`` is
+        affected, same as the already-working single-track ``fetch_with_spotdl`` download path.
+        ``save`` only reads Spotify's metadata (title/artist/duration/cover art); it does not
+        resolve a YouTube match, which keeps listing fast even for a large playlist.
+        """
+        with self.services.tempfile.TemporaryDirectory(prefix='musicdesk-spotdl-list-') as temp_dir:
+            save_path = self.services.Path(temp_dir) / 'list.spotdl'
+            command = self.services.find_executable('spotdl') + ['save', url, '--save-file', str(save_path)]
+            process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=120)
+            if not save_path.exists():
+                details = (process.stdout + process.stderr).strip().splitlines()
+                raise ValueError(' '.join(details[-2:])[-300:] or '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或不存在）。')
+            try:
+                raw_tracks = self.services.json.loads(save_path.read_text(encoding='utf-8'))
+            except Exception as exc:
+                raise ValueError('解析 Spotify 曲目信息失败。') from exc
+        if not isinstance(raw_tracks, list):
+            raw_tracks = []
+        max_tracks = self.services.batch_queue.MAX_BATCH_TRACKS
+        entries, title = ([], '')
+        for raw in raw_tracks[:max_tracks]:
+            if not isinstance(raw, dict):
+                continue
+            title = title or str(raw.get('list_name') or '')
+            entry = self.services.batch_queue.clean_spotify_track_entry(raw)
+            if entry:
+                entries.append(entry)
+        if not entries:
+            raise ValueError('没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或为空）。')
+        return {'title': title, 'entries': entries}
+
     def process_batch_track(self, track: dict, options: dict, dest_dir: Path) -> Path:
         """Download one playlist entry, tag it, and move the finished file into dest_dir."""
-        video_url = self.services.parse_share_url(f"https://www.youtube.com/watch?v={track['id']}")['url']
         title, artist = (track['title'], track['artist'])
+        if track.get('source') == 'spotify':
+            # spotdl resolves the actual YouTube match and downloads it; rebuild the canonical
+            # track URL from the already-validated id rather than trusting a client-echoed URL.
+            video_url, engine = f"https://open.spotify.com/track/{track['id']}", 'spotdl'
+        else:
+            video_url, engine = self.services.parse_share_url(f"https://www.youtube.com/watch?v={track['id']}")['url'], 'ytdlp'
         export_format, bitrate = (options['format'], options['bitrate'])
         with self.services.tempfile.TemporaryDirectory(prefix='musicdesk-batch-dl-') as temp_dir:
-            downloaded_file, _source = self.services.fetch_media_stream(video_url, title, artist, 'ytdlp', temp_dir)
+            downloaded_file, _source = self.services.fetch_media_stream(video_url, title, artist, engine, temp_dir)
             cover_path = self.services.Path(temp_dir) / 'cover.jpg'
             try:
                 cover_path.write_bytes(self.services.crop_yt_padding_smart(self.services.fetch_thumbnail(self.services.validate_thumbnail_url(track['thumbnail']))))

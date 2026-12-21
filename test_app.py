@@ -1346,6 +1346,39 @@ class FetchMediaStreamTests(unittest.TestCase):
         self.assertEqual(result, downloaded)
         self.assertEqual(source_url, "")
 
+    def test_process_batch_track_spotify_source_uses_spotdl_via_track_url(self):
+        import app
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = Path(directory) / "result.mp3"
+            result_file.write_bytes(b"audio")
+            track = {"id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song", "artist": "Artist",
+                      "duration": 200, "thumbnail": "https://i.scdn.co/image/abc", "source": "spotify"}
+            with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
+                 patch("app.crop_yt_padding_smart", return_value=b"cover"), \
+                 patch("app.fetch_thumbnail", return_value=b"cover"), \
+                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.process_and_export_media", return_value=result_file):
+                app.process_batch_track(track, {"format": "mp3", "bitrate": "192"}, Path(directory))
+        self.assertEqual(fetch.call_args.args[0], "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
+        self.assertEqual(fetch.call_args.args[3], "spotdl")
+
+    def test_list_playlist_entries_routes_spotify_urls_to_spotdl(self):
+        import app
+        with patch("app.find_executable", return_value=["spotdl"]) as find_exec:
+            def mock_run(cmd, **kwargs):
+                save_path = Path(cmd[cmd.index("--save-file") + 1])
+                save_path.write_text(json.dumps([
+                    {"name": "Song", "song_id": "4cOdK2wGLETKBW3PvgPWqT", "artists": ["Artist"],
+                     "duration": 200, "cover_url": "https://i.scdn.co/image/abc", "list_name": "My Album"},
+                ]), encoding="utf-8")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            with patch("app.subprocess.run", side_effect=mock_run):
+                result = app.list_playlist_entries("https://open.spotify.com/album/31JQweeO9WbTQo3TtNUUTh")
+        find_exec.assert_called_with("spotdl")
+        self.assertEqual(result["title"], "My Album")
+        self.assertEqual(len(result["entries"]), 1)
+        self.assertEqual(result["entries"][0]["source"], "spotify")
+
 
 class LanApiTests(unittest.TestCase):
     def test_http_handler_is_exported_from_compatibility_entry(self):

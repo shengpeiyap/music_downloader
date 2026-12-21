@@ -190,6 +190,7 @@ $('youtubePreviewBtn').addEventListener('click', () => {
 });
 
 const PLAYLIST_URL_RE = /^https:\/\/(?:music\.|www\.)?youtube\.com\/playlist\?(?:[^#]*&)?list=[A-Za-z0-9_-]{10,64}/i;
+const SPOTIFY_PLAYLIST_URL_RE = /^https:\/\/(?:www\.)?(?:open\.)?spotify\.com\/(?:playlist|album)\/[A-Za-z0-9]{22}(?:[?#].*)?$/i;
 let batchEntries = [], batchJobId = '', batchTimer = null;
 function resetBatchPanel() {
   clearTimeout(batchTimer); batchTimer = null; batchJobId = ''; batchEntries = [];
@@ -339,7 +340,7 @@ async function loadCandidates(query) {
 
 $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('lookupBtn').disabled = true;
   const lookupValue = $('share').value.trim();
-  if (PLAYLIST_URL_RE.test(lookupValue)) {
+  if (PLAYLIST_URL_RE.test(lookupValue) || SPOTIFY_PLAYLIST_URL_RE.test(lookupValue)) {
     $('result').style.display = 'none';
     if (window.AndroidMusic) { resetBatchPanel(); $('lookupStatus').textContent = '批量下载暂时只支持电脑网页端。'; $('lookupBtn').disabled = false; return; }
     $('lookupStatus').textContent = '正在读取播放列表…';

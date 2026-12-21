@@ -140,6 +140,10 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
 
 `/api/transcribe_lyrics`（`desktop/transcribe.py`）用本地 `faster-whisper`（`small` 模型）对音频转写歌词，供 LRCLIB 查不到时手动试一试；在设置页按开关选择开启，编辑页按钮手动触发，不会自动跑在下载流程里。模型首次使用时联网下载（约 500MB），之后离线可用，便携版不打包模型。最初用的是 `tiny`，但真机测试发现它对着唱歌（尤其带转音的日语歌）识别出来的歌词和原词差异很大，换成 `small` 后明显好转；即便如此，转写结果也只是草稿，不保证准确，编辑页的提示文案要求用户校对后再保存。`desktop/transcribe.py` 里 `faster_whisper` 必须在方法内部按需 import，不能放在模块顶层，否则没用到这功能时也要付 ctranslate2 的导入开销，甚至没装这个重依赖时直接导入失败。`build_windows.bat` 相应加了 `--collect-all faster_whisper --collect-all ctranslate2`。Android 端没有对应的 `AndroidMusic` 桥接方法，只能在手机配对电脑后，通过现有的 `/api/*` 转发机制使用；未配对时编辑页按钮直接隐藏。`requirements.txt` 把 `av` 锁在 `<19`：`faster-whisper` 自己只声明 `av>=11` 没有上限，而最新的 PyAV（19.x）把 `av.open()` 的 `metadata_errors` 参数删掉了，faster-whisper 1.2.1 还在传这个参数，装到 19.x 会导致转写 100% 报错（表现为 `/api/transcribe_lyrics` 一直 400，错误信息里有 `metadata_errors`）。
 
+### 3.7b 批量下载支持 Spotify 播放列表/专辑
+
+批量下载（粘贴框，不是单曲搜索框——那边仍然只靠 Spotify oEmbed/嵌入页解析单曲，没有改）现在也能粘贴 Spotify 播放列表/专辑链接，和已有的 YouTube 播放列表链接走同一套批量选择 UI。曲目列表靠 `spotdl save <url> --save-file ...`（`desktop/downloads.py` 的 `_list_spotify_tracks`）读取——`save` 只拉 Spotify 元数据（标题/作者/时长/封面），不做 YouTube 匹配，所以列表很快；下载时才按曲目各自的 `https://open.spotify.com/track/<id>` 交给已有的 `fetch_with_spotdl`（跟单曲下载走的是同一条路）去匹配 YouTube 音源并下载。**这条路线不需要任何 Spotify Developer 凭据或环境变量**——`spotdl` 自带的 API 客户端够用：我们一开始试过让用户自己在 Spotify Developer Dashboard 建应用、用 Client Credentials 模式直连 Web API，结果撞上 Spotify 2025 年新加的限制——没有 Premium 的账号，应用的 Web API 访问会被整个封掉（哪怕只是读公开数据），这条路对大多数人根本走不通，所以改成了现在这套完全复用 `spotdl` 的做法，连这段历史都不用再踩一遍。
+
 ### 3.8 安全边界
 
 - 局域网模式一定要有配对令牌：

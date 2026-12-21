@@ -21,21 +21,32 @@ JOB_TTL_SECONDS = 60 * 60
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _LIST_ID = re.compile(r"[A-Za-z0-9_-]{10,64}")
 _YOUTUBE_HOSTS = {"music.youtube.com", "youtube.com", "www.youtube.com"}
+_SPOTIFY_HOSTS = {"open.spotify.com", "spotify.com", "www.spotify.com"}
+_SPOTIFY_ID = re.compile(r"[A-Za-z0-9]{22}")
 _SAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 
 def parse_playlist_url(raw: str) -> dict:
-    """Accept only https YouTube / YouTube Music playlist links and return a canonical URL."""
+    """Accept an https YouTube/YouTube Music playlist link, or a Spotify playlist/album link."""
     try:
         parts = urllib.parse.urlsplit(str(raw).strip())
     except ValueError as exc:
-        raise ValueError("请输入有效的 YouTube Music 播放列表链接。") from exc
-    if parts.scheme != "https" or (parts.hostname or "").lower() not in _YOUTUBE_HOSTS:
-        raise ValueError("批量下载目前支持 YouTube / YouTube Music 的播放列表链接（https）。")
+        raise ValueError("请输入有效的播放列表链接。") from exc
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https":
+        raise ValueError("批量下载目前支持 YouTube / YouTube Music 的播放列表链接，以及 Spotify 播放列表/专辑链接（https）。")
+    if host in _SPOTIFY_HOSTS:
+        match = re.fullmatch(r"/(playlist|album)/([A-Za-z0-9]{22})/*", parts.path)
+        if match:
+            kind, spotify_id = match.group(1), match.group(2)
+            return {"id": spotify_id, "url": f"https://open.spotify.com/{kind}/{spotify_id}", "kind": f"spotify-{kind}"}
+        raise ValueError("请粘贴 Spotify 播放列表或专辑链接（地址里包含 /playlist/ 或 /album/）。")
+    if host not in _YOUTUBE_HOSTS:
+        raise ValueError("批量下载目前支持 YouTube / YouTube Music 的播放列表链接，以及 Spotify 播放列表/专辑链接（https）。")
     list_id = urllib.parse.parse_qs(parts.query).get("list", [""])[0]
     if parts.path != "/playlist" or not _LIST_ID.fullmatch(list_id):
         raise ValueError("请粘贴播放列表链接（地址里包含 /playlist?list=…）。")
-    return {"id": list_id, "url": f"https://www.youtube.com/playlist?list={list_id}"}
+    return {"id": list_id, "url": f"https://www.youtube.com/playlist?list={list_id}", "kind": "youtube"}
 
 
 def is_playlist_url(raw: str) -> bool:
@@ -76,6 +87,39 @@ def clean_playlist_entry(entry: dict) -> dict | None:
         "artist": (artist or "未知艺人")[:256],
         "duration": duration,
         "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+        "source": "youtube",
+    }
+
+
+def clean_spotify_track_entry(entry: dict) -> dict | None:
+    """Turn one of spotdl's ``.spotdl``-shaped track records into the queue's flat shape.
+
+    Also accepts this function's own previously-cleaned output (title/artist/duration/thumbnail
+    already flat under those same keys), since ``/api/batch`` re-cleans track dicts the browser
+    echoes back from an earlier ``/api/playlist`` response, not just spotdl's raw records.
+    """
+    if not isinstance(entry, dict):
+        return None
+    track_id = str(entry.get("song_id") or entry.get("id") or "")
+    if not _SPOTIFY_ID.fullmatch(track_id):
+        return None
+    title = str(entry.get("name") or entry.get("title") or "").strip()
+    if not title:
+        return None
+    artist = str(entry.get("artist") or "").strip()
+    if not artist and isinstance(entry.get("artists"), list) and entry["artists"]:
+        artist = ", ".join(str(item).strip() for item in entry["artists"] if str(item).strip())
+    try:
+        duration = int(float(entry.get("duration") or 0))
+    except (TypeError, ValueError):
+        duration = 0
+    return {
+        "id": track_id,
+        "title": title[:256],
+        "artist": (artist or "未知艺人")[:256],
+        "duration": duration,
+        "thumbnail": str(entry.get("cover_url") or entry.get("thumbnail") or ""),
+        "source": "spotify",
     }
 
 

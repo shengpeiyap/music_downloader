@@ -277,7 +277,10 @@ def make_handler(services):
                         raise ValueError("tracks 必须是列表。")
                     tracks, seen = [], set()
                     for raw in raw_tracks:
-                        entry = services.batch_queue.clean_playlist_entry(raw if isinstance(raw, dict) else {})
+                        cleaner = (services.batch_queue.clean_spotify_track_entry
+                                   if isinstance(raw, dict) and raw.get("source") == "spotify"
+                                   else services.batch_queue.clean_playlist_entry)
+                        entry = cleaner(raw if isinstance(raw, dict) else {})
                         if entry and entry["id"] not in seen:
                             seen.add(entry["id"])
                             tracks.append(entry)

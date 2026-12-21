@@ -26,8 +26,36 @@ class BatchTests(unittest.TestCase):
     def test_clean_entry(self):
         e = batch.clean_playlist_entry({"id": "abcdefghijk", "title": "Foo - Bar", "uploader": "X - Topic"})
         self.assertEqual((e["artist"], e["title"]), ("Foo", "Bar"))
+        self.assertEqual(e["source"], "youtube")
         self.assertIsNone(batch.clean_playlist_entry({"id": "bad", "title": "t"}))
         self.assertIsNone(batch.clean_playlist_entry({"id": "abcdefghijk", "title": "[Private video]"}))
+
+    def test_parse_playlist_url_spotify(self):
+        pl = batch.parse_playlist_url("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc123")
+        self.assertEqual(pl, {"id": "37i9dQZF1DXcBWIGoYBM5M", "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", "kind": "spotify-playlist"})
+        al = batch.parse_playlist_url("https://open.spotify.com/album/31JQweeO9WbTQo3TtNUUTh")
+        self.assertEqual((al["kind"], al["id"]), ("spotify-album", "31JQweeO9WbTQo3TtNUUTh"))
+        for bad in ("https://open.spotify.com/track/31JQweeO9WbTQo3TtNUUTh",
+                    "https://open.spotify.com/playlist/tooshort",
+                    "http://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"):
+            with self.assertRaises(ValueError):
+                batch.parse_playlist_url(bad)
+
+    def test_clean_spotify_track_entry(self):
+        raw = {
+            "name": "Song Title", "song_id": "4cOdK2wGLETKBW3PvgPWqT",
+            "artists": ["Artist A", "Artist B"], "duration": 215,
+            "cover_url": "https://i.scdn.co/image/abc",
+        }
+        e = batch.clean_spotify_track_entry(raw)
+        self.assertEqual(e, {
+            "id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song Title", "artist": "Artist A, Artist B",
+            "duration": 215, "thumbnail": "https://i.scdn.co/image/abc", "source": "spotify",
+        })
+        self.assertIsNone(batch.clean_spotify_track_entry({"song_id": "tooshort", "name": "x"}))
+        self.assertIsNone(batch.clean_spotify_track_entry({"song_id": "4cOdK2wGLETKBW3PvgPWqT", "name": ""}))
+        # /api/batch re-cleans its own previously-cleaned shape (round-tripped from the browser).
+        self.assertEqual(batch.clean_spotify_track_entry(e), e)
 
     def test_queue_skips_failures_dedupes_names_and_zips(self):
         def process(t, opts, dest):
@@ -101,6 +129,18 @@ class BatchEndpointTests(unittest.TestCase):
             s, b = call("GET", f"/api/batch/{jid}/zip"); self.assertEqual(s, 200)
             self.assertTrue(b.startswith(b"PK"))
             s, _ = call("GET", "/api/batch/" + "0" * 32); self.assertEqual(s, 404)
+            spotify_track = {
+                "id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song Title", "artist": "Artist A",
+                "duration": 200, "thumbnail": "https://i.scdn.co/image/abc", "source": "spotify",
+            }
+            s, b = call("POST", "/api/batch", {"tracks": [spotify_track], "format": "mp3", "bitrate": "192"})
+            self.assertEqual(s, 200)
+            jid = json.loads(b)["job_id"]
+            for _ in range(100):
+                s, b = call("GET", f"/api/batch/{jid}")
+                if json.loads(b)["state"] == "done": break
+                time.sleep(0.05)
+            self.assertEqual(json.loads(b)["succeeded"], 1)
         finally:
             app.process_batch_track, app.list_playlist_entries = orig_proc, orig_list
             server.shutdown(); server.server_close()
