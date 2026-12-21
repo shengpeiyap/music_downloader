@@ -129,8 +129,14 @@ def make_handler(services):
             self.send_header("Content-Length", str(size))
             self.send_api_cors_headers()
             self.end_headers()
-            with job.zip_path.open("rb") as handle:
-                services.shutil.copyfileobj(handle, self.wfile)
+            try:
+                with job.zip_path.open("rb") as handle:
+                    services.shutil.copyfileobj(handle, self.wfile)
+            except (ConnectionError, OSError):
+                # The browser dropped the connection mid-download (closed the tab, cancelled the
+                # request, antivirus interference, …) — not our bug, nothing to recover here.
+                print(f"[MusicDesk] 浏览器在下载压缩包时断开了连接（任务 {job_id}）。")
+                services.sys.stdout.flush()
 
         def do_GET(self):
             if self.reject_invalid_request():
