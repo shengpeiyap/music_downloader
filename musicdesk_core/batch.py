@@ -241,3 +241,69 @@ class BatchManager:
             return False
         job.cancel_event.set()
         return True
+
+
+class ListingJob:
+    """One playlist/album listing lookup, run in the background.
+
+    Resolving a Spotify playlist's tracks (spotdl) can take several seconds per track, far past any
+    single request's reasonable timeout for a 100+ track list, so this runs off the request thread and
+    the caller polls ``snapshot()`` instead of blocking on one HTTP response.
+    """
+
+    def __init__(self, url: str):
+        self.id = uuid.uuid4().hex
+        self.url = url
+        self.state = "queued"  # queued | running | done | error
+        self.result: dict | None = None
+        self.error = ""
+        self.created = time.time()
+        self.lock = threading.Lock()
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            out = {"id": self.id, "state": self.state}
+            if self.state == "done" and self.result:
+                out.update(self.result)
+            elif self.state == "error":
+                out["error"] = self.error
+            return out
+
+    def run(self, list_fn: Callable[[str], dict]) -> None:
+        with self.lock:
+            self.state = "running"
+        try:
+            result = list_fn(self.url)
+            with self.lock:
+                self.result = result
+                self.state = "done"
+        except Exception as exc:
+            with self.lock:
+                self.error = str(exc)[:300] or "读取播放列表失败。"
+                self.state = "error"
+
+
+class ListingManager:
+    """Forgets finished listing jobs after an hour; unlike BatchManager, several can run at once."""
+
+    def __init__(self):
+        self._jobs: dict[str, ListingJob] = {}
+        self._lock = threading.Lock()
+
+    def prune(self) -> None:
+        with self._lock:
+            for job_id, job in list(self._jobs.items()):
+                if job.state in {"done", "error"} and time.time() - job.created > JOB_TTL_SECONDS:
+                    del self._jobs[job_id]
+
+    def start(self, url: str, list_fn: Callable[[str], dict]) -> ListingJob:
+        self.prune()
+        job = ListingJob(url)
+        with self._lock:
+            self._jobs[job.id] = job
+        threading.Thread(target=job.run, args=(list_fn,), daemon=True).start()
+        return job
+
+    def get(self, job_id: str) -> ListingJob | None:
+        with self._lock:
+            return self._jobs.get(job_id)

@@ -99,6 +99,17 @@ class BatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mgr.start([track(0)] * (batch.MAX_BATCH_TRACKS + 1), {}, lambda *a: None)
 
+    def test_listing_job_reports_result_and_error(self):
+        mgr = batch.ListingManager()
+        ok_job = mgr.start("u1", lambda url: {"title": "PL", "entries": [track(0)]})
+        bad_job = mgr.start("u2", lambda url: (_ for _ in ()).throw(ValueError("boom")))
+        end = time.time() + 5
+        while {ok_job.state, bad_job.state} & {"queued", "running"} and time.time() < end:
+            time.sleep(0.02)
+        self.assertEqual(ok_job.snapshot(), {"id": ok_job.id, "state": "done", "title": "PL", "entries": [track(0)]})
+        self.assertEqual(bad_job.snapshot(), {"id": bad_job.id, "state": "error", "error": "boom"})
+        self.assertIsNone(mgr.get("missing"))
+
 
 class BatchEndpointTests(unittest.TestCase):
     def test_endpoints(self):
@@ -116,8 +127,16 @@ class BatchEndpointTests(unittest.TestCase):
             def call(method, path, body=None):
                 c.request(method, path, body=json.dumps(body) if body is not None else None, headers={"Content-Type": "application/json"})
                 r = c.getresponse(); return r.status, r.read()
-            s, b = call("POST", "/api/playlist", {"url": "https://music.youtube.com/playlist?list=PLabcdefghijk123"})
-            self.assertEqual(s, 200); self.assertEqual(len(json.loads(b)["entries"]), 2)
+            s, b = call("POST", "/api/playlist/start", {"url": "https://music.youtube.com/playlist?list=PLabcdefghijk123"})
+            self.assertEqual(s, 200)
+            listing_jid = json.loads(b)["job_id"]
+            for _ in range(100):
+                s, b = call("GET", f"/api/playlist/{listing_jid}")
+                if json.loads(b)["state"] in ("done", "error"): break
+                time.sleep(0.05)
+            self.assertEqual(json.loads(b)["state"], "done")
+            self.assertEqual(len(json.loads(b)["entries"]), 2)
+            s, _ = call("GET", "/api/playlist/" + "0" * 32); self.assertEqual(s, 404)
             s, _ = call("POST", "/api/batch", {"tracks": "nope"}); self.assertEqual(s, 400)
             s, b = call("POST", "/api/batch", {"tracks": [track(0), track(1)], "format": "mp3", "bitrate": "192"})
             self.assertEqual(s, 200); jid = json.loads(b)["job_id"]

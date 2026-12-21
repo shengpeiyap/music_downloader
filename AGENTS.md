@@ -142,7 +142,9 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
 
 ### 3.7b 批量下载支持 Spotify 播放列表/专辑
 
-批量下载（粘贴框，不是单曲搜索框——那边仍然只靠 Spotify oEmbed/嵌入页解析单曲，没有改）现在也能粘贴 Spotify 播放列表/专辑链接，和已有的 YouTube 播放列表链接走同一套批量选择 UI。曲目列表靠 `spotdl save <url> --save-file ...`（`desktop/downloads.py` 的 `_list_spotify_tracks`）读取——`save` 只拉 Spotify 元数据（标题/作者/时长/封面），不做 YouTube 匹配，所以列表很快；下载时才按曲目各自的 `https://open.spotify.com/track/<id>` 交给已有的 `fetch_with_spotdl`（跟单曲下载走的是同一条路）去匹配 YouTube 音源并下载。**这条路线不需要任何 Spotify Developer 凭据或环境变量**——`spotdl` 自带的 API 客户端够用：我们一开始试过让用户自己在 Spotify Developer Dashboard 建应用、用 Client Credentials 模式直连 Web API，结果撞上 Spotify 2025 年新加的限制——没有 Premium 的账号，应用的 Web API 访问会被整个封掉（哪怕只是读公开数据），这条路对大多数人根本走不通，所以改成了现在这套完全复用 `spotdl` 的做法，连这段历史都不用再踩一遍。
+批量下载（粘贴框，不是单曲搜索框——那边仍然只靠 Spotify oEmbed/嵌入页解析单曲，没有改）现在也能粘贴 Spotify 播放列表/专辑链接，和已有的 YouTube 播放列表链接走同一套批量选择 UI。曲目列表靠 `spotdl save <url> --save-file ...`（`desktop/downloads.py` 的 `_list_spotify_tracks`）读取——`save` 只拉 Spotify 元数据（标题/作者/时长/封面），不做 YouTube 匹配；下载时才按曲目各自的 `https://open.spotify.com/track/<id>` 交给已有的 `fetch_with_spotdl`（跟单曲下载走的是同一条路）去匹配 YouTube 音源并下载。**这条路线不需要任何 Spotify Developer 凭据或环境变量**——`spotdl` 自带的 API 客户端够用：我们一开始试过让用户自己在 Spotify Developer Dashboard 建应用、用 Client Credentials 模式直连 Web API，结果撞上 Spotify 2025 年新加的限制——没有 Premium 的账号，应用的 Web API 访问会被整个封掉（哪怕只是读公开数据），这条路对大多数人根本走不通，所以改成了现在这套完全复用 `spotdl` 的做法，连这段历史都不用再踩一遍。
+
+**`spotdl save` 读取曲目元数据并不快**：实测它对每首歌单独请求详情，平均每首 4-5 秒，`--threads` 基本没用（应该是只管下载并发，不管元数据抓取）；一个 49 首的真实播放列表读完花了将近 4 分钟。所以播放列表读取（`/api/playlist/start` + 轮询 `/api/playlist/<job_id>`）跟下载任务（`/api/batch`）一样走的是后台任务 + 轮询（`musicdesk_core/batch.py` 的 `ListingJob`/`ListingManager`），不是一次同步 HTTP 请求——同步等待在 YouTube 那条路径下没问题（yt-dlp flat-playlist 很快），但 Spotify 这条路径下放到 120 秒的请求超时里必然失败，早期版本就是这样翻车的（浏览器端请求超时断开，服务端那边 `send_json` 再往一个已经断开的连接写数据会抛 `ConnectionAbortedError`）。`_list_spotify_tracks` 自己的 subprocess 超时相应放宽到 1200 秒（覆盖 `MAX_BATCH_TRACKS=200` 首的极端情况）。`ListingManager` 跟 `BatchManager` 不同的是允许同时存在多个任务（不是"同一时间只能有一个"），因为读列表只是只读查询，不像下载任务那样要避免抢占同一份网络/磁盘资源。
 
 ### 3.8 安全边界
 

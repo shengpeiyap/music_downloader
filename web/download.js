@@ -191,9 +191,11 @@ $('youtubePreviewBtn').addEventListener('click', () => {
 
 const PLAYLIST_URL_RE = /^https:\/\/(?:music\.|www\.)?youtube\.com\/playlist\?(?:[^#]*&)?list=[A-Za-z0-9_-]{10,64}/i;
 const SPOTIFY_PLAYLIST_URL_RE = /^https:\/\/(?:www\.)?(?:open\.)?spotify\.com\/(?:playlist|album)\/[A-Za-z0-9]{22}(?:[?#].*)?$/i;
-let batchEntries = [], batchJobId = '', batchTimer = null;
+let batchEntries = [], batchJobId = '', batchTimer = null, listingTimer = null;
 function resetBatchPanel() {
-  clearTimeout(batchTimer); batchTimer = null; batchJobId = ''; batchEntries = [];
+  clearTimeout(batchTimer); batchTimer = null; batchJobId = '';
+  clearTimeout(listingTimer); listingTimer = null;
+  batchEntries = [];
   $('batchPanel').style.display = 'none'; $('batchProgress').style.display = 'none'; $('batchStart').style.display = '';
   $('batchList').replaceChildren(); $('batchFailed').replaceChildren();
 }
@@ -206,10 +208,22 @@ function updateBatchSelection() {
   $('batchStart').textContent = `下载所选（${picked}）`;
   $('batchStart').disabled = picked === 0;
 }
+async function pollPlaylistListing(jobId, startedAt) {
+  const r = await requestMusicDeskApi(`/api/playlist/${jobId}`);
+  const s = await r.json();
+  if (!r.ok) throw new Error(s.error || '读取播放列表失败。');
+  if (s.state === 'error') throw new Error(s.error || '读取播放列表失败。');
+  if (s.state === 'done') return s;
+  const elapsed = Math.round((Date.now() - startedAt) / 1000);
+  $('lookupStatus').textContent = `正在读取播放列表…（已等待 ${elapsed} 秒，Spotify 播放列表/专辑可能需要几分钟）`;
+  await new Promise(resolve => { listingTimer = setTimeout(resolve, 1500); });
+  return pollPlaylistListing(jobId, startedAt);
+}
 async function openBatchPanel(url) {
-  const r = await requestMusicDeskApi('/api/playlist', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url})});
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || '读取播放列表失败。');
+  const startR = await requestMusicDeskApi('/api/playlist/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url})});
+  const startData = await startR.json();
+  if (!startR.ok) throw new Error(startData.error || '读取播放列表失败。');
+  const data = await pollPlaylistListing(startData.job_id, Date.now());
   resetBatchPanel();
   batchEntries = data.entries;
   $('batchTitle').textContent = data.title || '播放列表';

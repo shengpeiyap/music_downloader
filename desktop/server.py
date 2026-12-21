@@ -160,6 +160,18 @@ def make_handler(services):
             if batch_match:
                 self.handle_batch_get(batch_match.group(1), bool(batch_match.group(2)))
                 return
+            listing_match = services.re.fullmatch(r"/api/playlist/([0-9a-f]{32})", services.urllib.parse.urlsplit(self.path).path)
+            if listing_match:
+                if not self.is_api_authorized():
+                    self.send_json(401, {"error": "配对密钥无效。"})
+                    return
+                self.server.listing_manager.prune()
+                job = self.server.listing_manager.get(listing_match.group(1))
+                if job is None:
+                    self.send_json(404, {"error": "播放列表读取任务不存在或已过期。"})
+                    return
+                self.send_json(200, job.snapshot())
+                return
             if getattr(self.server, "lan_mode", False) and not services.is_loopback_address(self.client_address[0]):
                 # Remote LAN clients get the API only; keep the browser UI local to this computer.
                 self.send_error(404)
@@ -247,15 +259,17 @@ def make_handler(services):
                     self.send_json(400, {"error": str(exc)})
                 return
 
-            if self.path == "/api/playlist":
+            if self.path == "/api/playlist/start":
+                # Listing runs as a background job (not inline here) because a Spotify playlist/album
+                # can take spotdl several seconds per track to resolve — far past any single request's
+                # reasonable timeout for a 100+ track list. The browser polls /api/playlist/<job_id>.
                 try:
                     req_data = self.read_json_object()
                     url = req_data.get("url", "")
                     if not isinstance(url, str) or len(url) > 2048:
                         raise ValueError("播放列表链接无效。")
-                    self.send_json(200, services.list_playlist_entries(url))
-                except services.subprocess.TimeoutExpired:
-                    self.send_json(400, {"error": "读取播放列表超时，请稍后重试。"})
+                    job = self.server.listing_manager.start(url, services.list_playlist_entries)
+                    self.send_json(200, {"job_id": job.id})
                 except Exception as exc:
                     self.send_json(400, {"error": str(exc) or "读取播放列表失败。"})
                 return

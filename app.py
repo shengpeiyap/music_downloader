@@ -309,6 +309,7 @@ def create_musicdesk_server(host: str = "127.0.0.1", port: int = 8765, api_token
     server.lan_mode = lan_mode
     server.api_token = api_token
     server.batch_manager = batch_queue.BatchManager()
+    server.listing_manager = batch_queue.ListingManager()
     return server
 
 

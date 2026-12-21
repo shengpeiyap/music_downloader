@@ -11,7 +11,17 @@ class DownloadsService:
         self.services = services
 
     def list_playlist_entries(self, url: str) -> dict:
-        """List a YouTube / YouTube Music playlist, or a Spotify playlist/album, without downloading anything."""
+        """List a YouTube / YouTube Music playlist, or a Spotify playlist/album, without downloading anything.
+
+        Called from a background job (see ListingManager), not inline from the request thread, since a
+        large Spotify playlist/album can take spotdl several minutes to resolve.
+        """
+        try:
+            return self._list_playlist_entries(url)
+        except self.services.subprocess.TimeoutExpired:
+            raise ValueError('读取播放列表超时，请稍后重试。')
+
+    def _list_playlist_entries(self, url: str) -> dict:
         parsed = self.services.batch_queue.parse_playlist_url(url)
         if parsed.get('kind') in ('spotify-playlist', 'spotify-album'):
             return self._list_spotify_tracks(parsed['url'])
@@ -39,13 +49,15 @@ class DownloadsService:
         spotdl ships its own Spotify API credentials, so this needs no Developer Dashboard app
         or Premium account from us or the user — only the catalog browse used by ``save`` is
         affected, same as the already-working single-track ``fetch_with_spotdl`` download path.
-        ``save`` only reads Spotify's metadata (title/artist/duration/cover art); it does not
-        resolve a YouTube match, which keeps listing fast even for a large playlist.
+        ``save`` only reads Spotify's metadata (title/artist/duration/cover art); it does not resolve a
+        YouTube match. Even so, spotdl resolves each track's full detail one at a time (roughly 4-5
+        seconds per track in testing, ~`--threads` barely helps), so a large playlist can take several
+        minutes — hence the generous timeout and why this must run as a background job, not inline.
         """
         with self.services.tempfile.TemporaryDirectory(prefix='musicdesk-spotdl-list-') as temp_dir:
             save_path = self.services.Path(temp_dir) / 'list.spotdl'
             command = self.services.find_executable('spotdl') + ['save', url, '--save-file', str(save_path)]
-            process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=120)
+            process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=1200)
             if not save_path.exists():
                 details = (process.stdout + process.stderr).strip().splitlines()
                 raise ValueError(' '.join(details[-2:])[-300:] or '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或不存在）。')

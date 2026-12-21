@@ -43,6 +43,7 @@ const samples = [
   '已连接并正在分享播放状态', '已连接；歌曲已暂停', '无法连接 Discord；请确认 Discord 桌面版已开启',
   'Discord 连接中断；正在尝试重连', '请先输入有效的 Discord 应用程序 ID。',
   '手机本机下载会把歌词直接写进 MP3；独立 .lrc 需要连接电脑。', '解析本机音频标签失败。',
+  '正在读取播放列表…（已等待 12 秒，Spotify 播放列表/专辑可能需要几分钟）', '播放列表读取任务不存在或已过期。',
 ];
 for (const sample of samples) {
   const out = t(sample);
