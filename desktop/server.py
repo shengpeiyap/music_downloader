@@ -286,6 +286,9 @@ def make_handler(services):
                     download_lrc = req_data.get("download_lrc", False)
                     if not isinstance(download_lrc, bool):
                         raise ValueError("download_lrc 必须是布尔值。")
+                    preferred_engine = str(req_data.get("preferred_engine", "spotdl"))
+                    if preferred_engine not in {"ytdlp", "spotdl"}:
+                        raise ValueError("preferred_engine 必须是 ytdlp 或 spotdl。")
                     raw_tracks = req_data.get("tracks")
                     if not isinstance(raw_tracks, list):
                         raise ValueError("tracks 必须是列表。")
@@ -299,7 +302,8 @@ def make_handler(services):
                             seen.add(entry["id"])
                             tracks.append(entry)
                     job = self.server.batch_manager.start(
-                        tracks, {"format": export_format, "bitrate": bitrate, "download_lrc": download_lrc}, services.process_batch_track)
+                        tracks, {"format": export_format, "bitrate": bitrate, "download_lrc": download_lrc, "preferred_engine": preferred_engine},
+                        services.process_batch_track)
                     self.send_json(200, {"job_id": job.id, "total": len(tracks)})
                 except RuntimeError as exc:
                     self.send_json(409, {"error": str(exc)})

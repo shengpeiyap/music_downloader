@@ -116,7 +116,9 @@ class BatchEndpointTests(unittest.TestCase):
         import app
         server = app.create_musicdesk_server("127.0.0.1", 0) if hasattr(app, "create_musicdesk_server") else None
         self.assertIsNotNone(server)
+        seen_options = []
         def fake(t, o, d):
+            seen_options.append(o)
             f = d / "a.mp3"; f.write_bytes(b"x"); return f
         orig_proc, orig_list = app.process_batch_track, app.list_playlist_entries
         app.process_batch_track = fake
@@ -138,13 +140,14 @@ class BatchEndpointTests(unittest.TestCase):
             self.assertEqual(len(json.loads(b)["entries"]), 2)
             s, _ = call("GET", "/api/playlist/" + "0" * 32); self.assertEqual(s, 404)
             s, _ = call("POST", "/api/batch", {"tracks": "nope"}); self.assertEqual(s, 400)
-            s, b = call("POST", "/api/batch", {"tracks": [track(0), track(1)], "format": "mp3", "bitrate": "192"})
+            s, b = call("POST", "/api/batch", {"tracks": [track(0), track(1)], "format": "mp3", "bitrate": "192", "preferred_engine": "ytdlp"})
             self.assertEqual(s, 200); jid = json.loads(b)["job_id"]
             for _ in range(100):
                 s, b = call("GET", f"/api/batch/{jid}")
                 if json.loads(b)["state"] == "done": break
                 time.sleep(0.05)
             self.assertEqual(json.loads(b)["succeeded"], 2)
+            self.assertTrue(all(o["preferred_engine"] == "ytdlp" for o in seen_options))
             s, b = call("GET", f"/api/batch/{jid}/zip"); self.assertEqual(s, 200)
             self.assertTrue(b.startswith(b"PK"))
             s, _ = call("GET", "/api/batch/" + "0" * 32); self.assertEqual(s, 404)

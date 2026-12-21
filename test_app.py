@@ -1362,6 +1362,21 @@ class FetchMediaStreamTests(unittest.TestCase):
         self.assertEqual(fetch.call_args.args[0], "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
         self.assertEqual(fetch.call_args.args[3], "spotdl")
 
+    def test_process_batch_track_spotify_source_honors_preferred_engine(self):
+        import app
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = Path(directory) / "result.mp3"
+            result_file.write_bytes(b"audio")
+            track = {"id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song", "artist": "Artist",
+                      "duration": 200, "thumbnail": "https://i.scdn.co/image/abc", "source": "spotify"}
+            with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
+                 patch("app.crop_yt_padding_smart", return_value=b"cover"), \
+                 patch("app.fetch_thumbnail", return_value=b"cover"), \
+                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.process_and_export_media", return_value=result_file):
+                app.process_batch_track(track, {"format": "mp3", "bitrate": "192", "preferred_engine": "ytdlp"}, Path(directory))
+        self.assertEqual(fetch.call_args.args[3], "ytdlp")
+
     def test_list_playlist_entries_routes_spotify_urls_to_spotdl(self):
         import app
         with patch("app.find_executable", return_value=["spotdl"]) as find_exec:

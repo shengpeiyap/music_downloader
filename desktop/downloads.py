@@ -84,9 +84,12 @@ class DownloadsService:
         """Download one playlist entry, tag it, and move the finished file into dest_dir."""
         title, artist = (track['title'], track['artist'])
         if track.get('source') == 'spotify':
-            # spotdl resolves the actual YouTube match and downloads it; rebuild the canonical
-            # track URL from the already-validated id rather than trusting a client-echoed URL.
-            video_url, engine = f"https://open.spotify.com/track/{track['id']}", 'spotdl'
+            # Rebuild the canonical track URL from the already-validated id rather than trusting
+            # a client-echoed URL. fetch_with_ytdlp already turns a spotify.com URL into its own
+            # YouTube search by title/artist, so both engines work from this one URL; which one
+            # goes first follows the batch's own preferred_engine instead of always spotdl, so a
+            # user who picked yt-dlp isn't stuck re-trying a failing spotdl match every track.
+            video_url, engine = f"https://open.spotify.com/track/{track['id']}", options.get('preferred_engine', 'spotdl')
         else:
             video_url, engine = self.services.parse_share_url(f"https://www.youtube.com/watch?v={track['id']}")['url'], 'ytdlp'
         export_format, bitrate = (options['format'], options['bitrate'])

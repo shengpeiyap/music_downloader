@@ -246,7 +246,7 @@ async function startBatchDownload() {
   const settings = getDownloadSettings();
   $('batchStart').disabled = true;
   try {
-    const r = await requestMusicDeskApi('/api/batch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tracks, ...settings})});
+    const r = await requestMusicDeskApi('/api/batch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tracks, ...settings, preferred_engine: $('enginePriority').value})});
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '无法开始批量下载。');
     batchJobId = data.job_id;
