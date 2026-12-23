@@ -1,4 +1,4 @@
-"""Playlist parsing and a one-at-a-time batch download queue.
+"""Playlist parsing and a batch download queue that handles up to a few songs at once.
 
 The queue knows nothing about yt-dlp or FFmpeg: the caller passes in ``process_track``, which
 turns one playlist entry into a finished audio file. That keeps this module easy to test.
@@ -13,17 +13,26 @@ import time
 import urllib.parse
 import uuid
 import zipfile
+from collections import deque
 from pathlib import Path
 from typing import Callable
 
 MAX_BATCH_TRACKS = 200
 JOB_TTL_SECONDS = 60 * 60
+MAX_PARALLEL = 3             # more mostly just gets YouTube to throttle us sooner
+MAX_PARALLEL_SPOTDL = 2      # each spotdl process is much heavier than yt-dlp
+THROTTLE_STREAK_LIMIT = 2    # throttled results in a row before dropping to one at a time
+RETRY_PAUSE_SECONDS = 20
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _LIST_ID = re.compile(r"[A-Za-z0-9_-]{10,64}")
 _YOUTUBE_HOSTS = {"music.youtube.com", "youtube.com", "www.youtube.com"}
 _SPOTIFY_HOSTS = {"open.spotify.com", "spotify.com", "www.spotify.com"}
 _SPOTIFY_ID = re.compile(r"[A-Za-z0-9]{22}")
 _SAFE_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+class ThrottledError(RuntimeError):
+    """The source refused the download for now (HTTP 403/429); a later retry may work."""
 
 
 def parse_playlist_url(raw: str) -> dict:
@@ -134,6 +143,17 @@ def unique_name(folder: Path, name: str) -> Path:
     return candidate
 
 
+_PLACE_LOCK = threading.Lock()
+
+
+def move_into(folder: Path, source: Path) -> Path:
+    """Move source into folder under a free name; safe when songs with the same name finish together."""
+    with _PLACE_LOCK:
+        target = unique_name(folder, source.name)
+        shutil.move(str(source), str(target))
+    return target
+
+
 class BatchJob:
     def __init__(self, tracks: list[dict], options: dict):
         self.id = uuid.uuid4().hex
@@ -144,7 +164,11 @@ class BatchJob:
         self.files_dir.mkdir()
         self.state = "queued"          # queued | running | done | cancelled | error
         self.index = 0                 # tracks finished, successfully or not
-        self.current = ""
+        self.active: dict[object, str] = {}
+        self.limit = max(1, min(int(options.get("parallel", 1)), MAX_PARALLEL))
+        self.throttle_streak = 0
+        self.slowed = False
+        self.retrying = False
         self.failed: list[dict] = []
         self.succeeded = 0
         self.zip_path: Path | None = None
@@ -156,29 +180,72 @@ class BatchJob:
         with self.lock:
             return {
                 "id": self.id, "state": self.state, "total": len(self.tracks), "done": self.index,
-                "succeeded": self.succeeded, "current": self.current, "failed": list(self.failed),
-                "ready": self.zip_path is not None,
+                "succeeded": self.succeeded, "active": list(self.active.values()), "failed": list(self.failed),
+                "slowed": self.slowed, "retrying": self.retrying, "ready": self.zip_path is not None,
             }
+
+    def _process(self, track: dict, process_track) -> bool:
+        """Run one track. Returns False when it was throttled and should be retried at the end."""
+        key = object()
+        with self.lock:
+            self.active[key] = f"{track['artist']} - {track['title']}"
+        error, throttled = "", False
+        try:
+            process_track(track, self.options, self.files_dir)
+        except Exception as exc:  # one bad track must not stop the rest
+            error = " ".join(str(exc).split())[:300] or "下载失败"
+            throttled = isinstance(exc, ThrottledError)
+        with self.lock:
+            del self.active[key]
+            self.throttle_streak = self.throttle_streak + 1 if throttled else 0
+            if self.throttle_streak >= THROTTLE_STREAK_LIMIT and self.limit > 1:
+                self.limit = 1
+                self.slowed = True
+            if throttled and not self.retrying:
+                return False
+            if error:
+                self.failed.append({"title": track["title"], "artist": track["artist"], "error": error})
+            else:
+                self.succeeded += 1
+            self.index += 1
+        return True
+
+    def _worker(self, number: int, queue: deque, retry: list[dict], process_track) -> None:
+        while not self.cancel_event.is_set():
+            with self.lock:
+                if number >= self.limit or not queue:
+                    return
+                track = queue.popleft()
+            if not self._process(track, process_track):
+                with self.lock:
+                    retry.append(track)
+
+    def _download_all(self, process_track) -> None:
+        queue, retry = deque(self.tracks), []
+        workers = [
+            threading.Thread(target=self._worker, args=(number, queue, retry, process_track), daemon=True)
+            for number in range(min(self.limit, len(queue)))
+        ]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+        if not retry:
+            return
+        # Give the throttle a moment to lift, then try each affected song once more, one at a time.
+        with self.lock:
+            self.retrying = True
+        self.cancel_event.wait(RETRY_PAUSE_SECONDS)
+        for track in retry:
+            if self.cancel_event.is_set():
+                break
+            self._process(track, process_track)
 
     def run(self, process_track: Callable[[dict, dict, Path], Path]) -> None:
         with self.lock:
             self.state = "running"
         try:
-            for track in self.tracks:
-                if self.cancel_event.is_set():
-                    break
-                with self.lock:
-                    self.current = f"{track['artist']} - {track['title']}"
-                try:
-                    path = process_track(track, self.options, self.files_dir)
-                    with self.lock:
-                        self.succeeded += 1
-                except Exception as exc:  # one bad track must not stop the rest
-                    message = " ".join(str(exc).split())[:300] or "下载失败"
-                    with self.lock:
-                        self.failed.append({"title": track["title"], "artist": track["artist"], "error": message})
-                with self.lock:
-                    self.index += 1
+            self._download_all(process_track)
             files = sorted(p for p in self.files_dir.iterdir() if p.is_file())
             if files:
                 archive = self.workdir / "musicdesk-batch.zip"
@@ -190,7 +257,6 @@ class BatchJob:
                     self.zip_path = archive
             with self.lock:
                 self.state = "cancelled" if self.cancel_event.is_set() else "done"
-                self.current = ""
         except Exception as exc:
             with self.lock:
                 self.state = "error"

@@ -1327,6 +1327,20 @@ class FetchMediaStreamTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, message):
                     fetch_with_ytdlp("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Track", "Artist", Path(directory))
 
+    def test_throttled_ytdlp_is_reported_but_other_engine_still_gets_a_turn(self):
+        import app
+        failed = SimpleNamespace(returncode=1, stdout="", stderr="ERROR: unable to download video data: HTTP Error 403: Forbidden")
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()), \
+             patch("app.find_executable", return_value=["yt-dlp"]), \
+             patch("app.get_ytdlp_js_runtime_args", return_value=[]), \
+             patch("app.subprocess.run", return_value=failed):
+            with self.assertRaises(app.batch_queue.ThrottledError):
+                fetch_media_stream("https://youtu.be/dQw4w9WgXcQ", temp_dir=directory)
+            song = Path(directory) / "song.mp3"; song.write_bytes(b"x")
+            spotify = "https://open.spotify.com/track/1pAbqGUiV6lQwofu1m31b3"
+            with patch("app.fetch_with_spotdl", return_value=(song, spotify)):
+                self.assertEqual(fetch_media_stream(spotify, "T", "A", "ytdlp", directory)[0], song)
+
     def test_source_launcher_updates_tools_when_requirements_change(self):
         launcher = (Path(__file__).parent / "start.bat").read_text(encoding="utf-8")
         self.assertIn('fc /b requirements.txt ".venv\\requirements-installed.txt"', launcher)
@@ -1594,7 +1608,7 @@ class LanApiTests(unittest.TestCase):
 class BatchDownloadWiringTests(unittest.TestCase):
     def test_batch_ui_and_capability_are_wired(self):
         html = page_source(Path("index.html"))
-        for needle in ("batchPanel", "/api/playlist", "/api/batch", "PLAYLIST_URL_RE", "批量下载暂时只支持电脑网页端"):
+        for needle in ("batchPanel", "/api/playlist", "/api/batch", "PLAYLIST_URL_RE", "批量下载暂时只支持电脑网页端", "batchParallelSelect", "parallel: batchParallelSetting()"):
             self.assertIn(needle, html)
         self.assertIn("playlist_batch", MUSICDESK_API_CAPABILITIES)
         self.assertIn("Download selected", Path("i18n.js").read_text(encoding="utf-8"))

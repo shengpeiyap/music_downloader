@@ -1,4 +1,4 @@
-import http.client, json, sys, threading, time, unittest, zipfile
+import http.client, json, sys, tempfile, threading, time, unittest, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from musicdesk_core import batch
@@ -36,6 +36,71 @@ class BatchTests(unittest.TestCase):
         mgr.prune()
         self.assertIsNone(mgr.get(job.id))
         self.assertFalse(job.workdir.exists())
+
+    def test_parallel_limit_is_respected_and_names_do_not_collide(self):
+        for asked, expected in ((1, 1), (3, 3), (9, batch.MAX_PARALLEL)):
+            running, peak, lock = 0, 0, threading.Lock()
+            def make(t, o, d):
+                nonlocal running, peak
+                with lock:
+                    running += 1; peak = max(peak, running)
+                time.sleep(0.02)
+                with tempfile.TemporaryDirectory() as tmp:
+                    f = Path(tmp) / "same.mp3"; f.write_bytes(t["title"].encode()); batch.move_into(d, f)
+                with lock: running -= 1
+            job = batch.BatchJob([track(i) for i in range(12)], {"parallel": asked})
+            job.run(make)
+            self.assertEqual((peak, job.succeeded, job.index), (expected, 12, 12))
+            with zipfile.ZipFile(job.zip_path) as z:
+                self.assertEqual({z.read(n).decode() for n in z.namelist()}, {f"Song {i}" for i in range(12)})
+            job.cleanup()
+
+    def _throttled_job(self, count, parallel, process):
+        saved, batch.RETRY_PAUSE_SECONDS = batch.RETRY_PAUSE_SECONDS, 0
+        try:
+            job = batch.BatchJob([track(i) for i in range(count)], {"parallel": parallel}); job.run(process)
+        finally:
+            batch.RETRY_PAUSE_SECONDS = saved
+        self.addCleanup(job.cleanup)
+        return job
+
+    def test_throttling_drops_to_one_and_retries_once(self):
+        tries, running, late_peak, lock = {}, 0, 0, threading.Lock()
+        def process(t, o, d):
+            nonlocal running, late_peak
+            with lock:
+                running += 1; tries[t["title"]] = tries.get(t["title"], 0) + 1
+                if sum(tries.values()) > 8: late_peak = max(late_peak, running)
+            time.sleep(0.01)
+            with lock: running -= 1
+            if t["title"] == "Song 5" or (tries[t["title"]] == 1 and int(t["title"][5:]) < 4):
+                raise batch.ThrottledError("slow down")
+            (d / f"{t['title']}.mp3").write_bytes(b"x")
+        job = self._throttled_job(20, 3, process)
+        snap = job.snapshot()
+        self.assertTrue(snap["slowed"])
+        self.assertEqual(late_peak, 1)
+        self.assertEqual((snap["done"], snap["succeeded"]), (20, 19))
+        self.assertEqual([f["title"] for f in snap["failed"]], ["Song 5"])
+        self.assertEqual(tries["Song 5"], 2)
+        self.assertEqual(snap["active"], [])
+
+    def test_ordinary_failures_neither_slow_down_nor_retry(self):
+        calls = []
+        def process(t, o, d):
+            calls.append(t["title"]); raise ValueError("no match")
+        job = self._throttled_job(6, 2, process)
+        self.assertFalse(job.slowed)
+        self.assertEqual((len(calls), len(job.failed), job.index), (6, 6, 6))
+
+    def test_cancel_during_parallel_download_stops_new_songs(self):
+        calls = []
+        def process(t, o, d):
+            calls.append(1); job.cancel_event.set(); time.sleep(0.02)
+        job = batch.BatchJob([track(i) for i in range(20)], {"parallel": 3}); self.addCleanup(job.cleanup)
+        job.run(process)
+        self.assertEqual(job.state, "cancelled")
+        self.assertLessEqual(len(calls), 3)
 
     def test_close_removes_every_job(self):
         mgr = batch.BatchManager()
@@ -170,7 +235,9 @@ class BatchEndpointTests(unittest.TestCase):
             self.assertEqual(len(json.loads(b)["entries"]), 2)
             s, _ = call("GET", "/api/playlist/" + "0" * 32); self.assertEqual(s, 404)
             s, _ = call("POST", "/api/batch", {"tracks": "nope"}); self.assertEqual(s, 400)
-            s, b = call("POST", "/api/batch", {"tracks": [track(0), track(1)], "format": "mp3", "bitrate": "192", "preferred_engine": "ytdlp"})
+            for bad in (0, 4, "2", True):
+                s, _ = call("POST", "/api/batch", {"tracks": [track(0)], "parallel": bad}); self.assertEqual(s, 400, bad)
+            s, b = call("POST", "/api/batch", {"tracks": [track(0), track(1)], "format": "mp3", "bitrate": "192", "preferred_engine": "ytdlp", "parallel": 3})
             self.assertEqual(s, 200); jid = json.loads(b)["job_id"]
             for _ in range(100):
                 s, b = call("GET", f"/api/batch/{jid}")
@@ -178,6 +245,7 @@ class BatchEndpointTests(unittest.TestCase):
                 time.sleep(0.05)
             self.assertEqual(json.loads(b)["succeeded"], 2)
             self.assertTrue(all(o["preferred_engine"] == "ytdlp" for o in seen_options))
+            self.assertTrue(all(o["parallel"] == 3 for o in seen_options))
             s, b = call("GET", f"/api/batch/{jid}/zip"); self.assertEqual(s, 200)
             self.assertTrue(b.startswith(b"PK"))
             s, _ = call("GET", "/api/batch/" + "0" * 32); self.assertEqual(s, 404)

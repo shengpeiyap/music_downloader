@@ -198,7 +198,7 @@ function resetBatchPanel() {
   clearTimeout(listingTimer); listingTimer = null;
   batchEntries = [];
   $('batchPanel').style.display = 'none'; $('batchProgress').style.display = 'none'; $('batchStart').style.display = '';
-  $('batchList').replaceChildren(); $('batchFailed').replaceChildren();
+  $('batchList').replaceChildren(); $('batchFailed').replaceChildren(); $('batchNotice').textContent = '';
 }
 function formatBatchDuration(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
@@ -228,7 +228,7 @@ async function openBatchPanel(url) {
   resetBatchPanel();
   batchEntries = data.entries;
   $('batchTitle').textContent = data.title || '播放列表';
-  $('batchCount').textContent = `共 ${data.entries.length} 首，一次只下载一首，最后打包成一个 ZIP`;
+  $('batchCount').textContent = `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
   const list = $('batchList');
   data.entries.forEach((entry, index) => {
     const row = document.createElement('label'); row.className = 'batch-row';
@@ -247,7 +247,7 @@ async function startBatchDownload() {
   const settings = getDownloadSettings();
   $('batchStart').disabled = true;
   try {
-    const r = await requestMusicDeskApi('/api/batch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tracks, ...settings, preferred_engine: $('enginePriority').value})});
+    const r = await requestMusicDeskApi('/api/batch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tracks, ...settings, preferred_engine: $('enginePriority').value, parallel: batchParallelSetting()})});
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '无法开始批量下载。');
     batchJobId = data.job_id; batchPollFailures = 0;
@@ -274,8 +274,12 @@ async function pollBatch() {
     $('batchBar').style.width = `${pct}%`;
     const failedList = $('batchFailed'); failedList.replaceChildren();
     s.failed.forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist ? item.artist + ' - ' : ''}${item.title}：${ui(item.error)}`; failedList.append(li); });
+    $('batchNotice').textContent = s.retrying && s.state === 'running' ? '正在逐首重试因限流失败的歌曲…'
+      : s.slowed ? 'YouTube 开始限流，已自动改为一次下载 1 首。' : '';
     if (s.state === 'running' || s.state === 'queued') {
-      $('batchStatus').textContent = `正在处理 ${s.done + 1} / ${s.total}：${s.current || ''}`;
+      $('batchStatus').textContent = s.active.length
+        ? `已完成 ${s.done} / ${s.total}，正在处理 ${s.active.length} 首：${s.active.join('、')}`
+        : `已完成 ${s.done} / ${s.total}`;
       batchTimer = setTimeout(pollBatch, 1500); return;
     }
     $('batchCancel').disabled = true;

@@ -40,6 +40,10 @@ function updateApiConnectionMessage(connected, message = '') {
   if (window.updateAiLyricsVisibility) window.updateAiLyricsVisibility();
 }
 
+function batchParallelSetting() {
+  const saved = Number(localStorage.getItem('musicdesk-batch-parallel'));
+  return [1, 2, 3].includes(saved) ? saved : 1;
+}
 function aiLyricsSettingEnabled() { return localStorage.getItem('musicdesk-ai-lyrics') === '1'; }
 
 function updateAndroidApiGates() {
@@ -206,6 +210,8 @@ function initSettings() {
     localStorage.setItem('musicdesk-discord-presence', discordToggle.checked ? '1' : '0');
     window.syncDiscordPresence(true);
   });
+  $('batchParallelSelect').value = String(batchParallelSetting());
+  $('batchParallelSelect').addEventListener('change', event => localStorage.setItem('musicdesk-batch-parallel', event.target.value));
   const aiLyricsToggle = $('aiLyricsToggle');
   aiLyricsToggle.checked = aiLyricsSettingEnabled();
   aiLyricsToggle.addEventListener('change', () => {

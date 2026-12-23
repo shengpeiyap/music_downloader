@@ -295,6 +295,9 @@ def make_handler(services):
                     preferred_engine = str(req_data.get("preferred_engine", "spotdl"))
                     if preferred_engine not in {"ytdlp", "spotdl"}:
                         raise ValueError("preferred_engine 必须是 ytdlp 或 spotdl。")
+                    parallel = req_data.get("parallel", 1)
+                    if type(parallel) is not int or not 1 <= parallel <= services.batch_queue.MAX_PARALLEL:
+                        raise ValueError("同时下载数量必须是 1 到 3。")
                     raw_tracks = req_data.get("tracks")
                     if not isinstance(raw_tracks, list):
                         raise ValueError("tracks 必须是列表。")
@@ -307,8 +310,11 @@ def make_handler(services):
                         if entry and entry["id"] not in seen:
                             seen.add(entry["id"])
                             tracks.append(entry)
+                    if preferred_engine == "spotdl" and any(t["source"] == "spotify" for t in tracks):
+                        parallel = min(parallel, services.batch_queue.MAX_PARALLEL_SPOTDL)
                     job = self.server.batch_manager.start(
-                        tracks, {"format": export_format, "bitrate": bitrate, "download_lrc": download_lrc, "preferred_engine": preferred_engine},
+                        tracks, {"format": export_format, "bitrate": bitrate, "download_lrc": download_lrc,
+                                 "preferred_engine": preferred_engine, "parallel": parallel},
                         services.process_batch_track)
                     self.send_json(200, {"job_id": job.id, "total": len(tracks)})
                 except RuntimeError as exc:

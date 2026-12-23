@@ -106,8 +106,7 @@ class DownloadsService:
                 lyrics = ''
             meta = {'title': title, 'artist': artist, 'album': '', 'albumartist': artist, 'year': ''}
             final = self.services.process_and_export_media(source_path=downloaded_file, meta_info=meta, cover_path=cover_path, export_format=export_format, output_dir=self.services.Path(temp_dir) / 'out', bitrate=bitrate, lyrics_text=lyrics)
-            target = self.services.batch_queue.unique_name(dest_dir, final.name)
-            self.services.shutil.move(str(final), str(target))
+            target = self.services.batch_queue.move_into(dest_dir, final)
             if options.get('download_lrc') and lyrics:
                 sidecar = target.with_suffix('.lrc')
                 sidecar.write_bytes(self.services.normalize_lyrics(lyrics).encode('utf-8-sig'))
@@ -262,6 +261,8 @@ class DownloadsService:
             raise RuntimeError('YouTube 更新了验证方式，当前的 yt-dlp 版本无法处理。请更新 MusicDesk 后重试。')
         if any((marker in failure_text for marker in ('javascript runtime', 'js runtime', 'javascript challenge'))):
             raise RuntimeError('YouTube 下载需要 Deno 或 Node.js 来处理 JavaScript 验证。请更新便携版，或在电脑安装 Deno/Node.js 后重启 MusicDesk。')
+        if any((marker in failure_text for marker in ('http error 403', 'http error 429', 'too many requests', 'not a bot'))):
+            raise self.services.batch_queue.ThrottledError('YouTube 暂时限制了下载，请稍后再试。')
         print(f'[yt-dlp 抓取失败]')
         self.services.sys.stdout.flush()
         return (None, '')
@@ -285,6 +286,7 @@ class DownloadsService:
 
     def fetch_media_stream(self, url: str, title: str='', artist: str='', preferred_engine: str='ytdlp', temp_dir: str | Path | None=None) -> tuple[Path, str]:
         base_dir = self.services.Path(temp_dir) if temp_dir else self.services.Path(self.services.tempfile.gettempdir())
+        throttled = None  # the other engine may still work, so report throttling only if all fail
         if url.startswith('musicdesk-query:'):
             query = url.removeprefix('musicdesk-query:').strip()
             if not query:
@@ -292,9 +294,15 @@ class DownloadsService:
             search_engines = {'ytdlp': lambda: self.services.fetch_with_ytdlp('ytsearch1:' + query, title, artist, base_dir), 'spotdl': lambda: self.services.fetch_with_spotdl(query, base_dir)}
             first_engine = preferred_engine if preferred_engine in search_engines else 'ytdlp'
             for engine in (first_engine, 'spotdl' if first_engine == 'ytdlp' else 'ytdlp'):
-                res_file, source_url = search_engines[engine]()
+                try:
+                    res_file, source_url = search_engines[engine]()
+                except self.services.batch_queue.ThrottledError as exc:
+                    throttled = exc
+                    continue
                 if res_file and res_file.is_file():
                     return (res_file, '' if source_url == query else source_url)
+            if throttled:
+                raise throttled
             raise ValueError('没有找到可下载的匹配音频，请尝试调整关键词。')
         engines = {'ytdlp': lambda: self.services.fetch_with_ytdlp(url, title, artist, base_dir)}
         if 'spotify.com' in url.lower():
@@ -302,9 +310,15 @@ class DownloadsService:
         valid_engine = preferred_engine if preferred_engine in engines else 'ytdlp'
         priority_order = [valid_engine] + [name for name in engines if name != valid_engine]
         for eng_name in priority_order:
-            res_file, source_url = engines[eng_name]()
+            try:
+                res_file, source_url = engines[eng_name]()
+            except self.services.batch_queue.ThrottledError as exc:
+                throttled = exc
+                continue
             if res_file and res_file.is_file():
                 return (res_file, source_url)
+        if throttled:
+            raise throttled
         raise ValueError('所有配置的下载引擎均无法匹配或提取该歌曲。')
 
     def process_and_export_media(self, source_path: str | Path, meta_info: dict, cover_path: str | Path, export_format: str, output_dir: str | Path, *, cleanup_source: bool=True, bitrate: str='192', lyrics_text: str='', track_num: str='', genre: str='', composer: str='', disc_num: str='') -> Path:
