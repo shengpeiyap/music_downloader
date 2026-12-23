@@ -15,6 +15,36 @@ def wait(job, timeout=5):
 
 
 class BatchTests(unittest.TestCase):
+    def test_batch_longer_than_an_hour_keeps_its_songs(self):
+        def make(t, o, d):
+            f = d / f"{t['title']}.mp3"; f.write_bytes(b"x"); return f
+        mgr = batch.BatchManager()
+        real_time, start = time.time, time.time()
+        try:
+            batch.time.time = lambda: start - 2 * batch.JOB_TTL_SECONDS
+            gate = threading.Event()
+            job = mgr.start([track(0), track(1)], {}, lambda *a: (gate.wait(5), make(*a))[1])
+        finally:
+            batch.time.time = real_time
+        gate.set(); wait(job)
+        while job.finished is None: time.sleep(0.01)
+        mgr.prune()
+        self.assertIs(mgr.get(job.id), job)
+        self.assertTrue(job.zip_path.is_file())
+        self.assertEqual(list(job.files_dir.iterdir()), [])  # not stored twice
+        job.finished -= batch.JOB_TTL_SECONDS + 1
+        mgr.prune()
+        self.assertIsNone(mgr.get(job.id))
+        self.assertFalse(job.workdir.exists())
+
+    def test_close_removes_every_job(self):
+        mgr = batch.BatchManager()
+        job = mgr.start([track(0)], {}, lambda t, o, d: (d / "a.mp3").write_bytes(b"x"))
+        wait(job)
+        mgr.close()
+        self.assertFalse(job.workdir.exists())
+        self.assertIsNone(mgr.get(job.id))
+
     def test_parse_playlist_url(self):
         ok = batch.parse_playlist_url("https://music.youtube.com/playlist?list=PLabcdefghijk123")
         self.assertEqual(ok["url"], "https://www.youtube.com/playlist?list=PLabcdefghijk123")

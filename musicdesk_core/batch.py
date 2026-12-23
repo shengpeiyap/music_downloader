@@ -148,7 +148,7 @@ class BatchJob:
         self.failed: list[dict] = []
         self.succeeded = 0
         self.zip_path: Path | None = None
-        self.created = time.time()
+        self.finished: float | None = None
         self.cancel_event = threading.Event()
         self.lock = threading.Lock()
 
@@ -185,6 +185,7 @@ class BatchJob:
                 with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
                     for file in files:
                         bundle.write(file, file.name)
+                        file.unlink()  # a big batch must not need twice its size on disk
                 with self.lock:
                     self.zip_path = archive
             with self.lock:
@@ -194,6 +195,9 @@ class BatchJob:
             with self.lock:
                 self.state = "error"
                 self.failed.append({"title": "", "artist": "", "error": str(exc)[:300]})
+        finally:
+            with self.lock:
+                self.finished = time.time()
 
     def cleanup(self) -> None:
         shutil.rmtree(self.workdir, ignore_errors=True)
@@ -207,9 +211,11 @@ class BatchManager:
         self._lock = threading.Lock()
 
     def prune(self) -> None:
+        # Count from the finish, not the start: a batch can itself run for over an hour, and its
+        # songs must still be there when the page asks for the ZIP.
         with self._lock:
             for job_id, job in list(self._jobs.items()):
-                if job.state in {"done", "cancelled", "error"} and time.time() - job.created > JOB_TTL_SECONDS:
+                if job.finished is not None and time.time() - job.finished > JOB_TTL_SECONDS:
                     job.cleanup()
                     del self._jobs[job_id]
 
@@ -241,6 +247,14 @@ class BatchManager:
             return False
         job.cancel_event.set()
         return True
+
+    def close(self) -> None:
+        """Stop and delete every job; called when the server shuts down."""
+        with self._lock:
+            for job in self._jobs.values():
+                job.cancel_event.set()
+                job.cleanup()
+            self._jobs.clear()
 
 
 class ListingJob:

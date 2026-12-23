@@ -472,6 +472,7 @@
       [/^正在读取播放列表…（已等待 (\d+) 秒，Spotify 播放列表\/专辑可能需要几分钟）$/, 'Reading playlist… (waited $1s so far — a Spotify playlist/album can take a few minutes)'],
       [/^已取消，已完成 (\d+) 首。$/, 'Cancelled. $1 tracks finished.'],
       [/^完成：成功 (\d+) 首，失败 (\d+) 首。正在保存压缩包…$/, 'Done: $1 succeeded, $2 failed. Saving the ZIP…'],
+      [/^完成：成功 (\d+) 首，失败 (\d+) 首。压缩包已开始下载，请在浏览器的下载列表查看进度。$/, 'Done: $1 succeeded, $2 failed. The ZIP download has started; check your browser’s downloads for progress.'],
       [/^完成：成功 (\d+) 首，失败 (\d+) 首。压缩包已保存。$/, 'Done: $1 succeeded, $2 failed. ZIP saved.'],
       [/^已合并 (\d+) 行译文。$/, 'Merged $1 translated lines.'],
       [/^已合并 (\d+) 行译文（歌词 (\d+) 行，译文 (\d+) 行，数量不一致，请检查对应关系）。$/, 'Merged $1 translated lines (lyrics: $2 lines, translation: $3 lines — the counts differ, please check the pairing).'],

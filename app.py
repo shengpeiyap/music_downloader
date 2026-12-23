@@ -299,13 +299,19 @@ def transcribe_lyrics_from_audio(path) -> str:
 Handler = make_handler(sys.modules[__name__])
 
 
+class MusicDeskServer(ThreadingHTTPServer):
+    def server_close(self) -> None:
+        super().server_close()
+        self.batch_manager.close()
+
+
 def create_musicdesk_server(host: str = "127.0.0.1", port: int = 8765, api_token: str = ""):
     lan_mode = not is_loopback_address(host)
     if lan_mode and not api_token:
         raise ValueError("局域网服务必须配置配对令牌。")
     if lan_mode and len(api_token) < 24:
         raise ValueError("局域网配对令牌至少需要 24 个字符。")
-    server = ThreadingHTTPServer((host, port), Handler)
+    server = MusicDeskServer((host, port), Handler)
     server.lan_mode = lan_mode
     server.api_token = api_token
     server.batch_manager = batch_queue.BatchManager()

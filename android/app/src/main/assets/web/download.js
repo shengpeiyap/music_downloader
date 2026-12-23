@@ -192,6 +192,7 @@ $('youtubePreviewBtn').addEventListener('click', () => {
 const PLAYLIST_URL_RE = /^https:\/\/(?:music\.|www\.)?youtube\.com\/playlist\?(?:[^#]*&)?list=[A-Za-z0-9_-]{10,64}/i;
 const SPOTIFY_PLAYLIST_URL_RE = /^https:\/\/(?:www\.)?(?:open\.)?spotify\.com\/(?:playlist|album)\/[A-Za-z0-9]{22}(?:[?#].*)?$/i;
 let batchEntries = [], batchJobId = '', batchTimer = null, listingTimer = null;
+let batchPollFailures = 0;
 function resetBatchPanel() {
   clearTimeout(batchTimer); batchTimer = null; batchJobId = '';
   clearTimeout(listingTimer); listingTimer = null;
@@ -249,7 +250,7 @@ async function startBatchDownload() {
     const r = await requestMusicDeskApi('/api/batch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tracks, ...settings, preferred_engine: $('enginePriority').value})});
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '无法开始批量下载。');
-    batchJobId = data.job_id;
+    batchJobId = data.job_id; batchPollFailures = 0;
     $('batchStart').style.display = 'none'; $('batchProgress').style.display = 'flex';
     $('batchCancel').disabled = false; $('batchFailed').replaceChildren();
     pollBatch();
@@ -260,7 +261,13 @@ async function startBatchDownload() {
 async function pollBatch() {
   if (!batchJobId) return;
   try {
-    const r = await requestMusicDeskApi(`/api/batch/${batchJobId}`);
+    let r;
+    try { r = await requestMusicDeskApi(`/api/batch/${batchJobId}`); batchPollFailures = 0; }
+    catch (error) {
+      // A long batch must survive a brief hiccup (sleep, busy PC): the server keeps downloading.
+      if (window.AndroidMusic || ++batchPollFailures > 20) throw error;
+      batchTimer = setTimeout(pollBatch, 3000); return;
+    }
     const s = await r.json();
     if (!r.ok) throw new Error(s.error || '批量任务状态读取失败。');
     const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
@@ -275,10 +282,18 @@ async function pollBatch() {
     if (s.state === 'cancelled') { $('batchStatus').textContent = `已取消，已完成 ${s.succeeded} 首。`; }
     else if (s.ready) {
       $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。正在保存压缩包…`;
-      const zip = await requestMusicDeskApi(`/api/batch/${batchJobId}/zip`);
-      if (!zip.ok) throw new Error('压缩包下载失败。');
-      await saveApiResponse(zip, 'MusicDesk-批量下载.zip');
-      $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。压缩包已保存。`;
+      if (window.AndroidMusic) {
+        const zip = await requestMusicDeskApi(`/api/batch/${batchJobId}/zip`);
+        if (!zip.ok) throw new Error('压缩包下载失败。');
+        await saveApiResponse(zip, 'MusicDesk-批量下载.zip');
+        $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。压缩包已保存。`;
+      } else {
+        // Let the browser stream it straight to disk; a blob would hold the whole ZIP in memory first.
+        const anchor = document.createElement('a');
+        anchor.href = `/api/batch/${batchJobId}/zip`; anchor.download = 'MusicDesk-批量下载.zip';
+        document.body.append(anchor); anchor.click(); anchor.remove();
+        $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。压缩包已开始下载，请在浏览器的下载列表查看进度。`;
+      }
     } else { $('batchStatus').textContent = '没有成功下载任何曲目。'; }
     batchJobId = '';
     $('batchStart').style.display = ''; $('batchStart').disabled = false;

@@ -150,6 +150,10 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
 
 YouTube 会不定期更换播放器，旧版 yt-dlp（及配套的 `yt-dlp-ejs`）解不开新验证时，下载会**时好时坏**地报 403，日志里有 `challenge solving failed`。这时先升级 yt-dlp，不要先怀疑 Deno：装了 Deno 也会出现同样的警告。修法是提高 `requirements.txt` 里 `yt-dlp[default]` 的下限（`[default]` 会带上版本匹配的 `yt-dlp-ejs`）；`start.bat` 发现 `requirements.txt` 有变化就会重新安装依赖。便携版要重新打包发版才会更新。
 
+### 3.7d 大批量下载
+
+200 首可能要跑一小时以上，所以 `BatchManager` 的过期时间必须从任务**完成**（`finished`）算起，不能从开始算，否则刚下完就会被当成过期任务删掉。打包时每写入一首就删掉原文件，避免占两倍磁盘；电脑端用普通链接下载 ZIP，不要改回 `blob()`，那会先把整个压缩包读进浏览器内存。
+
 ### 3.8 安全边界
 
 - 局域网模式一定要有配对令牌：
