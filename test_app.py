@@ -1309,6 +1309,29 @@ class FetchMediaStreamTests(unittest.TestCase):
         self.assertIn("--js-runtimes", run.call_args.args[0])
         self.assertIn("[yt-dlp 失败详情] No supported JavaScript runtime", output.getvalue())
 
+    def test_ytdlp_solver_failure_with_runtime_blames_outdated_ytdlp(self):
+        stderr = (
+            "WARNING: [youtube] abc: n challenge solving failed: Some formats may be missing. "
+            "Ensure you have a supported JavaScript runtime and challenge solver script distribution installed.\n"
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+        )
+        for runtime_args, message in (
+            (["--js-runtimes", "deno:C:/Tools/deno.exe"], "请更新 MusicDesk"),
+            ([], "YouTube 下载需要 Deno 或 Node.js"),
+        ):
+            with self.subTest(runtime=bool(runtime_args)), tempfile.TemporaryDirectory() as directory, \
+                 patch("app.find_executable", return_value=["yt-dlp"]), \
+                 patch("app.get_ytdlp_js_runtime_args", return_value=runtime_args), \
+                 patch("app.subprocess.run", return_value=SimpleNamespace(returncode=1, stdout="", stderr=stderr)), \
+                 redirect_stdout(StringIO()):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    fetch_with_ytdlp("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Track", "Artist", Path(directory))
+
+    def test_source_launcher_updates_tools_when_requirements_change(self):
+        launcher = (Path(__file__).parent / "start.bat").read_text(encoding="utf-8")
+        self.assertIn('fc /b requirements.txt ".venv\\requirements-installed.txt"', launcher)
+        self.assertIn('copy /y requirements.txt ".venv\\requirements-installed.txt"', launcher)
+
     def test_youtube_url_does_not_fall_back_to_spotdl(self):
         with patch("app.fetch_with_ytdlp", return_value=(None, "")), \
              patch("app.fetch_with_spotdl") as spotdl:

@@ -404,6 +404,10 @@
     '读取播放列表失败。': 'Failed to read the playlist.',
     '批量任务状态读取失败。': 'Failed to read the batch job status.',
     '请输入有效的播放列表链接。': 'Please enter a valid playlist link.',
+    'YouTube 更新了验证方式，当前的 yt-dlp 版本无法处理。请更新 MusicDesk 后重试。':
+      'YouTube changed its verification and this yt-dlp version cannot handle it. Update MusicDesk and try again.',
+    'YouTube 下载需要 Deno 或 Node.js 来处理 JavaScript 验证。请更新便携版，或在电脑安装 Deno/Node.js 后重启 MusicDesk。':
+      'YouTube downloads need Deno or Node.js for JavaScript verification. Update the portable build, or install Deno/Node.js and restart MusicDesk.',
     '批量下载目前支持 YouTube / YouTube Music 的播放列表链接，以及 Spotify 播放列表/专辑链接（https）。':
       'Batch download currently supports YouTube/YouTube Music playlist links, as well as Spotify playlist/album links (https).',
     '请粘贴 Spotify 播放列表或专辑链接（地址里包含 /playlist/ 或 /album/）。':

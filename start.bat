@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 
-:: 强制控制台使用 UTF-8 编码，防止日文/中文文件名在控制台输出时报错崩溃
+:: Force UTF-8 so Japanese and Chinese file names do not crash console output.
 chcp 65001 >nul
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
@@ -19,11 +19,19 @@ if not exist ".venv\Scripts\python.exe" (
   if errorlevel 1 goto :error
 )
 
-if not exist ".venv\ffmpeg-ready" (
-  echo Installing audio converter and tools...
+:: Reinstall whenever requirements.txt changes: YouTube regularly breaks old yt-dlp releases.
+:: If an update fails (for example offline), keep going with the tools already installed.
+fc /b requirements.txt ".venv\requirements-installed.txt" >nul 2>nul
+if errorlevel 1 (
+  echo Installing or updating audio converter and tools...
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt
-  if errorlevel 1 goto :error
-  type nul > ".venv\ffmpeg-ready"
+  if errorlevel 1 (
+    if not exist ".venv\ffmpeg-ready" goto :error
+    echo Update failed. Starting with the tools already installed.
+  ) else (
+    copy /y requirements.txt ".venv\requirements-installed.txt" >nul
+    type nul > ".venv\ffmpeg-ready"
+  )
 )
 
 start "" http://127.0.0.1:8765

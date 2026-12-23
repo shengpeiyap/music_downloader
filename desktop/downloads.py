@@ -256,6 +256,10 @@ class DownloadsService:
             return (latest, source_url)
         self.services.log_downloader_failure('yt-dlp', proc)
         failure_text = f"{proc.stderr or ''}\n{proc.stdout or ''}".lower()
+        # yt-dlp's solver warning also mentions a "supported JavaScript runtime", so check for a
+        # failed solve first: with a runtime present, the usual cause is an outdated yt-dlp.
+        if 'challenge solving failed' in failure_text and self.services.get_ytdlp_js_runtime_args():
+            raise RuntimeError('YouTube 更新了验证方式，当前的 yt-dlp 版本无法处理。请更新 MusicDesk 后重试。')
         if any((marker in failure_text for marker in ('javascript runtime', 'js runtime', 'javascript challenge'))):
             raise RuntimeError('YouTube 下载需要 Deno 或 Node.js 来处理 JavaScript 验证。请更新便携版，或在电脑安装 Deno/Node.js 后重启 MusicDesk。')
         print(f'[yt-dlp 抓取失败]')

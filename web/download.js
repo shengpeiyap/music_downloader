@@ -266,7 +266,7 @@ async function pollBatch() {
     const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
     $('batchBar').style.width = `${pct}%`;
     const failedList = $('batchFailed'); failedList.replaceChildren();
-    s.failed.forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist ? item.artist + ' - ' : ''}${item.title}：${item.error}`; failedList.append(li); });
+    s.failed.forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist ? item.artist + ' - ' : ''}${item.title}：${ui(item.error)}`; failedList.append(li); });
     if (s.state === 'running' || s.state === 'queued') {
       $('batchStatus').textContent = `正在处理 ${s.done + 1} / ${s.total}：${s.current || ''}`;
       batchTimer = setTimeout(pollBatch, 1500); return;
