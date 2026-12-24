@@ -12,6 +12,20 @@ def make_handler(services):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(services.ROOT), **kwargs)
 
+        def send_head(self):
+            # Page files must be revalidated on every load. Without this the browser may reuse an old
+            # index.html with newer scripts after an update, and the page breaks on missing elements.
+            self._serving_page_file = True
+            try:
+                return super().send_head()
+            finally:
+                self._serving_page_file = False
+
+        def end_headers(self):
+            if getattr(self, "_serving_page_file", False):
+                self.send_header("Cache-Control", "no-cache")
+            super().end_headers()
+
         def send_json(self, code: int, value: dict):
             body = services.json.dumps(value, ensure_ascii=False).encode("utf-8")
             self.send_response(code)

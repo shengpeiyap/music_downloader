@@ -206,6 +206,25 @@ class BatchTests(unittest.TestCase):
         self.assertIsNone(mgr.get("missing"))
 
 
+class PageCachingTests(unittest.TestCase):
+    def test_page_files_are_revalidated_so_old_html_never_meets_new_scripts(self):
+        import app
+        server = app.create_musicdesk_server("127.0.0.1", 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            def get(path, headers=None):
+                c = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                c.request("GET", path, headers=headers or {}); r = c.getresponse(); r.read(); c.close(); return r
+            for path in ("/", "/web/download.js", "/i18n.js"):
+                r = get(path)
+                self.assertEqual((r.status, r.getheader("Cache-Control")), (200, "no-cache"), path)
+                again = get(path, {"If-Modified-Since": r.getheader("Last-Modified")})
+                self.assertEqual((again.status, again.getheader("Cache-Control")), (304, "no-cache"), path)
+            self.assertIsNone(get("/api/status").getheader("Cache-Control"))
+        finally:
+            server.shutdown(); server.server_close()
+
+
 class BatchEndpointTests(unittest.TestCase):
     def test_endpoints(self):
         import app

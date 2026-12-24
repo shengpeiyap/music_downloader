@@ -193,6 +193,7 @@ const PLAYLIST_URL_RE = /^https:\/\/(?:music\.|www\.)?youtube\.com\/playlist\?(?
 const SPOTIFY_PLAYLIST_URL_RE = /^https:\/\/(?:www\.)?(?:open\.)?spotify\.com\/(?:playlist|album)\/[A-Za-z0-9]{22}(?:[?#].*)?$/i;
 let batchEntries = [], batchJobId = '', batchTimer = null, listingTimer = null;
 let batchPollFailures = 0;
+const BATCH_POLL_MS = 3000;   // these jobs take minutes, so there is no point asking more often
 function resetBatchPanel() {
   clearTimeout(batchTimer); batchTimer = null; batchJobId = '';
   clearTimeout(listingTimer); listingTimer = null;
@@ -217,7 +218,7 @@ async function pollPlaylistListing(jobId, startedAt) {
   if (s.state === 'done') return s;
   const elapsed = Math.round((Date.now() - startedAt) / 1000);
   $('lookupStatus').textContent = `正在读取播放列表…（已等待 ${elapsed} 秒，Spotify 播放列表/专辑可能需要几分钟）`;
-  await new Promise(resolve => { listingTimer = setTimeout(resolve, 1500); });
+  await new Promise(resolve => { listingTimer = setTimeout(resolve, BATCH_POLL_MS); });
   return pollPlaylistListing(jobId, startedAt);
 }
 async function openBatchPanel(url) {
@@ -280,7 +281,7 @@ async function pollBatch() {
       $('batchStatus').textContent = s.active.length
         ? `已完成 ${s.done} / ${s.total}，正在处理 ${s.active.length} 首：${s.active.join('、')}`
         : `已完成 ${s.done} / ${s.total}`;
-      batchTimer = setTimeout(pollBatch, 1500); return;
+      batchTimer = setTimeout(pollBatch, BATCH_POLL_MS); return;
     }
     $('batchCancel').disabled = true;
     if (s.state === 'cancelled') { $('batchStatus').textContent = `已取消，已完成 ${s.succeeded} 首。`; }

@@ -158,6 +158,10 @@ YouTube 会不定期更换播放器，旧版 yt-dlp（及配套的 `yt-dlp-ejs`�
 
 设置页可选同时下载 1–3 首（默认 1，存在 `musicdesk-batch-parallel`，请求里是 `parallel`）。上限故意定得低：瓶颈是 YouTube 限流，不是电脑性能；Spotify 歌单首选 spotdl 时服务端最多给 2。yt-dlp 遇到 403/429 时抛 `ThrottledError`，连续 2 次就降为 1 首，受影响的歌最后逐首重试一次；普通失败（找不到歌曲等）不降速也不重试。`fetch_media_stream` 要先让另一个引擎试过，全部失败才上报限流。成品放进任务文件夹必须用 `batch.move_into()`，否则同名歌曲同时完成会互相覆盖。
 
+### 3.7f 网页文件必须带 `Cache-Control: no-cache`
+
+桌面服务发送页面文件时要求浏览器每次核对（没变就回 304，很快）。去掉的话，更新后浏览器可能拿旧 `index.html` 配新脚本，表现为 `Cannot set properties of null`。
+
 ### 3.8 安全边界
 
 - 局域网模式一定要有配对令牌：
