@@ -486,7 +486,7 @@
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],
       [/^已保存电脑地址 (\S+?)；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。$/, 'Saved computer address $1. After the connection is verified, these tasks run on the computer. Using this phone for now.',
        /^Saved computer address (\S+?)\. After the connection is verified, these tasks run on the computer\. Using this phone for now\.$/, '已保存电脑地址 $1；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。'],
-      [/^共 (\d+) 首，逐首存进你选的文件夹（MP3）$/, '$1 tracks, saved one by one to the folder you choose (MP3)'],
+      [/^共 (\d+) 首，逐首保存为 MP3$/, '$1 tracks, saved one by one as MP3'],
       [/^保存到“(.*)”$/, 'Saving to “$1”'],
       [/^完成：成功 (\d+) 首，失败 (\d+) 首。已保存到“(.*)”。$/, 'Done: $1 succeeded, $2 failed. Saved to “$3”.'],
       [/^批量下载已中断，已完成 (\d+) 首：(.*)$/, 'The batch stopped after $1 tracks: $2'],

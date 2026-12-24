@@ -64,18 +64,24 @@ class PlaylistTests(unittest.TestCase):
 
 
 class ClientFallbackTests(unittest.TestCase):
-    def test_a_refused_download_is_retried_with_another_client(self):
+    def setUp(self):
+        sleeper = patch.object(musicdesk_downloader.time, "sleep")
+        self.sleep = sleeper.start()
+        self.addCleanup(sleeper.stop)
+
+    def test_a_refused_download_gets_a_fresh_address_from_the_same_client(self):
         clients = []
         def action(options):
             clients.append(options.get("extractor_args"))
-            if len(clients) == 1:
+            if len(clients) < 3:
                 raise RuntimeError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
             return "ok"
         self.assertEqual(musicdesk_downloader._run_with_client_fallbacks({}, action), "ok")
-        self.assertIsNone(clients[0])
-        self.assertIsNotNone(clients[1])
+        self.assertEqual(clients, [None, None, None])
+        self.assertEqual(self.sleep.call_count, 2)
 
     def test_a_lasting_403_is_reported_as_it_is_and_a_cancel_never_retried(self):
+        # The batch queue recognises the 403 and tries the song again at the end.
         def refused(_options): raise RuntimeError("HTTP Error 403: Forbidden")
         with self.assertRaisesRegex(RuntimeError, "403"):
             musicdesk_downloader._run_with_client_fallbacks({}, refused)

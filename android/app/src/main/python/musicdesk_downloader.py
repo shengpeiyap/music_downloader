@@ -718,28 +718,39 @@ def lookup_lyrics(title: str, artist: str = "", duration=0, source_title: str = 
 _BOT_CHECK = re.compile(r"confirm you.{0,3}re not a bot|sign in to confirm|not a bot", re.I)
 # YouTube now and then refuses a stream address it just handed out; a fresh one usually works.
 _REFUSED = re.compile(r"HTTP Error 403", re.I)
+_REFUSED_PAUSES = (2, 5)  # seconds before each new try
 # YouTube sometimes asks shared or mobile-network IPs to prove they are not a bot. Other player
 # clients are often not challenged, so retry with them before giving up.
-_YOUTUBE_CLIENT_FALLBACKS = (None, ["android_vr"], ["tv"], ["web_embedded"], ["mweb"])
+_YOUTUBE_CLIENT_FALLBACKS = (["android_vr"], ["tv"], ["web_embedded"], ["mweb"])
 BOT_CHECK_MESSAGE = ("YouTube 暂时要求验证身份（移动网络或共享网络上常见）。"
                      "请换一个 Wi‑Fi 或稍后重试，也可以连接电脑后再下载。")
 
 
 def _run_with_client_fallbacks(options: dict, action):
-    """Run action(options) and, on a bot check or a 403, retry with other YouTube player clients."""
+    """Run action(options), retrying what YouTube refuses only now and then.
+
+    After a 403 the same client gets a new stream address: without a JavaScript runtime the other
+    clients answer 403, "DRM protected" or no format at all. They only help against a bot check.
+    """
     last_error = None
-    for clients in _YOUTUBE_CLIENT_FALLBACKS:
-        attempt = dict(options)
-        if clients:
-            attempt["extractor_args"] = {"youtube": {"player_client": clients}}
+    for pause in (*_REFUSED_PAUSES, None):
         try:
-            return action(attempt)
+            return action(dict(options))
         except Exception as error:
-            if not _BOT_CHECK.search(str(error)) and not _REFUSED.search(str(error)):
+            if pause is not None and _REFUSED.search(str(error)):
+                time.sleep(pause)
+                continue
+            if not _BOT_CHECK.search(str(error)):
                 raise
             last_error = error
-    if _REFUSED.search(str(last_error)):
-        raise last_error
+            break
+    for clients in _YOUTUBE_CLIENT_FALLBACKS:
+        try:
+            return action({**options, "extractor_args": {"youtube": {"player_client": clients}}})
+        except Exception as error:
+            if not _BOT_CHECK.search(str(error)):
+                raise
+            last_error = error
     raise RuntimeError(BOT_CHECK_MESSAGE) from last_error
 
 

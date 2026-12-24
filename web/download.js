@@ -242,7 +242,7 @@ function showBatchEntries(data) {
   batchEntries = data.entries;
   $('batchTitle').textContent = data.title || '播放列表';
   $('batchCount').textContent = window.AndroidMusic
-    ? `共 ${data.entries.length} 首，逐首存进你选的文件夹（MP3）` : `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
+    ? `共 ${data.entries.length} 首，逐首保存为 MP3` : `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
   if (window.AndroidMusic) showBatchFolder();
   const list = $('batchList');
   data.entries.forEach((entry, index) => {

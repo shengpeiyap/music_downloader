@@ -8,7 +8,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -201,9 +200,9 @@ public final class DownloadService extends Service {
                     queue.failed(failure.getMessage());
                     continue;
                 }
-                Uri folder = BatchFolder.get(this);
-                if (folder == null) throw new IOException("保存文件夹的权限已失效，请重新选择文件夹。");
-                BatchFolder.save(this, folder, ready);  // a failure here would hit every song, so it ends the batch
+                // Do not quietly switch to another folder than the one the page shows.
+                if (!queue.folder.equals(BatchFolder.name(this))) throw new IOException("保存文件夹的权限已失效，请重新选择文件夹。");
+                BatchFolder.save(this, ready);  // a failure here would hit every song, so it ends the batch
                 queue.succeeded();
             }
         } while (!state.cancelled() && queue.startRetry());

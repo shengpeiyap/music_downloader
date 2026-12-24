@@ -78,7 +78,7 @@ android/app/src/main/
     DownloadService.java  # 前台下载服务：下载、转码、写标签、通知与取消（见 §3.15）
     DownloadTracker.java  # 下载状态与待保存的成品；不依赖 Android，可用 JUnit 测试
     BatchQueue.java       # 播放列表下载的队列和进度；不依赖 Android，可用 JUnit 测试
-    BatchFolder.java      # 批量下载的保存文件夹：选一次、长期授权、写入
+    BatchFolder.java      # 批量下载的保存位置：默认 Music/MusicDesk，或用户选的文件夹
     DownloadProgress.java # Python 回报下载进度的接口
     NativeTools.java      # 桥接和服务共用的 Python / FFmpeg 工具
     LocalMediaRoutes.java # 缓存音频的 https 地址与 Range 解析（见 §3.4）
@@ -204,7 +204,8 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 系统不允许在后台弹出保存窗口：App 不在前台时只发通知，回到前台后才由 `onDownloadChanged()` 打开保存窗口。
 - 成品先移到 `files/native-download/` 并记下来，保存或取消后才删除；放在缓存目录可能被系统清掉。
 - 唤醒锁必须带时限；取消要一直传到 yt-dlp 的进度回调。
-- 批量下载一次一首，直接写入用户选过一次的文件夹，不弹保存窗口。单首失败不影响其他歌；文件夹写不进去则整批中断，因为后面的歌也会失败。
+- 批量下载一次一首，默认直接写入 `Music/MusicDesk`（Android 10 起，不需要权限），或用户用“更改”选的文件夹，不弹保存窗口。单首失败不影响其他歌；文件夹写不进去则整批中断，因为后面的歌也会失败。
+- 手机上遇到 403 要用同一个客户端重新取链接再试，不要换客户端：手机没有 JS 运行时，其他客户端只会报 403、DRM 或没有格式，还会盖住真正的原因。
 - 先启动 Python 的可能是桥接，也可能是服务，一律通过 `NativeTools.downloader()`。
 
 ---

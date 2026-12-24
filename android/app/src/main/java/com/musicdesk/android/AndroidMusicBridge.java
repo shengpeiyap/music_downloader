@@ -584,7 +584,7 @@ final class AndroidMusicBridge {
 
     /** The folder playlist downloads go to, or "" when the user has to pick one. */
     @JavascriptInterface
-    public String getBatchFolder() { return BatchFolder.name(BatchFolder.get(host)); }
+    public String getBatchFolder() { return BatchFolder.name(host); }
 
     @JavascriptInterface
     public void pickBatchFolder() {
@@ -596,8 +596,8 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public String startBatchDownload(String title, String tracksJson) {
-        Uri folder = BatchFolder.get(host);
-        if (folder == null) return "请先选择保存文件夹。";
+        String folder = BatchFolder.name(host);
+        if (folder.isEmpty()) return "请先选择保存文件夹。";
         String error;
         try {
             JSONArray tracks = new JSONArray(tracksJson);
@@ -606,7 +606,7 @@ final class AndroidMusicBridge {
                 JSONObject track = tracks.getJSONObject(i);
                 songs.add(new BatchQueue.Song(track.optString("id"), track.optString("title"), track.optString("artist")));
             }
-            error = DownloadService.startBatch(host, new BatchQueue(title, BatchFolder.name(folder), songs));
+            error = DownloadService.startBatch(host, new BatchQueue(title, folder, songs));
         } catch (org.json.JSONException invalid) {
             return "无法开始批量下载。";
         } catch (IllegalArgumentException invalid) {
