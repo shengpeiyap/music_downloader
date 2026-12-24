@@ -860,6 +860,12 @@ class LocalTagMetadataTests(unittest.TestCase):
             candidates += [p.relative_to(root).as_posix() for p in root.glob(f"**/{Path(name).name}")
                            if ".venv" not in p.parts and "build" not in p.parts and "dist" not in p.parts]
             self.assertTrue(any((root / c).exists() for c in candidates), f"AGENTS.md names missing file {name}")
+        # And the other way round: a new module must be added to the map.
+        for pattern in ("desktop/*.py", "musicdesk_core/*.py", "web/*"):
+            for path in root.glob(pattern):
+                if path.is_file() and path.name != "__init__.py":
+                    self.assertRegex(tree, rf"(?m)^\s*{re.escape(path.name)}\s", f"AGENTS.md's directory map lacks {path.name}")
+        self.assertTrue((root / "docs/design-notes.md").is_file())
         # Required checks named in the guide are the CI job names the ruleset enforces.
         ci = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         for job in ("desktop-and-android-python", "android-compile"):

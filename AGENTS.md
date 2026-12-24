@@ -51,19 +51,23 @@ library_sort.js       # 曲库排序（页面渲染曲库时直接调用 window.
 default_song_img.png  # 默认封面
 
 launcher.py           # 桌面入口：起服务 + pywebview 窗口（--browser / --port / --lan --token）
-app.py                # 桌面兼容入口：服务创建、CLI 与剩余业务函数（按 docs/architecture-plan.md 逐步拆模块）
+app.py                # 桌面兼容入口：服务创建、CLI，以及对 desktop/ 各模块的兼容包装
 desktop/              # 桌面服务适配层
   server.py           #   HTTP Handler 与 /api/* 路由；依赖由 app.py 注入
   metadata.py         #   MusicBrainz、Spotify、yt-dlp 元数据查询；app.py 导出兼容包装
   lyrics.py           #   LRCLIB 查询与同步/纯文本歌词回退；app.py 导出兼容包装
   downloads.py        #   yt-dlp / SpotDL、来源校验、播放列表与 ffmpeg 导出；app.py 导出兼容包装
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
+  transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
+  discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
+spotdl_launcher.py    # spotdl.exe 的入口，兼做 Spotify 列表快速读取（见 §3.11）
+yt_dlp_launcher.py    # yt-dlp.exe 的入口
 musicdesk_core/       # ★ 桌面与 Android 共用、不依赖平台的逻辑
   media.py            #   ffmpeg 参数、裁剪时间、导出文件名
   lyrics.py           #   歌词规范化、LRC 解析/平移、describe_embedded_lyrics（歌词存在哪些标签字段）
   metadata.py         #   分享链接解析、「作者 - 标题」拆分、MusicBrainz 查询串
-  batch.py            #   歌单批量下载队列
+  batch.py            #   播放列表解析、批量下载队列（并行、限流降速）与列表读取任务
 
 android/app/src/main/
   assets/             # index.html 等的副本（由 tools/sync_android_assets.py 同步，勿手改）
@@ -83,13 +87,17 @@ start.bat / start_lan.bat  # 源码方式启动（自动建 .venv）
 test_app.py           # 桌面与跨端测试（含对页面、Java 源码的结构检查）
 tests/                # Node 回归测试（i18n、Android 界面门控等）和批量队列测试
 android/app/src/test/ # Android 的 Python 测试与 Java 单元测试
+docs/design-notes.md  # 各项约定背后的原因、实测数据和踩过的坑
+docs/architecture-plan.md  # 拆分大文件的约束和剩余步骤
 docs/release-notes/   # 各版本发行说明
 .github/workflows/    # ci.yml：每个 PR 跑全部测试；release.yml：打包、签名、核对证书、起草 Release
 ```
 
 ---
 
-## 3. 必须遵守的约定（以及为什么）
+## 3. 必须遵守的约定
+
+这里只写规则和一句话的原因。排查经过、实测数据写进 `docs/design-notes.md`，不要堆在这里：每个代理开工都要读完本文件。
 
 ### 3.1 只改根目录的网页文件，再同步到 Android
 
@@ -136,37 +144,6 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
 
 歌词、封面、候选列表都是锦上添花：失败时给提示或留空，音频照常下载和保存。
 
-### 3.7a AI 歌词转写（本地 Whisper，仅桌面端）
-
-`/api/transcribe_lyrics`（`desktop/transcribe.py`）用本地 `faster-whisper`（`small` 模型）对音频转写歌词，供 LRCLIB 查不到时手动试一试；在设置页按开关选择开启，编辑页按钮手动触发，不会自动跑在下载流程里。模型首次使用时联网下载（约 500MB），之后离线可用，便携版不打包模型。最初用的是 `tiny`，但真机测试发现它对着唱歌（尤其带转音的日语歌）识别出来的歌词和原词差异很大，换成 `small` 后明显好转；即便如此，转写结果也只是草稿，不保证准确，编辑页的提示文案要求用户校对后再保存。`desktop/transcribe.py` 里 `faster_whisper` 必须在方法内部按需 import，不能放在模块顶层，否则没用到这功能时也要付 ctranslate2 的导入开销，甚至没装这个重依赖时直接导入失败。`build_windows.bat` 相应加了 `--collect-all faster_whisper --collect-all ctranslate2`。Android 端没有对应的 `AndroidMusic` 桥接方法，只能在手机配对电脑后，通过现有的 `/api/*` 转发机制使用；未配对时编辑页按钮直接隐藏。`requirements.txt` 把 `av` 锁在 `<19`：`faster-whisper` 自己只声明 `av>=11` 没有上限，而最新的 PyAV（19.x）把 `av.open()` 的 `metadata_errors` 参数删掉了，faster-whisper 1.2.1 还在传这个参数，装到 19.x 会导致转写 100% 报错（表现为 `/api/transcribe_lyrics` 一直 400，错误信息里有 `metadata_errors`）。
-
-### 3.7b 批量下载支持 Spotify 播放列表/专辑
-
-批量下载能粘贴 Spotify 播放列表/专辑链接，和 YouTube 播放列表走同一套选择界面。单曲搜索框不变，仍靠 oEmbed/嵌入页解析。
-
-- **不需要 Spotify 凭据**：用的是 `spotdl` 自带的客户端。不要改回让用户自己建 Developer 应用：没有 Premium 的账号，Web API 会被 Spotify 整个封掉。
-- **先一次读完**：`spotdl_launcher.py --musicdesk-list` 用 `spotdl` 的依赖 `spotapi` 一次请求取回整个列表，150 首约 7 秒。代码放在这个启动器里，是因为便携版只有 `spotdl.exe` 里有这些库，`MusicDesk.exe` 导入不了。
-- **失败再退回 `spotdl save`**：列表一样，但它会逐首补查我们用不到的资料，每首约 5 秒，超时因此放宽到 1200 秒。`spotapi` 是内部依赖，升级 `spotdl` 后要实际读一次歌单，看日志里有没有“快速读取 Spotify 列表失败”。
-- **读列表必须是后台任务 + 轮询**（`ListingJob`/`ListingManager`）：退回慢方法时，同步请求一定会超时。读列表是只读操作，允许同时有多个任务。
-- **下载**时按每首歌的 `https://open.spotify.com/track/<id>` 走已有的单曲下载。
-- **便携版打包**要带 `--collect-all ytmusicapi`，漏了的话 `spotdl.exe save` 会因为缺语言文件而崩溃，而 `--version` 照样正常，所以只测 `--version` 不够。
-
-### 3.7c yt-dlp 必须跟得上 YouTube
-
-YouTube 会不定期更换播放器，旧版 yt-dlp（及配套的 `yt-dlp-ejs`）解不开新验证时，下载会**时好时坏**地报 403，日志里有 `challenge solving failed`。这时先升级 yt-dlp，不要先怀疑 Deno：装了 Deno 也会出现同样的警告。修法是提高 `requirements.txt` 里 `yt-dlp[default]` 的下限（`[default]` 会带上版本匹配的 `yt-dlp-ejs`）；`start.bat` 发现 `requirements.txt` 有变化就会重新安装依赖。便携版要重新打包发版才会更新。
-
-### 3.7d 大批量下载
-
-200 首可能要跑一小时以上，所以 `BatchManager` 的过期时间必须从任务**完成**（`finished`）算起，不能从开始算，否则刚下完就会被当成过期任务删掉。打包时每写入一首就删掉原文件，避免占两倍磁盘；电脑端用普通链接下载 ZIP，不要改回 `blob()`，那会先把整个压缩包读进浏览器内存。
-
-### 3.7e 并行批量下载
-
-设置页可选同时下载 1–3 首（默认 1，存在 `musicdesk-batch-parallel`，请求里是 `parallel`）。上限故意定得低：瓶颈是 YouTube 限流，不是电脑性能；Spotify 歌单首选 spotdl 时服务端最多给 2。yt-dlp 遇到 403/429 时抛 `ThrottledError`，连续 2 次就降为 1 首，受影响的歌最后逐首重试一次；普通失败（找不到歌曲等）不降速也不重试。`fetch_media_stream` 要先让另一个引擎试过，全部失败才上报限流。成品放进任务文件夹必须用 `batch.move_into()`，否则同名歌曲同时完成会互相覆盖。
-
-### 3.7f 网页更新不能被浏览器缓存拖住
-
-桌面服务发送页面文件时要求浏览器每次核对（没变就回 304，很快）。`no-cache` 管不到更早缓存的副本，所以发 `index.html` 时还会给本地脚本和样式的地址加上内容版本号（`render_page()`，`?v=…`），并且首页从不回 304；源文件里不要手写版本号。去掉任何一项，更新后浏览器可能拿旧 `index.html` 配新脚本，表现为 `Cannot set properties of null` 或 `xxx is not defined`。
-
 ### 3.8 安全边界
 
 - 局域网模式一定要有配对令牌：
@@ -179,6 +156,37 @@ YouTube 会不定期更换播放器，旧版 yt-dlp（及配套的 `yt-dlp-ejs`�
 ### 3.9 外部服务的礼貌
 
 MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLIB 和 YouTube 都可能临时失败，界面要给出可读的原因（`friendlyMessage`）。
+
+### 3.10 批量下载
+
+- 过期时间从任务**完成**（`finished`）算起，不能从开始算：200 首可能跑一小时以上。
+- 同时下载 1–3 首，默认 1；Spotify 歌单首选 spotdl 时最多 2。上限定得低是因为瓶颈在 YouTube 限流，不要调高。
+- 403/429 抛 `ThrottledError`：连续 2 次就降为 1 首，受影响的歌最后重试一次。普通失败不降速也不重试。`fetch_media_stream` 先让另一个引擎试过，全部失败才上报限流。
+- 成品放进任务文件夹必须用 `batch.move_into()`，否则同名歌曲会互相覆盖。
+- 打包时每写入一首就删掉原文件；电脑端用普通链接下载 ZIP，不要用 `blob()`。
+
+### 3.11 Spotify 播放列表/专辑
+
+- 用 `spotdl` 自带的客户端，**不要**改成让用户填 Spotify 凭据。
+- 先用 `spotdl_launcher.py --musicdesk-list` 一次读完，失败再退回 `spotdl save`。这段代码必须留在启动器里：便携版只有 `spotdl.exe` 里有这些库。
+- 升级 `spotdl` 后要实际读一次歌单，确认日志里没有「快速读取 Spotify 列表失败」。
+- 读列表必须是后台任务 + 轮询（`ListingJob`/`ListingManager`），退回慢方法时同步请求一定会超时。
+- 打包 `spotdl.exe` 要带 `--collect-all ytmusicapi`，并实际跑一次 `save`；只测 `--version` 发现不了缺文件。
+
+### 3.12 yt-dlp 必须跟得上 YouTube
+
+下载时好时坏地报 403、日志里有 `challenge solving failed` 时，先提高 `requirements.txt` 里 `yt-dlp[default]` 的下限，不要先怀疑 Deno。`start.bat` 会自动重装依赖；便携版要重新发版。
+
+### 3.13 AI 歌词转写（仅桌面端）
+
+- `desktop/transcribe.py` 里的 `faster_whisper` 只能在方法内部 import，不能放在模块顶层。
+- `requirements.txt` 里的 `av` 要保持 `<19`，否则转写会全部失败。
+- 模型用 `small`，首次使用时联网下载，不打进便携版。
+- 结果只是草稿，提示用户校对的文案要保留。
+
+### 3.14 网页更新不能被浏览器缓存拖住
+
+页面文件一律带 `Cache-Control: no-cache`；发 `index.html` 时由 `render_page()` 给本地脚本和样式加 `?v=内容版本号`，且首页从不回 304。源文件里不要手写版本号。
 
 ---
 
@@ -236,4 +244,4 @@ cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 | 均衡器削波 | 「低音」等加强预设在响亮的歌曲上峰值会超过 1.0，可考虑加前置衰减 |
 | 手机息屏播放 | 均衡器走 Web Audio，已在真机验证息屏 26 秒正常；不同厂商的系统可能不同 |
 | 外部接口变化 | YouTube 的机器人验证、LRCLIB / MusicBrainz 的数据质量都会变，以实际结果为准 |
-| 单文件过大 | `index.html` 约 484 行（主要保留页面结构与脚本清单）；`app.py` 约 374 行（业务模块已迁出，保留兼容包装、服务配置和 CLI）；`MainActivity.java` 约 857 行（JS 接口已迁到 `AndroidMusicBridge.java`，按领域再拆分待续）；后续拆分见 `docs/architecture-plan.md` |
+| 单文件过大 | `web/player.js`、`MainActivity.java`、`AndroidMusicBridge.java` 仍偏大；拆分约束和剩余步骤见 `docs/architecture-plan.md` |
