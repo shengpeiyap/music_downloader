@@ -32,6 +32,7 @@ public final class MusicPlaybackService extends Service {
     /** Orders for the native player; the queue itself is too large for an intent and comes as a file. */
     static final String ACTION_PLAY_QUEUE = "com.musicdesk.android.PLAY_QUEUE";
     static final String ACTION_RELOAD_QUEUE = "com.musicdesk.android.RELOAD_QUEUE";
+    static final String ACTION_RELOAD_EQUALIZER = "com.musicdesk.android.RELOAD_EQUALIZER";
     static final String ACTION_NATIVE_PLAY = "com.musicdesk.android.NATIVE_PLAY";
     static final String ACTION_NATIVE_PAUSE = "com.musicdesk.android.NATIVE_PAUSE";
     static final String ACTION_NATIVE_SEEK = "com.musicdesk.android.NATIVE_SEEK";
@@ -39,7 +40,7 @@ public final class MusicPlaybackService extends Service {
     /** Sent to the page whenever something changes; the state is JSON in EXTRA_STATE. */
     static final String ACTION_STATE = "com.musicdesk.android.PLAYBACK_STATE";
     static final String EXTRA_STATE = "state";
-    private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE,
+    private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_RELOAD_EQUALIZER,
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
     private static final long GIVE_UP_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
@@ -89,6 +90,9 @@ public final class MusicPlaybackService extends Service {
                 break;
             case ACTION_NATIVE_SEEK:
                 if (nativePlayback != null) nativePlayback.seekTo(time);
+                break;
+            case ACTION_RELOAD_EQUALIZER:
+                if (nativePlayback != null) nativePlayback.reloadEqualizer();
                 break;
             case ACTION_RELOAD_QUEUE:
                 PlaybackQueue queue = nativePlayback == null ? null : readQueue();

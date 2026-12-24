@@ -29,6 +29,8 @@ final class NativePlayback {
     private final AudioManager audio;
     private final AudioManager.OnAudioFocusChangeListener focusListener = this::onFocusChange;
     private AudioFocusRequest focusRequest;
+    private final int session;
+    private final NativeEqualizer equalizer;
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
         @Override public void onReceive(Context ignored, Intent intent) { pause(); }
     };
@@ -47,6 +49,10 @@ final class NativePlayback {
         IntentFilter noisy = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(unplugged, noisy, Context.RECEIVER_NOT_EXPORTED);
         else context.registerReceiver(unplugged, noisy);
+        // One session for all songs, so that the equalizer stays in place between them.
+        session = audio.generateAudioSessionId();
+        equalizer = new NativeEqualizer(session);
+        reloadEqualizer();
         wantsToPlay = requestFocus();
         open(position);
     }
@@ -59,6 +65,8 @@ final class NativePlayback {
         queue = changed;
         listener.onChanged();
     }
+
+    void reloadEqualizer() { equalizer.apply(PlaybackStore.read(PlaybackStore.equalizerFile(context))); }
 
     boolean isPlaying() { return wantsToPlay; }
     long position() { return prepared ? player.getCurrentPosition() : startAt; }
@@ -95,6 +103,7 @@ final class NativePlayback {
 
     void release() {
         closePlayer();
+        equalizer.release();
         context.unregisterReceiver(unplugged);
         if (Build.VERSION.SDK_INT >= 26) {
             if (focusRequest != null) audio.abandonAudioFocusRequest(focusRequest);
@@ -113,6 +122,7 @@ final class NativePlayback {
         MediaPlayer opening = new MediaPlayer();
         player = opening;
         opening.setAudioAttributes(MUSIC);
+        opening.setAudioSessionId(session);
         // The processor may sleep once the screen is off; only while a song plays does this keep it awake.
         opening.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK);
         opening.setOnPreparedListener(ready -> {

@@ -46,8 +46,12 @@ function renderEq() {
     $(`eqOut${index}`).textContent = `${eqState.gains[index] > 0 ? '+' : ''}${eqState.gains[index]} dB`;
   });
 }
+// Android's own player applies the bands itself; only songs that stay with the page need Web Audio.
+function eqNeedsPage() { return !nativePlayer || (!nativePlayer.active && currentTrackIdx >= 0); }
+function sendNativeEq() { if (nativePlayer) AndroidMusic.setNativeEqualizer(JSON.stringify({enabled: eqState.enabled, gains: eqState.gains})); }
 function updateEq() {
-  if (eqState.enabled && !ensureEqGraph()) { eqState.enabled = false; $('eqNote').textContent = '当前环境不支持均衡器。'; }
+  sendNativeEq();
+  if (eqState.enabled && eqNeedsPage() && !ensureEqGraph()) { eqState.enabled = false; $('eqNote').textContent = '当前环境不支持均衡器。'; }
   applyEq(); saveEq(); renderEq();
 }
 EQ_BANDS.forEach(([, label], index) => {
@@ -62,8 +66,8 @@ $('eqPreset').addEventListener('change', () => {
   if (EQ_PRESETS[preset]) eqState.gains = EQ_PRESETS[preset].slice();
   updateEq();
 });
-$('localAudioPlayer').addEventListener('play', () => { if (eqContext && eqContext.state === 'suspended') eqContext.resume().catch(() => {}); });
+$('localAudioPlayer').addEventListener('play', () => { if (nativePlayer && eqState.enabled && eqNeedsPage() && ensureEqGraph()) applyEq(); if (eqContext && eqContext.state === 'suspended') eqContext.resume().catch(() => {}); });
 // On Android the player's tracks come from ANDROID_MEDIA_PREFIX with CORS, so Web Audio can process them there too.
 const eqSupported = Boolean(window.AudioContext || window.webkitAudioContext);
 if (!eqSupported) { $('eqCard').style.display = 'none'; if (eqState.enabled) { eqState.enabled = false; saveEq(); } }
-else { renderEq(); if (eqState.enabled) { if (ensureEqGraph()) applyEq(); else eqState.enabled = false; renderEq(); } }
+else { sendNativeEq(); renderEq(); if (eqState.enabled && eqNeedsPage()) { if (ensureEqGraph()) applyEq(); else eqState.enabled = false; renderEq(); } }

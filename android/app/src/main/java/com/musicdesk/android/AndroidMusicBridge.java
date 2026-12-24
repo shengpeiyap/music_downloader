@@ -411,6 +411,16 @@ final class AndroidMusicBridge {
     public void nativeStop() { order(MusicPlaybackService.ACTION_NATIVE_STOP, 0); }
 
     @JavascriptInterface
+    public void setNativeEqualizer(String settings) {
+        PlaybackStore.write(PlaybackStore.equalizerFile(host), settings);
+        if (host.musicNeedsNoPage) order(MusicPlaybackService.ACTION_RELOAD_EQUALIZER, 0);
+    }
+
+    /** Unsaved edits or a conversion live in the page, which then stays open behind the music. */
+    @JavascriptInterface
+    public void setPageNeeded(boolean needed) { host.pageNeeded = needed; }
+
+    @JavascriptInterface
     public String nativePlaybackState() { return PlaybackStore.lastState(host); }
 
     private void order(String action, double seconds) {

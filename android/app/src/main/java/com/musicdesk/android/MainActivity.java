@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
     volatile boolean playbackActive;
     /** The music comes from the player's own process, so this screen may go without ending it. */
     volatile boolean musicNeedsNoPage;
+    volatile boolean pageNeeded;
     private static int openScreens;
     private final BroadcastReceiver mediaCommandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -224,7 +225,7 @@ public final class MainActivity extends Activity {
     /** Music plays on in its own process; the page and its renderer would only take up memory. */
     private void closePageIfUnneeded() {
         // A picker on top still needs this screen for its answer, and a download its process.
-        boolean needed = waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE;
+        boolean needed = pageNeeded || waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE;
         if (playbackActive && musicNeedsNoPage && !needed) finish();
         else closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
     }

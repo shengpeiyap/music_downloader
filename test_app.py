@@ -1757,6 +1757,24 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn("serveCachedAudio(request)", activity)
         self.assertIn("is-translation", html)
 
+    def test_native_equalizer_uses_the_bands_of_the_page(self):
+        page = Path("web/equalizer.js").read_text(encoding="utf-8")
+        native = Path("android/app/src/main/java/com/musicdesk/android/NativeEqualizer.java").read_text(encoding="utf-8")
+        bands = re.findall(r"\[(\d+), '", page.split("EQ_BANDS = [", 1)[1].split("];", 1)[0])
+        centres = re.search(r"CENTRES = \{([^}]*)\}", native).group(1).replace(" ", "").split(",")
+        self.assertEqual(bands, centres)
+        edges = [float(value) for value in re.search(r"EDGES = \{([^}]*)\}", native).group(1).split(",")]
+        for index, edge in enumerate(edges):
+            self.assertGreater(edge, float(centres[index]))
+            if index + 1 < len(centres):
+                self.assertLess(edge, float(centres[index + 1]))
+
+    def test_unsaved_edits_keep_the_android_page_open(self):
+        editor = Path("web/editor.js").read_text(encoding="utf-8")
+        self.assertIn("if (!error) keepPageFor('tags', false);", editor)
+        activity = Path("android/app/src/main/java/com/musicdesk/android/MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn("boolean needed = pageNeeded || waitingForResult", activity)
+
 
 class SmartPaddingCropTests(unittest.TestCase):
     def test_crops_uniform_padding_from_all_sides(self):
