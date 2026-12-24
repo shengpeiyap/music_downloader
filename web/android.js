@@ -7,8 +7,9 @@ window.onAndroidDownloadReady = error => {
 };
 
 function showAndroidDownloadProgress(state) {
-  $('nativeDownload').hidden = !state.running;
-  if (!state.running) return;
+  // A playlist download shows its progress in the batch panel instead.
+  $('nativeDownload').hidden = !state.running || !!state.batch;
+  if (!state.running || state.batch) return;
   $('nativeDownloadCancel').disabled = !!state.cancelled;
   $('nativeDownloadStatus').textContent = state.cancelled ? '正在取消…'
     : state.converting ? '正在转换并写入标签…'
@@ -21,7 +22,7 @@ function resumeAndroidDownload() {
   if (!window.AndroidMusic || !AndroidMusic.getNativeDownloadState) return null;
   const waiting = waitForAndroidDownload(() => '');
   const state = JSON.parse(AndroidMusic.getNativeDownloadState() || '{}');
-  if (state.active) { showAndroidDownloadProgress(state); return waiting; }
+  if (state.active && !state.batch) { showAndroidDownloadProgress(state); return waiting; }
   window.onAndroidNativeDownloadComplete = null;
   return null;
 }
@@ -54,6 +55,24 @@ function waitForAndroidDownload(start) {
       reject(error);
     }
   });
+}
+
+// Runs a bridge call that answers later through one window callback: (error, result).
+function askAndroid(callbackName, start) {
+  return new Promise((resolve, reject) => {
+    const settle = (error, result) => {
+      window[callbackName] = null;
+      if (error) reject(new Error(error)); else resolve(result);
+    };
+    window[callbackName] = settle;
+    try { const error = start(); if (error) settle(error); } catch (error) { settle(error.message); }
+  });
+}
+async function listPlaylistOnAndroid(url) {
+  return JSON.parse(await askAndroid('onAndroidPlaylist', () => AndroidMusic.listPlaylist(url)));
+}
+function pickAndroidBatchFolder() {
+  return askAndroid('onAndroidBatchFolder', () => AndroidMusic.pickBatchFolder());
 }
 
 function lookupWithAndroidMusicBrainz(query) {

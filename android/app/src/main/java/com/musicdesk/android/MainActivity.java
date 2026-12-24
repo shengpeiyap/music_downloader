@@ -63,6 +63,7 @@ public final class MainActivity extends Activity {
     private static final int CUSTOM_OUTPUT_REQUEST = 4106;
     private static final int CONVERT_OUTPUT_REQUEST = 4107;
     private static final int NATIVE_DOWNLOAD_REQUEST = 4108;
+    static final int BATCH_FOLDER_REQUEST = 4109;
 
     WebView webView;
     private ValueCallback<Uri[]> fileSelectionCallback;
@@ -206,6 +207,16 @@ public final class MainActivity extends Activity {
             }
             return;
         }
+        if (requestCode == BATCH_FOLDER_REQUEST) {
+            String error = "";
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) error = "没有选择保存文件夹。";
+            else {
+                try { BatchFolder.remember(this, data.getData()); }
+                catch (SecurityException refused) { error = "这个文件夹不允许保存文件，请换一个。"; }
+            }
+            notifyBatchFolder(error);
+            return;
+        }
         if (requestCode == NATIVE_DOWNLOAD_REQUEST) {
             DownloadTracker.Result song = DownloadService.tracker(this).resumeSaving();
             if (song == null) return;
@@ -281,6 +292,11 @@ public final class MainActivity extends Activity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    void notifyBatchFolder(String error) {
+        if (webView == null) return;
+        webView.evaluateJavascript("window.onAndroidBatchFolder && window.onAndroidBatchFolder(" + JSONObject.quote(error) + ")", null);
     }
 
     void notifyDownloadReady(String error) {
@@ -465,6 +481,7 @@ public final class MainActivity extends Activity {
         try {
             return new JSONObject().put("active", state.phase() != DownloadTracker.Phase.IDLE)
                     .put("running", state.phase() == DownloadTracker.Phase.RUNNING)
+                    .put("batch", DownloadService.batchRunning())
                     .put("title", state.title()).put("percent", state.percent())
                     .put("converting", state.converting()).put("cancelled", state.cancelled()).toString();
         } catch (org.json.JSONException impossible) { return "{}"; }
@@ -474,6 +491,13 @@ public final class MainActivity extends Activity {
         if (!resumed || !pageReadyForDownloads || webView == null) return;
         DownloadService.clearResultNotification(this);
         webView.evaluateJavascript("window.onAndroidDownloadProgress && window.onAndroidDownloadProgress(" + nativeDownloadState() + ")", null);
+        try {
+            JSONObject batch = DownloadService.batchState(this);
+            if (batch != null) {
+                webView.evaluateJavascript("window.onAndroidBatchProgress && window.onAndroidBatchProgress(" + batch + ")", null);
+                DownloadService.forgetFinishedBatch();
+            }
+        } catch (org.json.JSONException impossible) { }
         DownloadTracker.Result result = DownloadService.tracker(this).take();
         if (result == null) return;
         if (result.file == null) notifyNativeDownloadComplete(result.error, "", "");

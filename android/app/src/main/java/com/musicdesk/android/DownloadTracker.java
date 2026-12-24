@@ -68,6 +68,16 @@ final class DownloadTracker {
         return !cancelled;
     }
 
+    /** A playlist download goes on with its next song. */
+    synchronized void nextSong(String newTitle) {
+        title = newTitle;
+        percent = -1;
+        converting = false;
+    }
+
+    /** A playlist download is over; its songs are saved already, so nothing waits here. */
+    synchronized void endBatch() { if (phase == Phase.RUNNING) reset(); }
+
     synchronized void startConverting() { converting = true; }
 
     synchronized void cancel() { if (phase == Phase.RUNNING) cancelled = true; }

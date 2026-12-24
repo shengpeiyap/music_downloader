@@ -224,14 +224,26 @@ async function pollPlaylistListing(jobId, startedAt) {
   return pollPlaylistListing(jobId, startedAt);
 }
 async function openBatchPanel(url) {
+  showBatchEntries(window.AndroidMusic ? await listPlaylistOnAndroid(url) : await listPlaylistOnComputer(url));
+}
+async function listPlaylistOnComputer(url) {
   const startR = await requestMusicDeskApi('/api/playlist/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url})});
   const startData = await startR.json();
   if (!startR.ok) throw new Error(startData.error || '读取播放列表失败。');
-  const data = await pollPlaylistListing(startData.job_id, Date.now());
+  return pollPlaylistListing(startData.job_id, Date.now());
+}
+function showBatchFolder() {
+  const folder = AndroidMusic.getBatchFolder();
+  $('batchFolder').hidden = !folder;
+  $('batchFolderName').textContent = folder ? `保存到“${folder}”` : '';
+}
+function showBatchEntries(data) {
   resetBatchPanel();
   batchEntries = data.entries;
   $('batchTitle').textContent = data.title || '播放列表';
-  $('batchCount').textContent = `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
+  $('batchCount').textContent = window.AndroidMusic
+    ? `共 ${data.entries.length} 首，逐首保存为 MP3` : `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
+  if (window.AndroidMusic) showBatchFolder();
   const list = $('batchList');
   data.entries.forEach((entry, index) => {
     const row = document.createElement('label'); row.className = 'batch-row';
@@ -247,6 +259,7 @@ async function openBatchPanel(url) {
 async function startBatchDownload() {
   const tracks = [...document.querySelectorAll('#batchList input:checked')].map(box => batchEntries[Number(box.dataset.index)]);
   if (!tracks.length) return;
+  if (window.AndroidMusic) { await startAndroidBatch(tracks); return; }
   const settings = getDownloadSettings();
   $('batchStart').disabled = true;
   try {
@@ -261,6 +274,44 @@ async function startBatchDownload() {
     $('lookupStatus').textContent = error.message; $('batchStart').disabled = false;
   }
 }
+async function startAndroidBatch(tracks) {
+  $('batchStart').disabled = true; $('lookupStatus').textContent = '';
+  try {
+    if (!AndroidMusic.getBatchFolder()) { await pickAndroidBatchFolder(); showBatchFolder(); }
+    const error = AndroidMusic.startBatchDownload($('batchTitle').textContent, JSON.stringify(tracks));
+    if (error) throw new Error(error);
+  } catch (error) { $('lookupStatus').textContent = friendlyMessage(error); }
+  finally { $('batchStart').disabled = false; }
+}
+// Called by the app, also after this page was reopened while the service went on downloading.
+window.onAndroidBatchProgress = s => {
+  const running = s.state === 'running';
+  $('batchPanel').style.display = 'flex'; $('batchProgress').style.display = 'flex';
+  if (!batchEntries.length) { $('batchTitle').textContent = s.title; $('batchCount').textContent = ''; }
+  $('batchTools').style.display = $('batchList').style.display = batchEntries.length ? '' : 'none';
+  $('batchStart').style.display = running || !batchEntries.length ? 'none' : '';
+  $('batchFolderChange').disabled = running;
+  $('batchCancel').disabled = !running || s.cancelling;
+  showBatchProgress(s);
+  if (running) { if (s.cancelling) $('batchStatus').textContent = '正在取消…'; return; }
+  $('batchStatus').textContent = s.state === 'cancelled' ? `已取消，已完成 ${s.succeeded} 首。`
+    : s.state === 'error' ? `批量下载已中断，已完成 ${s.succeeded} 首：${ui(s.error)}`
+    : `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。已保存到“${s.folder}”。`;
+};
+function showBatchProgress(s) {
+  const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
+  $('batchBar').style.width = `${pct}%`;
+  const failedList = $('batchFailed'); failedList.replaceChildren();
+  s.failed.forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist ? item.artist + ' - ' : ''}${item.title}：${ui(friendlyMessage(item.error))}`; failedList.append(li); });
+  (s.doubtful || []).forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist} - ${item.title}：${ui(`已下载，但时长不符（歌单 ${formatDuration(item.expected)}，下载到 ${formatDuration(item.actual)}），可能是其他版本，请试听确认。`)}`; failedList.append(li); });
+  $('batchNotice').textContent = s.retrying && s.state === 'running' ? '正在逐首重试因限流失败的歌曲…'
+    : s.slowed ? 'YouTube 开始限流，已自动改为一次下载 1 首。' : '';
+  if (s.state === 'running' || s.state === 'queued') {
+    $('batchStatus').textContent = s.active.length
+      ? `已完成 ${s.done} / ${s.total}，正在处理 ${s.active.length} 首：${s.active.join('、')}`
+      : `已完成 ${s.done} / ${s.total}`;
+  }
+}
 async function pollBatch() {
   if (!batchJobId) return;
   try {
@@ -268,40 +319,24 @@ async function pollBatch() {
     try { r = await requestMusicDeskApi(`/api/batch/${batchJobId}`); batchPollFailures = 0; }
     catch (error) {
       // A long batch must survive a brief hiccup (sleep, busy PC): the server keeps downloading.
-      if (window.AndroidMusic || ++batchPollFailures > 20) throw error;
+      if (++batchPollFailures > 20) throw error;
       batchTimer = setTimeout(pollBatch, 3000); return;
     }
     const s = await r.json();
     if (!r.ok) throw new Error(s.error || '批量任务状态读取失败。');
-    const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
-    $('batchBar').style.width = `${pct}%`;
-    const failedList = $('batchFailed'); failedList.replaceChildren();
-    s.failed.forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist ? item.artist + ' - ' : ''}${item.title}：${ui(item.error)}`; failedList.append(li); });
-    (s.doubtful || []).forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist} - ${item.title}：${ui(`已下载，但时长不符（歌单 ${formatDuration(item.expected)}，下载到 ${formatDuration(item.actual)}），可能是其他版本，请试听确认。`)}`; failedList.append(li); });
-    $('batchNotice').textContent = s.retrying && s.state === 'running' ? '正在逐首重试因限流失败的歌曲…'
-      : s.slowed ? 'YouTube 开始限流，已自动改为一次下载 1 首。' : '';
+    showBatchProgress(s);
     if (s.state === 'running' || s.state === 'queued') {
-      $('batchStatus').textContent = s.active.length
-        ? `已完成 ${s.done} / ${s.total}，正在处理 ${s.active.length} 首：${s.active.join('、')}`
-        : `已完成 ${s.done} / ${s.total}`;
       batchTimer = setTimeout(pollBatch, BATCH_POLL_MS); return;
     }
     $('batchCancel').disabled = true;
     if (s.state === 'cancelled') { $('batchStatus').textContent = `已取消，已完成 ${s.succeeded} 首。`; }
     else if (s.ready) {
       $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。正在保存压缩包…`;
-      if (window.AndroidMusic) {
-        const zip = await requestMusicDeskApi(`/api/batch/${batchJobId}/zip`);
-        if (!zip.ok) throw new Error('压缩包下载失败。');
-        await saveApiResponse(zip, 'MusicDesk-批量下载.zip');
-        $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。压缩包已保存。`;
-      } else {
-        // Let the browser stream it straight to disk; a blob would hold the whole ZIP in memory first.
-        const anchor = document.createElement('a');
-        anchor.href = `/api/batch/${batchJobId}/zip`; anchor.download = 'MusicDesk-批量下载.zip';
-        document.body.append(anchor); anchor.click(); anchor.remove();
-        $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。压缩包已开始下载，请在浏览器的下载列表查看进度。`;
-      }
+      // Let the browser stream it straight to disk; a blob would hold the whole ZIP in memory first.
+      const anchor = document.createElement('a');
+      anchor.href = `/api/batch/${batchJobId}/zip`; anchor.download = 'MusicDesk-批量下载.zip';
+      document.body.append(anchor); anchor.click(); anchor.remove();
+      $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。压缩包已开始下载，请在浏览器的下载列表查看进度。`;
     } else { $('batchStatus').textContent = '没有成功下载任何曲目。'; }
     batchJobId = '';
     $('batchStart').style.display = ''; $('batchStart').disabled = false;
@@ -312,7 +347,11 @@ async function pollBatch() {
 $('batchAll').addEventListener('click', () => { document.querySelectorAll('#batchList input').forEach(b => { b.checked = true; }); updateBatchSelection(); });
 $('batchNone').addEventListener('click', () => { document.querySelectorAll('#batchList input').forEach(b => { b.checked = false; }); updateBatchSelection(); });
 $('batchStart').addEventListener('click', startBatchDownload);
+$('batchFolderChange').addEventListener('click', async () => {
+  try { await pickAndroidBatchFolder(); showBatchFolder(); } catch (_) {}   // keep the old folder when none was picked
+});
 $('batchCancel').addEventListener('click', async () => {
+  if (window.AndroidMusic) { $('batchCancel').disabled = true; AndroidMusic.cancelNativeDownload(); return; }
   if (!batchJobId) return;
   $('batchCancel').disabled = true;
   try { await requestMusicDeskApi(`/api/batch/${batchJobId}/cancel`, {method: 'POST'}); } catch (_) {}
@@ -379,7 +418,7 @@ $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('look
   const lookupValue = $('share').value.trim();
   if (PLAYLIST_URL_RE.test(lookupValue) || SPOTIFY_PLAYLIST_URL_RE.test(lookupValue)) {
     $('result').style.display = 'none';
-    if (window.AndroidMusic) { resetBatchPanel(); $('lookupStatus').textContent = '批量下载暂时只支持电脑网页端。'; $('lookupBtn').disabled = false; return; }
+    if (window.AndroidMusic && SPOTIFY_PLAYLIST_URL_RE.test(lookupValue)) { resetBatchPanel(); $('lookupStatus').textContent = '手机端暂时只支持 YouTube 播放列表，Spotify 歌单请在电脑上下载。'; $('lookupBtn').disabled = false; return; }
     $('lookupStatus').textContent = '正在读取播放列表…';
     try { await openBatchPanel(lookupValue); $('lookupStatus').textContent = ''; }
     catch (error) { $('lookupStatus').textContent = friendlyMessage ? friendlyMessage(error.message) : error.message; }

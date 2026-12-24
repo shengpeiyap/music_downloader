@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from musicdesk_core.batch import MAX_BATCH_TRACKS, clean_playlist_entry, parse_playlist_url
 from musicdesk_core.lyrics import describe_embedded_lyrics, normalize_lyrics, parse_lrc_timestamps as _parse_lrc_timestamps
 from musicdesk_core.metadata import build_musicbrainz_search_query, split_artist_title
 
@@ -717,28 +718,39 @@ def lookup_lyrics(title: str, artist: str = "", duration=0, source_title: str = 
 _BOT_CHECK = re.compile(r"confirm you.{0,3}re not a bot|sign in to confirm|not a bot", re.I)
 # YouTube now and then refuses a stream address it just handed out; a fresh one usually works.
 _REFUSED = re.compile(r"HTTP Error 403", re.I)
+_REFUSED_PAUSES = (2, 5)  # seconds before each new try
 # YouTube sometimes asks shared or mobile-network IPs to prove they are not a bot. Other player
 # clients are often not challenged, so retry with them before giving up.
-_YOUTUBE_CLIENT_FALLBACKS = (None, ["android_vr"], ["tv"], ["web_embedded"], ["mweb"])
+_YOUTUBE_CLIENT_FALLBACKS = (["android_vr"], ["tv"], ["web_embedded"], ["mweb"])
 BOT_CHECK_MESSAGE = ("YouTube 暂时要求验证身份（移动网络或共享网络上常见）。"
                      "请换一个 Wi‑Fi 或稍后重试，也可以连接电脑后再下载。")
 
 
 def _run_with_client_fallbacks(options: dict, action):
-    """Run action(options) and, on a bot check or a 403, retry with other YouTube player clients."""
+    """Run action(options), retrying what YouTube refuses only now and then.
+
+    After a 403 the same client gets a new stream address: without a JavaScript runtime the other
+    clients answer 403, "DRM protected" or no format at all. They only help against a bot check.
+    """
     last_error = None
-    for clients in _YOUTUBE_CLIENT_FALLBACKS:
-        attempt = dict(options)
-        if clients:
-            attempt["extractor_args"] = {"youtube": {"player_client": clients}}
+    for pause in (*_REFUSED_PAUSES, None):
         try:
-            return action(attempt)
+            return action(dict(options))
         except Exception as error:
-            if not _BOT_CHECK.search(str(error)) and not _REFUSED.search(str(error)):
+            if pause is not None and _REFUSED.search(str(error)):
+                time.sleep(pause)
+                continue
+            if not _BOT_CHECK.search(str(error)):
                 raise
             last_error = error
-    if _REFUSED.search(str(last_error)):
-        raise last_error
+            break
+    for clients in _YOUTUBE_CLIENT_FALLBACKS:
+        try:
+            return action({**options, "extractor_args": {"youtube": {"player_client": clients}}})
+        except Exception as error:
+            if not _BOT_CHECK.search(str(error)):
+                raise
+            last_error = error
     raise RuntimeError(BOT_CHECK_MESSAGE) from last_error
 
 
@@ -767,6 +779,26 @@ def extract_metadata(source: str) -> str:
         "duration": info.get("duration") or 0,
         "provider": "yt-dlp",
     }, ensure_ascii=False)
+
+
+def list_playlist(url: str) -> str:
+    """Read the songs of a YouTube playlist without resolving each video."""
+    parsed = parse_playlist_url(url)
+    if parsed["kind"] != "youtube":
+        raise ValueError("手机端暂时只支持 YouTube 播放列表，Spotify 歌单请在电脑上下载。")
+    options = {"quiet": True, "no_warnings": True, "cachedir": False, "skip_download": True,
+               "extract_flat": "in_playlist", "playlistend": MAX_BATCH_TRACKS}
+
+    def action(attempt):
+        with yt_dlp.YoutubeDL(attempt) as downloader:
+            info = downloader.extract_info(parsed["url"], download=False) or {}
+            # Entries are fetched lazily, so read them while the downloader is still open.
+            return str(info.get("title") or ""), [clean_playlist_entry(item) for item in info.get("entries") or []]
+    title, entries = _run_with_client_fallbacks(options, action)
+    entries = [entry for entry in entries if entry]
+    if not entries:
+        raise ValueError("没有读取到可下载的曲目（播放列表可能是私有的或为空）。")
+    return json.dumps({"title": title, "entries": entries}, ensure_ascii=False)
 
 
 def download_audio(source: str, work_dir: str) -> str:

@@ -158,6 +158,10 @@ class BatchTests(unittest.TestCase):
         e = batch.clean_playlist_entry({"id": "abcdefghijk", "title": "Foo - Bar", "uploader": "X - Topic"})
         self.assertEqual((e["artist"], e["title"]), ("Foo", "Bar"))
         self.assertEqual(e["source"], "youtube")
+        repeated = batch.clean_playlist_entry({"id": "abcdefghijk", "title": "Becky G - Por el contrario ft. X", "uploader": "Becky G"})
+        self.assertEqual((repeated["artist"], repeated["title"]), ("Becky G", "Por el contrario ft. X"))
+        reversed_title = batch.clean_playlist_entry({"id": "abcdefghijk", "title": "Song - Becky G", "uploader": "Becky G"})
+        self.assertEqual((reversed_title["artist"], reversed_title["title"]), ("Becky G", "Song - Becky G"))
         self.assertIsNone(batch.clean_playlist_entry({"id": "bad", "title": "t"}))
         self.assertIsNone(batch.clean_playlist_entry({"id": "abcdefghijk", "title": "[Private video]"}))
 

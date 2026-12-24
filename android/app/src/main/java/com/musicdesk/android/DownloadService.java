@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -45,6 +46,9 @@ public final class DownloadService extends Service {
     private static Listener listener;       // main thread only
     private static volatile String requestSource = "";
     private static volatile String requestMetadata = "{}";
+    // The running or last playlist; null once the page has shown how it ended.
+    private static volatile BatchQueue batch;
+    private static final long RETRY_PAUSE_MS = 20_000;
     private long lastUpdate;
 
     static synchronized DownloadTracker tracker(Context context) {
@@ -61,6 +65,42 @@ public final class DownloadService extends Service {
         if (!state.begin(title)) return "已有下载正在进行或等待保存，请先处理完。";
         requestSource = source;
         requestMetadata = metadata;
+        batch = null;
+        return launch(context, state);
+    }
+
+    /** Like {@link #start}, for a whole playlist that goes straight into the chosen folder. */
+    static String startBatch(Context context, BatchQueue queue) {
+        DownloadTracker state = tracker(context);
+        if (!state.begin(queue.title)) return "已有下载正在进行或等待保存，请先处理完。";
+        batch = queue;
+        String error = launch(context, state);
+        if (!error.isEmpty()) batch = null;
+        return error;
+    }
+
+    /** Progress of the playlist for the page, or null. */
+    static JSONObject batchState(Context context) throws org.json.JSONException {
+        BatchQueue queue = batch;
+        if (queue == null) return null;
+        DownloadTracker state = tracker(context);
+        JSONArray failed = new JSONArray();
+        for (BatchQueue.Failure failure : queue.failures()) {
+            failed.put(new JSONObject().put("title", failure.song.title).put("artist", failure.song.artist).put("error", failure.error));
+        }
+        JSONArray active = new JSONArray();
+        if (!queue.currentLabel().isEmpty()) active.put(queue.currentLabel());
+        return new JSONObject().put("state", queue.state()).put("title", queue.title).put("folder", queue.folder)
+                .put("total", queue.total).put("done", queue.done()).put("succeeded", queue.succeededCount())
+                .put("active", active).put("failed", failed).put("retrying", queue.retrying())
+                .put("error", queue.error()).put("cancelling", queue.running() && state.cancelled());
+    }
+
+    static boolean batchRunning() { BatchQueue queue = batch; return queue != null && queue.running(); }
+
+    static void forgetFinishedBatch() { if (!batchRunning()) batch = null; }
+
+    private static String launch(Context context, DownloadTracker state) {
         Intent intent = new Intent(context, DownloadService.class).setAction(ACTION_START);
         try {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent); else context.startService(intent);
@@ -110,11 +150,12 @@ public final class DownloadService extends Service {
         else startForeground(PROGRESS_NOTIFICATION, notification);
         String source = requestSource;
         String metadata = requestMetadata;
-        EXECUTOR.execute(() -> run(source, metadata));
+        BatchQueue queue = batch;
+        EXECUTOR.execute(() -> run(source, metadata, queue));
         return START_NOT_STICKY;
     }
 
-    private void run(String source, String metadata) {
+    private void run(String source, String metadata, BatchQueue queue) {
         DownloadTracker state = tracker(this);
         PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MusicDesk:download");
@@ -122,12 +163,16 @@ public final class DownloadService extends Service {
         wakeLock.acquire(WAKE_LIMIT_MS);
         File workDir = new File(getCacheDir(), "musicdesk-native-download");
         try {
-            NativeTools.deleteChildren(workDir);
-            download(state, source, metadata, workDir);
+            if (queue != null) runBatch(state, queue, workDir, wakeLock);
+            else {
+                DownloadTracker.Result song = download(state, source, metadata, workDir);
+                state.finish(song.file, song.warning, song.lyricsStatus);
+            }
         } catch (Throwable failure) {
             String message = failure.getMessage();
             if (state.cancelled()) message = "已取消下载。";
             else if (message == null || message.trim().isEmpty()) message = "本机 yt-dlp 下载失败。";
+            if (queue != null) { queue.abort(message); state.endBatch(); }
             state.fail(message);
         } finally {
             NativeTools.deleteChildren(workDir);
@@ -136,7 +181,43 @@ public final class DownloadService extends Service {
         }
     }
 
-    private void download(DownloadTracker state, String source, String metadataJson, File workDir) throws Exception {
+    private void runBatch(DownloadTracker state, BatchQueue queue, File workDir, PowerManager.WakeLock wakeLock) throws Exception {
+        do {
+            if (queue.retrying()) pauseBeforeRetry(state);
+            BatchQueue.Song song;
+            while (!state.cancelled() && (song = queue.next()) != null) {
+                wakeLock.acquire(WAKE_LIMIT_MS);  // the limit counts per song, not for the whole list
+                state.nextSong(song.label());
+                MAIN.post(() -> showProgress(true));
+                File ready;
+                try {
+                    // lookup_lyrics: matched against the downloaded audio, as for single songs.
+                    String metadata = new JSONObject().put("title", song.title).put("artist", song.artist)
+                            .put("lookup_lyrics", true).toString();
+                    ready = download(state, song.url(), metadata, workDir).file;
+                } catch (Throwable failure) {  // one bad song must not stop the rest
+                    if (state.cancelled()) break;
+                    queue.failed(failure.getMessage());
+                    continue;
+                }
+                // Do not quietly switch to another folder than the one the page shows.
+                if (!queue.folder.equals(BatchFolder.name(this))) throw new IOException("保存文件夹的权限已失效，请重新选择文件夹。");
+                BatchFolder.save(this, ready);  // a failure here would hit every song, so it ends the batch
+                queue.succeeded();
+            }
+        } while (!state.cancelled() && queue.startRetry());
+        queue.finish(state.cancelled());
+        state.endBatch();
+    }
+
+    /** Gives YouTube's throttle a moment to lift. */
+    private static void pauseBeforeRetry(DownloadTracker state) throws InterruptedException {
+        long end = SystemClock.elapsedRealtime() + RETRY_PAUSE_MS;
+        while (!state.cancelled() && SystemClock.elapsedRealtime() < end) Thread.sleep(500);
+    }
+
+    private DownloadTracker.Result download(DownloadTracker state, String source, String metadataJson, File workDir) throws Exception {
+        NativeTools.deleteChildren(workDir);
         String result = NativeTools.downloader(this).callAttr("download_audio_with_metadata",
                 source, workDir.getAbsolutePath(), metadataJson, new Progress(this)).toString();
         JSONObject data = new JSONObject(result);
@@ -183,7 +264,7 @@ public final class DownloadService extends Service {
                 audioForTagging.getAbsolutePath(), tagged.getAbsolutePath(), tagMetadata.toString(),
                 cover == null ? "" : cover.getAbsolutePath());
         stopIfCancelled(state);
-        state.finish(tagged, warning, data.optString("lyrics_status", ""));
+        return new DownloadTracker.Result(tagged, "", warning, data.optString("lyrics_status", ""));
     }
 
     private static void stopIfCancelled(DownloadTracker state) throws IOException {
@@ -213,6 +294,15 @@ public final class DownloadService extends Service {
     private void finished() {
         stopForeground(true);
         DownloadTracker state = tracker(this);
+        BatchQueue queue = batch;
+        if (queue != null && listener == null && !queue.running() && !"cancelled".equals(queue.state())) {
+            boolean stopped = "error".equals(queue.state());
+            Notification notification = builder().setContentTitle(stopped ? "批量下载已中断" : "批量下载完成")
+                    .setContentText(stopped ? queue.error() : "成功 " + queue.succeededCount() + " 首，失败 " + queue.failures().size() + " 首")
+                    .setAutoCancel(true).build();
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.notify(RESULT_NOTIFICATION, notification);
+        }
         // With the app open the page shows the result itself; a cancelled download needs no reminder.
         if (listener == null && state.phase() == DownloadTracker.Phase.FINISHED && !state.cancelled()) {
             boolean ready = state.hasSong();
@@ -238,8 +328,14 @@ public final class DownloadService extends Service {
         int percent = state.percent();
         String text = state.cancelled() ? "正在取消…" : state.converting() ? "正在转换并写入标签…"
                 : percent < 0 ? "正在准备下载…" : "正在下载 " + percent + "%";
+        String title = state.title().isEmpty() ? "MusicDesk 下载" : state.title();
+        BatchQueue queue = batch;
+        if (queue != null && queue.running()) {
+            text = title + " · " + text;
+            title = "批量下载 " + queue.done() + " / " + queue.total;
+        }
         Notification.Builder builder = builder().setOngoing(true).setCategory(Notification.CATEGORY_PROGRESS)
-                .setContentTitle(state.title().isEmpty() ? "MusicDesk 下载" : state.title()).setContentText(text)
+                .setContentTitle(title).setContentText(text)
                 .setProgress(100, Math.max(0, percent), percent < 0 || state.converting() || state.cancelled());
         if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         if (!state.cancelled()) {

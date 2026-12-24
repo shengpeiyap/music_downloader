@@ -36,19 +36,52 @@ class DownloadProgressTests(unittest.TestCase):
         musicdesk_downloader._progress_hook(None)({"status": "downloading"})  # progress is optional
 
 
+class PlaylistTests(unittest.TestCase):
+    def test_lists_playable_songs_and_skips_private_ones(self):
+        seen = {}
+        class FakeYoutubeDL:
+            def __init__(self, options): seen.update(options)
+            def __enter__(self): self.open = True; return self
+            def __exit__(self, *_): self.open = False
+            def extract_info(self, url, download):
+                seen["url"] = url
+                def entries():
+                    self_check = self.open  # lazy entries need the downloader open
+                    assert self_check
+                    yield {"id": "dQw4w9WgXcQ", "title": "Rick Astley - Never Gonna Give You Up", "duration": 213}
+                    yield {"id": "aaaaaaaaaaa", "title": "[Private video]"}
+                return {"title": "Mix", "entries": entries()}
+        with patch.object(musicdesk_downloader.yt_dlp, "YoutubeDL", FakeYoutubeDL):
+            result = json.loads(musicdesk_downloader.list_playlist("https://music.youtube.com/playlist?list=PL1234567890&si=x"))
+        self.assertEqual(result["title"], "Mix")
+        self.assertEqual([(item["artist"], item["title"]) for item in result["entries"]], [("Rick Astley", "Never Gonna Give You Up")])
+        self.assertEqual(seen["url"], "https://www.youtube.com/playlist?list=PL1234567890")
+        self.assertEqual(seen["playlistend"], 200)
+
+    def test_spotify_lists_are_refused_with_a_reason(self):
+        with self.assertRaisesRegex(ValueError, "Spotify"):
+            musicdesk_downloader.list_playlist("https://open.spotify.com/album/" + "a" * 22)
+
+
 class ClientFallbackTests(unittest.TestCase):
-    def test_a_refused_download_is_retried_with_another_client(self):
+    def setUp(self):
+        sleeper = patch.object(musicdesk_downloader.time, "sleep")
+        self.sleep = sleeper.start()
+        self.addCleanup(sleeper.stop)
+
+    def test_a_refused_download_gets_a_fresh_address_from_the_same_client(self):
         clients = []
         def action(options):
             clients.append(options.get("extractor_args"))
-            if len(clients) == 1:
+            if len(clients) < 3:
                 raise RuntimeError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
             return "ok"
         self.assertEqual(musicdesk_downloader._run_with_client_fallbacks({}, action), "ok")
-        self.assertIsNone(clients[0])
-        self.assertIsNotNone(clients[1])
+        self.assertEqual(clients, [None, None, None])
+        self.assertEqual(self.sleep.call_count, 2)
 
     def test_a_lasting_403_is_reported_as_it_is_and_a_cancel_never_retried(self):
+        # The batch queue recognises the 403 and tries the song again at the end.
         def refused(_options): raise RuntimeError("HTTP Error 403: Forbidden")
         with self.assertRaisesRegex(RuntimeError, "403"):
             musicdesk_downloader._run_with_client_fallbacks({}, refused)

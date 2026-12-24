@@ -84,9 +84,12 @@ def clean_playlist_entry(entry: dict) -> dict | None:
     if not artist:
         artist = str(entry.get("uploader") or entry.get("channel") or "").strip()
     artist = re.sub(r"\s*-\s*Topic$", "", artist)
-    if not entry.get("track") and " - " in title and (not artist or artist.casefold() not in title.casefold()):
+    if not entry.get("track") and " - " in title:
         head, _, tail = title.partition(" - ")
-        if head.strip() and tail.strip():
+        # Split when the channel is not part of the title, or is exactly the leading artist name;
+        # otherwise the file would be called "Artist - Artist - Title".
+        split = not artist or artist.casefold() not in title.casefold() or head.strip().casefold() == artist.casefold()
+        if split and head.strip() and tail.strip():
             artist, title = head.strip(), tail.strip()
     try:
         duration = int(float(entry.get("duration") or 0))
