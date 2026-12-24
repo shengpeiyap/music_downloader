@@ -51,9 +51,26 @@ $('convert').addEventListener('submit', async e => {
   }
 });
 
+// While music plays in the background Android closes the page to save memory, but not when that
+// would lose edits that were not saved yet or interrupt a conversion.
+const pageKeepers = new Set();
+function keepPageFor(reason, needed) {
+  if (needed) pageKeepers.add(reason); else pageKeepers.delete(reason);
+  if (window.AndroidMusic && AndroidMusic.setPageNeeded) AndroidMusic.setPageNeeded(pageKeepers.size > 0);
+}
+['input', 'change'].forEach(type => {
+  $('customTagForm').addEventListener(type, () => keepPageFor('tags', true));
+  $('convert').addEventListener(type, () => keepPageFor('convert', true));
+});
+// Buttons such as "find lyrics" fill the form without an input event.
+$('customTagForm').addEventListener('click', event => {
+  if (event.target.closest('button') && $('customAudioPreview').getAttribute('src')) keepPageFor('tags', true);
+});
+
 window.onAndroidConvertComplete = (error, filename) => {
   delete $('convertBtn').dataset.androidPending;
   $('convertBtn').disabled = false;
+  keepPageFor('convert', false);
   $('convertStatus').textContent = friendlyMessage(error) || `转换完成，已保存为 ${filename}`;
 };
 
@@ -750,6 +767,7 @@ $('customTagForm').addEventListener('submit', async (e) => {
 window.onAndroidCustomPackageComplete = (error, filename) => {
   delete $('saveTagBtn').dataset.androidPending;
   $('saveTagBtn').disabled = false;
+  if (!error) keepPageFor('tags', false);
   $('customStatus').textContent = friendlyMessage(error) || `本机封装完成，已保存为 ${filename}`;
 };
 
