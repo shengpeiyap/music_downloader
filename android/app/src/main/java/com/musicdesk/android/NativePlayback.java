@@ -23,7 +23,7 @@ final class NativePlayback {
     private static final AudioAttributes MUSIC = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
 
-    final PlaybackQueue queue;
+    private PlaybackQueue queue;
     private final Context context;
     private final Listener listener;
     private final AudioManager audio;
@@ -49,6 +49,15 @@ final class NativePlayback {
         else context.registerReceiver(unplugged, noisy);
         wantsToPlay = requestFocus();
         open(position);
+    }
+
+    PlaybackQueue queue() { return queue; }
+
+    /** Take over a new order without touching the song, unless the page is behind and means another one. */
+    void replaceQueue(PlaybackQueue changed) {
+        if (!changed.current().uri.equals(queue.current().uri)) return;
+        queue = changed;
+        listener.onChanged();
     }
 
     boolean isPlaying() { return wantsToPlay; }

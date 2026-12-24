@@ -353,10 +353,10 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public void updatePlayback(String payload) {
-        if (PlaybackHandoff.serviceHasTheMusic(host)) return;
         try {
             JSONObject state = new JSONObject(payload);
             host.playbackActive = state.optBoolean("playing");
+            host.musicNeedsNoPage = false;
             if (state.optBoolean("playing")) requestNotificationPermission();
             Intent intent = new Intent(host, MusicPlaybackService.class)
                     .setAction(MusicPlaybackService.ACTION_UPDATE)
@@ -374,25 +374,53 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public void stopPlayback() {
-        // A page that has just opened has no song yet; that must not stop the music.
-        if (PlaybackHandoff.serviceHasTheMusic(host)) return;
         host.playbackActive = false;
         host.stopService(new Intent(host, MusicPlaybackService.class));
     }
 
     @JavascriptInterface
-    public boolean nativePlaybackEnabled() { return PlaybackHandoff.enabled(host); }
+    public boolean nativePlaybackEnabled() { return PlaybackStore.enabled(host); }
 
-    /** Experiment for debug builds; there is no switch on the page yet. */
+    /** For debug builds; there is no switch on the page yet. The page has to be loaded again. */
     @JavascriptInterface
-    public void setNativePlaybackEnabled(boolean enabled) { PlaybackHandoff.setEnabled(host, enabled); }
-
-    /** Kept ready at all times, because a swiped-away app has no time left to ask the page. */
-    @JavascriptInterface
-    public void setPlaybackQueue(String payload) { PlaybackHandoff.write(PlaybackHandoff.queueFile(host), payload); }
+    public void setNativePlaybackEnabled(boolean enabled) { PlaybackStore.setEnabled(host, enabled); }
 
     @JavascriptInterface
-    public String takeBackPlayback() { return PlaybackHandoff.takeBack(host); }
+    public void playQueue(String queue) {
+        requestNotificationPermission();
+        PlaybackStore.write(PlaybackStore.queueFile(host), queue);
+        order(MusicPlaybackService.ACTION_PLAY_QUEUE, 0);
+    }
+
+    @JavascriptInterface
+    public void updateQueue(String queue) {
+        PlaybackStore.write(PlaybackStore.queueFile(host), queue);
+        order(MusicPlaybackService.ACTION_RELOAD_QUEUE, 0);
+    }
+
+    @JavascriptInterface
+    public void nativePlay(double seconds) { order(MusicPlaybackService.ACTION_NATIVE_PLAY, seconds); }
+
+    @JavascriptInterface
+    public void nativePause() { order(MusicPlaybackService.ACTION_NATIVE_PAUSE, 0); }
+
+    @JavascriptInterface
+    public void nativeSeek(double seconds) { order(MusicPlaybackService.ACTION_NATIVE_SEEK, seconds); }
+
+    @JavascriptInterface
+    public void nativeStop() { order(MusicPlaybackService.ACTION_NATIVE_STOP, 0); }
+
+    @JavascriptInterface
+    public String nativePlaybackState() { return PlaybackStore.lastState(host); }
+
+    private void order(String action, double seconds) {
+        try {
+            host.startService(new Intent(host, MusicPlaybackService.class).setAction(action)
+                    .putExtra(MusicPlaybackService.EXTRA_POSITION, (long) (seconds * 1000)));
+        } catch (IllegalStateException notInForeground) {
+            // Android refuses to start the player from a hidden page; the next tap in the app will do it.
+        }
+    }
 
     @JavascriptInterface
     public void setQueueOpen(boolean open) {
