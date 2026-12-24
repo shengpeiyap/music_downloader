@@ -41,3 +41,32 @@ const connected = runGates(true);
 assert.ok(connected.convert.every(control => !control.disabled), 'conversion remains available when connected');
 assert.equal(connected.tagSearchBtn.disabled, false, 'online metadata search opens when connected');
 assert.equal(connected.customEngine.disabled, false, 'SpotDL opens when connected');
+
+// Songs of a playlist that are in the save folder already start unselected.
+(async () => {
+  const code = require('fs').readFileSync(require('path').join(__dirname, '..', 'web', 'download.js'), 'utf8').replace(/\r\n/g, '\n');
+  const start = code.indexOf('async function markSavedSongs()');
+  const body = code.slice(start, code.indexOf('\n}\n', start) + 3);
+  const row = () => {
+    const box = {checked: true}, note = {hidden: true}, classes = new Set();
+    return {box, note, querySelector: selector => (selector === 'input' ? box : note),
+      classList: {contains: name => classes.has(name), toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }}};
+  };
+  const rows = [row(), row(), row()], summary = {textContent: ''};
+  let answer = [0, 2];
+  const mark = new Function('window', 'AndroidMusic', 'askAndroid', 'document', '$', 'updateBatchSelection', 'batchEntries', `${body}\nreturn markSavedSongs;`)(
+    {AndroidMusic: {}}, {findSavedSongs() {}}, async () => answer, {querySelectorAll: () => rows}, () => summary, () => {}, [{}, {}, {}]);
+  const state = () => rows.map(item => [item.box.checked, item.note.hidden]);
+  const check = require('assert');
+  rows[1].box.checked = false;  // the user's own choice stays
+  await mark();
+  check.deepStrictEqual(state(), [[false, false], [false, true], [false, false]]);
+  check.match(summary.textContent, /2 首/);
+  answer = [2];  // another save folder
+  await mark();
+  check.deepStrictEqual(state(), [[true, true], [false, true], [false, false]]);
+  answer = [];
+  await mark();
+  check.strictEqual(summary.textContent, '');
+  console.log('saved songs start unselected');
+})().catch(error => { console.error(error); process.exit(1); });

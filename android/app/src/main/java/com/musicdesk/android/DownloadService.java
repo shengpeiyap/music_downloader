@@ -101,6 +101,11 @@ public final class DownloadService extends Service {
                 .put("error", queue.error()).put("cancelling", queue.running() && state.cancelled());
     }
 
+    /** File names of the songs downloaded from playlists, to recognise them when the list is opened again. */
+    static android.content.SharedPreferences savedSongs(Context context) {
+        return context.getSharedPreferences("musicdesk-saved-songs", Context.MODE_PRIVATE);
+    }
+
     static boolean batchRunning() { BatchQueue queue = batch; return queue != null && queue.running(); }
 
     static void forgetFinishedBatch() { if (!batchRunning()) batch = null; }
@@ -214,7 +219,8 @@ public final class DownloadService extends Service {
                 }
                 // Do not quietly switch to another folder than the one the page shows.
                 if (!queue.folder.equals(BatchFolder.name(this))) throw new IOException("保存文件夹的权限已失效，请重新选择文件夹。");
-                BatchFolder.save(this, ready.file);  // a failure here would hit every song, so it ends the batch
+                String saved = BatchFolder.save(this, ready.file);  // a failure here would hit every song, so it ends the batch
+                savedSongs(this).edit().putString(SavedSongs.key(song), saved).apply();
                 queue.succeeded(ready.suspiciousDuration);
             }
         } while (!state.cancelled() && queue.startRetry());
