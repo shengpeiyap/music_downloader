@@ -405,6 +405,7 @@
 
   Object.assign(translations, {
     '全选': 'Select all',
+    '已下载': 'Downloaded',
     '全不选': 'Select none',
     '播放列表': 'Playlist',
     '下载所选': 'Download selected',
@@ -498,6 +499,7 @@
       [/^已完成 (\d+) \/ (\d+)，正在处理 (\d+) 首：(.*)$/, '$1 / $2 done, working on $3: $4'],
       [/^已完成 (\d+) \/ (\d+)$/, '$1 / $2 done'],
       [/^正在下载 (\d+)%$/, 'Downloading $1%'],
+      [/^其中 (\d+) 首已经下载过，没有勾选。需要重新下载时再勾选。$/, '$1 of them were downloaded before and are not selected. Select them to download again.'],
       [/^已下载，但时长不符（歌单 ([\d:]+)，下载到 ([\d:]+)），可能是其他版本，请试听确认。$/, 'Downloaded, but the length differs (playlist $1, downloaded $2). It may be another version, so please listen to check.'],
       [/^正在读取播放列表…（已等待 (\d+) 秒）$/, 'Reading playlist… (waited $1s so far)'],
       [/^正在读取播放列表…（已等待 (\d+) 秒，Spotify 播放列表\/专辑可能需要几分钟）$/, 'Reading playlist… (waited $1s so far — a Spotify playlist/album can take a few minutes)'],

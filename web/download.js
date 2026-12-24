@@ -245,6 +245,7 @@ function showBatchEntries(data) {
     ? `共 ${data.entries.length} 首，逐首保存为 MP3` : `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
   if (window.AndroidMusic) showBatchFolder();
   $('batchLimit').hidden = !data.maybe_more;
+  $('batchSaved').textContent = '';
   const list = $('batchList');
   data.entries.forEach((entry, index) => {
     const row = document.createElement('label'); row.className = 'batch-row';
@@ -252,10 +253,28 @@ function showBatchEntries(data) {
     box.addEventListener('change', updateBatchSelection);
     const name = document.createElement('span'); name.textContent = entry.artist ? `${entry.artist} - ${entry.title}` : entry.title;
     const time = document.createElement('small'); time.textContent = formatBatchDuration(entry.duration);
-    row.append(box, name, time); list.append(row);
+    const saved = document.createElement('small'); saved.className = 'batch-saved ui-text'; saved.textContent = '已下载'; saved.hidden = true;
+    row.append(box, name, saved, time); list.append(row);
   });
   updateBatchSelection();
   $('batchPanel').style.display = 'flex';
+  markSavedSongs();
+}
+// Songs that are in the save folder already are not selected; ticking one downloads it again.
+async function markSavedSongs() {
+  if (!window.AndroidMusic || !AndroidMusic.findSavedSongs || !batchEntries.length) return;
+  const entries = batchEntries;
+  const saved = new Set(await askAndroid('onAndroidSavedSongs', () => AndroidMusic.findSavedSongs(JSON.stringify(entries))));
+  if (entries !== batchEntries) return;  // another list was opened meanwhile
+  document.querySelectorAll('#batchList .batch-row').forEach((row, index) => {
+    const box = row.querySelector('input'), was = row.classList.contains('saved');
+    if (saved.has(index)) box.checked = false;
+    else if (was) box.checked = true;  // the save folder was changed
+    row.classList.toggle('saved', saved.has(index));
+    row.querySelector('.batch-saved').hidden = !saved.has(index);
+  });
+  $('batchSaved').textContent = saved.size ? `其中 ${saved.size} 首已经下载过，没有勾选。需要重新下载时再勾选。` : '';
+  updateBatchSelection();
 }
 async function startBatchDownload() {
   const tracks = [...document.querySelectorAll('#batchList input:checked')].map(box => batchEntries[Number(box.dataset.index)]);
@@ -295,6 +314,7 @@ window.onAndroidBatchProgress = s => {
   $('batchCancel').disabled = !running || s.cancelling;
   showBatchProgress(s);
   if (running) { if (s.cancelling) $('batchStatus').textContent = '正在取消…'; return; }
+  markSavedSongs();  // leaves only the failed songs selected for another try
   $('batchStatus').textContent = s.state === 'cancelled' ? `已取消，已完成 ${s.succeeded} 首。`
     : s.state === 'error' ? `批量下载已中断，已完成 ${s.succeeded} 首：${ui(s.error)}`
     : `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。已保存到“${s.folder}”。`;
@@ -349,7 +369,7 @@ $('batchAll').addEventListener('click', () => { document.querySelectorAll('#batc
 $('batchNone').addEventListener('click', () => { document.querySelectorAll('#batchList input').forEach(b => { b.checked = false; }); updateBatchSelection(); });
 $('batchStart').addEventListener('click', startBatchDownload);
 $('batchFolderChange').addEventListener('click', async () => {
-  try { await pickAndroidBatchFolder(); showBatchFolder(); } catch (_) {}   // keep the old folder when none was picked
+  try { await pickAndroidBatchFolder(); showBatchFolder(); await markSavedSongs(); } catch (_) {}   // keep the old folder when none was picked
 });
 $('batchCancel').addEventListener('click', async () => {
   if (window.AndroidMusic) { $('batchCancel').disabled = true; AndroidMusic.cancelNativeDownload(); return; }

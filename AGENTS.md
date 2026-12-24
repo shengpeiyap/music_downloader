@@ -74,11 +74,12 @@ android/app/src/main/
   assets/             # index.html 等的副本（由 tools/sync_android_assets.py 同步，勿手改）
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存、曲库扫描；接线 AndroidMusicBridge
-    AndroidMusicBridge.java  # window.AndroidMusic 的全部 35 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    AndroidMusicBridge.java  # window.AndroidMusic 的全部 36 个 @JavascriptInterface 方法；持有 MainActivity host 引用
     DownloadService.java  # 前台下载服务：下载、转码、写标签、通知与取消（见 §3.15）
     DownloadTracker.java  # 下载状态与待保存的成品；不依赖 Android，可用 JUnit 测试
     BatchQueue.java       # 播放列表下载的队列和进度；不依赖 Android，可用 JUnit 测试
     BatchFolder.java      # 批量下载的保存位置：默认 Music/MusicDesk，或用户选的文件夹
+    SavedSongs.java       # 找出列表里已经下载过的歌：先查下载记录，再比对文件名；文件已删除的不算
     DownloadProgress.java # Python 回报下载进度的接口
     NativeTools.java      # 桥接和服务共用的 Python / FFmpeg 工具
     LocalMediaRoutes.java # 缓存音频的 https 地址与 Range 解析（见 §3.4）

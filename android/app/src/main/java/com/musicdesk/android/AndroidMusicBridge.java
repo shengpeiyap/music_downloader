@@ -594,20 +594,40 @@ final class AndroidMusicBridge {
         });
     }
 
+    private static java.util.List<BatchQueue.Song> readSongs(String tracksJson) throws org.json.JSONException {
+        JSONArray tracks = new JSONArray(tracksJson);
+        java.util.List<BatchQueue.Song> songs = new java.util.ArrayList<>();
+        for (int i = 0; i < tracks.length(); i++) {
+            JSONObject track = tracks.getJSONObject(i);
+            songs.add(new BatchQueue.Song(track.optString("source"), track.optString("id"),
+                    track.optString("title"), track.optString("artist"), track.optInt("duration")));
+        }
+        return songs;
+    }
+
+    /** Which songs of a list are in the save folder already; answers through onAndroidSavedSongs(error, indexes). */
+    @JavascriptInterface
+    public void findSavedSongs(String tracksJson) {
+        host.nativeDownloadExecutor.execute(() -> {
+            String result = "[]";
+            try {
+                result = new JSONArray(SavedSongs.find(readSongs(tracksJson),
+                        DownloadService.savedSongs(host).getAll(), BatchFolder.files(host))).toString();
+            } catch (org.json.JSONException | RuntimeException unreadable) {
+                // Only a convenience: without it every song simply stays selected.
+            }
+            String script = "window.onAndroidSavedSongs && window.onAndroidSavedSongs(''," + result + ")";
+            host.runOnUiThread(() -> { if (host.webView != null) host.webView.evaluateJavascript(script, null); });
+        });
+    }
+
     @JavascriptInterface
     public String startBatchDownload(String title, String tracksJson) {
         String folder = BatchFolder.name(host);
         if (folder.isEmpty()) return "请先选择保存文件夹。";
         String error;
         try {
-            JSONArray tracks = new JSONArray(tracksJson);
-            java.util.List<BatchQueue.Song> songs = new java.util.ArrayList<>();
-            for (int i = 0; i < tracks.length(); i++) {
-                JSONObject track = tracks.getJSONObject(i);
-                songs.add(new BatchQueue.Song(track.optString("source"), track.optString("id"),
-                        track.optString("title"), track.optString("artist"), track.optInt("duration")));
-            }
-            error = DownloadService.startBatch(host, new BatchQueue(title, folder, songs));
+            error = DownloadService.startBatch(host, new BatchQueue(title, folder, readSongs(tracksJson)));
         } catch (org.json.JSONException invalid) {
             return "无法开始批量下载。";
         } catch (IllegalArgumentException invalid) {

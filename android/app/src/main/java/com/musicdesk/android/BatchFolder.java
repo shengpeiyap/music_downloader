@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -17,6 +18,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Where playlist downloads are saved without a dialog: Music/MusicDesk, or a folder the user picked.
@@ -68,16 +71,17 @@ final class BatchFolder {
         return path.isEmpty() ? id : path;
     }
 
-    /** Copies a finished song in; the provider picks a free name when the file already exists. */
-    static void save(Context context, File song) throws IOException {
+    /** Copies a finished song in and returns its name there; the provider picks a free name when the file already exists. */
+    static String save(Context context, File song) throws IOException {
         Uri tree = picked(context);
-        if (tree == null && Build.VERSION.SDK_INT >= 29) { saveToDefault(context, song); return; }
+        if (tree == null && Build.VERSION.SDK_INT >= 29) return saveToDefault(context, song);
         Uri target = null;
         try {
             Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
             target = DocumentsContract.createDocument(context.getContentResolver(), parent, "audio/mpeg", song.getName());
             if (target == null) throw new IOException("folder refused the file");
             copy(context, song, target);
+            return nameOf(context, target, song.getName());
         } catch (IOException | RuntimeException failure) {
             if (target != null) {
                 try { DocumentsContract.deleteDocument(context.getContentResolver(), target); }
@@ -88,7 +92,7 @@ final class BatchFolder {
     }
 
     @TargetApi(29)
-    private static void saveToDefault(Context context, File song) throws IOException {
+    private static String saveToDefault(Context context, File song) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         Uri target = null;
         try {
@@ -103,6 +107,7 @@ final class BatchFolder {
             values.clear();
             values.put(MediaStore.MediaColumns.IS_PENDING, 0);
             resolver.update(target, values, null, null);
+            return nameOf(context, target, song.getName());
         } catch (IOException | RuntimeException failure) {
             if (target != null) {
                 try { resolver.delete(target, null, null); }
@@ -110,6 +115,28 @@ final class BatchFolder {
             }
             throw new IOException(CANNOT_WRITE, failure);
         }
+    }
+
+    private static String nameOf(Context context, Uri file, String wanted) {
+        try (Cursor row = context.getContentResolver().query(file, new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            return row != null && row.moveToFirst() && row.getString(0) != null ? row.getString(0) : wanted;
+        } catch (RuntimeException unknown) { return wanted; }
+    }
+
+    /** Names of the files in the folder; in the default folder Android shows only those of this app. */
+    static List<String> files(Context context) {
+        Uri tree = picked(context);
+        List<String> names = new ArrayList<>();
+        if (tree == null && Build.VERSION.SDK_INT < 29) return names;
+        String[] column = {MediaStore.MediaColumns.DISPLAY_NAME};  // the same name in both providers
+        try (Cursor rows = tree != null
+                ? context.getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,
+                        DocumentsContract.getTreeDocumentId(tree)), column, null, null, null)
+                : context.getContentResolver().query(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), column,
+                        MediaStore.MediaColumns.RELATIVE_PATH + "=?", new String[]{DEFAULT_FOLDER + "/"}, null)) {
+            while (rows != null && rows.moveToNext()) if (rows.getString(0) != null) names.add(rows.getString(0));
+        }
+        return names;
     }
 
     private static void copy(Context context, File song, Uri target) throws IOException {
