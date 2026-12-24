@@ -100,8 +100,9 @@
 
         <div id="batchPanel" class="batch" style="display:none">
           <div class="batch-head"><strong id="batchTitle"></strong><small id="batchCount" class="hint"></small></div>
-          <div class="batch-tools"><button type="button" id="batchAll" class="lrc-btn">全选</button><button type="button" id="batchNone" class="lrc-btn">全不选</button></div>
+          <div id="batchTools" class="batch-tools"><button type="button" id="batchAll" class="lrc-btn">全选</button><button type="button" id="batchNone" class="lrc-btn">全不选</button></div>
           <div id="batchList" class="batch-list"></div>
+          <div id="batchFolder" class="hint" hidden><span id="batchFolderName"></span> <button type="button" id="batchFolderChange" class="link-btn">更改</button></div>
           <button type="button" id="batchStart" class="dl-btn">下载所选</button>
           <div id="batchProgress" class="batch-progress" style="display:none">
             <div class="batch-bar"><i id="batchBar"></i></div>

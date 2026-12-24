@@ -566,6 +566,56 @@ final class AndroidMusicBridge {
         return host.nativeDownloadState();
     }
 
+    @JavascriptInterface
+    public String listPlaylist(String url) {
+        if (url == null || url.trim().isEmpty()) return "请输入播放列表链接。";
+        host.nativeDownloadExecutor.execute(() -> {
+            String error = "";
+            String result = "";
+            try { result = NativeTools.downloader(host).callAttr("list_playlist", url).toString(); }
+            catch (Throwable failure) {
+                error = failure.getMessage() == null || failure.getMessage().trim().isEmpty() ? "读取播放列表失败。" : failure.getMessage();
+            }
+            String script = "window.onAndroidPlaylist && window.onAndroidPlaylist(" + JSONObject.quote(error) + "," + JSONObject.quote(result) + ")";
+            host.runOnUiThread(() -> { if (host.webView != null) host.webView.evaluateJavascript(script, null); });
+        });
+        return "";
+    }
+
+    /** The folder playlist downloads go to, or "" when the user has to pick one. */
+    @JavascriptInterface
+    public String getBatchFolder() { return BatchFolder.name(BatchFolder.get(host)); }
+
+    @JavascriptInterface
+    public void pickBatchFolder() {
+        host.runOnUiThread(() -> {
+            try { host.startActivityForResult(BatchFolder.picker(), MainActivity.BATCH_FOLDER_REQUEST); }
+            catch (RuntimeException failure) { host.notifyBatchFolder("无法打开文件夹选择器。"); }
+        });
+    }
+
+    @JavascriptInterface
+    public String startBatchDownload(String title, String tracksJson) {
+        Uri folder = BatchFolder.get(host);
+        if (folder == null) return "请先选择保存文件夹。";
+        String error;
+        try {
+            JSONArray tracks = new JSONArray(tracksJson);
+            java.util.List<BatchQueue.Song> songs = new java.util.ArrayList<>();
+            for (int i = 0; i < tracks.length(); i++) {
+                JSONObject track = tracks.getJSONObject(i);
+                songs.add(new BatchQueue.Song(track.optString("id"), track.optString("title"), track.optString("artist")));
+            }
+            error = DownloadService.startBatch(host, new BatchQueue(title, BatchFolder.name(folder), songs));
+        } catch (org.json.JSONException invalid) {
+            return "无法开始批量下载。";
+        } catch (IllegalArgumentException invalid) {
+            return invalid.getMessage();
+        }
+        if (error.isEmpty()) requestNotificationPermission();
+        return error;
+    }
+
     private void requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33
                 && host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

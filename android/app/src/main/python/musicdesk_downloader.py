@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from musicdesk_core.batch import MAX_BATCH_TRACKS, clean_playlist_entry, parse_playlist_url
 from musicdesk_core.lyrics import describe_embedded_lyrics, normalize_lyrics, parse_lrc_timestamps as _parse_lrc_timestamps
 from musicdesk_core.metadata import build_musicbrainz_search_query, split_artist_title
 
@@ -767,6 +768,26 @@ def extract_metadata(source: str) -> str:
         "duration": info.get("duration") or 0,
         "provider": "yt-dlp",
     }, ensure_ascii=False)
+
+
+def list_playlist(url: str) -> str:
+    """Read the songs of a YouTube playlist without resolving each video."""
+    parsed = parse_playlist_url(url)
+    if parsed["kind"] != "youtube":
+        raise ValueError("手机端暂时只支持 YouTube 播放列表，Spotify 歌单请在电脑上下载。")
+    options = {"quiet": True, "no_warnings": True, "cachedir": False, "skip_download": True,
+               "extract_flat": "in_playlist", "playlistend": MAX_BATCH_TRACKS}
+
+    def action(attempt):
+        with yt_dlp.YoutubeDL(attempt) as downloader:
+            info = downloader.extract_info(parsed["url"], download=False) or {}
+            # Entries are fetched lazily, so read them while the downloader is still open.
+            return str(info.get("title") or ""), [clean_playlist_entry(item) for item in info.get("entries") or []]
+    title, entries = _run_with_client_fallbacks(options, action)
+    entries = [entry for entry in entries if entry]
+    if not entries:
+        raise ValueError("没有读取到可下载的曲目（播放列表可能是私有的或为空）。")
+    return json.dumps({"title": title, "entries": entries}, ensure_ascii=False)
 
 
 def download_audio(source: str, work_dir: str) -> str:
