@@ -1,7 +1,7 @@
 import http.client, json, sys, tempfile, threading, time, unittest, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from musicdesk_core import batch
+from musicdesk_core import batch, matching
 
 
 def track(i, title=None):
@@ -12,6 +12,42 @@ def wait(job, timeout=5):
     end = time.time() + timeout
     while job.state in ("queued", "running") and time.time() < end:
         time.sleep(0.02)
+
+
+class DurationMatchTests(unittest.TestCase):
+    # Real results for a playlist song whose first YouTube hit is a different song.
+    RESULTS = [
+        {"id": "wrong", "title": "You're The Only One", "duration": 266},
+        {"id": "other", "title": "Mikazuki Bigwave - Just U and Me", "duration": 170},
+        {"id": "remix", "title": "only you (Remix)", "duration": 166},
+        {"id": "right", "title": "ミカヅキBIGWAVE - only you", "duration": 167},
+    ]
+
+    def pick(self, results, title, duration):
+        return matching.choose_search_result(results, title, duration)["id"]
+
+    def test_wrong_first_result_is_replaced_by_the_matching_song(self):
+        self.assertEqual(self.pick(self.RESULTS, "only you - feat. Someone", 166), "right")
+
+    def test_first_result_is_kept_when_it_fits_or_nothing_clearly_better_exists(self):
+        self.assertEqual(self.pick(self.RESULTS, "only you", 260), "wrong")
+        self.assertEqual(self.pick(self.RESULTS, "only you", 0), "wrong")
+        self.assertEqual(self.pick(self.RESULTS, "Hakuchuumu", 166), "wrong")  # length alone is not enough
+        self.assertIsNone(matching.choose_search_result([], "x", 100))
+
+    def test_remix_is_allowed_when_it_was_asked_for(self):
+        self.assertEqual(self.pick(self.RESULTS, "only you (Remix)", 166), "remix")
+
+    def test_job_reports_songs_whose_length_is_wrong(self):
+        lengths = {"Song 0": 104, "Song 1": 200, "Song 2": 0}
+        def make(t, o, d):
+            t["actual_duration"] = lengths[t["title"]]
+            f = d / f"{t['title']}.mp3"; f.write_bytes(b"x"); return f
+        job = batch.BatchJob([track(i) for i in range(3)], {})
+        job.run(make)
+        self.assertEqual(job.snapshot()["doubtful"], [{"title": "Song 1", "artist": "A", "expected": 100, "actual": 200}])
+        self.assertEqual((job.succeeded, job.failed), (3, []))
+        job.cleanup()
 
 
 class BatchTests(unittest.TestCase):

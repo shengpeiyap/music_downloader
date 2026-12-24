@@ -115,7 +115,11 @@ class DownloadsService:
             video_url, engine = self.services.parse_share_url(f"https://www.youtube.com/watch?v={track['id']}")['url'], 'ytdlp'
         export_format, bitrate = (options['format'], options['bitrate'])
         with self.services.tempfile.TemporaryDirectory(prefix='musicdesk-batch-dl-') as temp_dir:
-            downloaded_file, _source = self.services.fetch_media_stream(video_url, title, artist, engine, temp_dir)
+            wanted_duration = track.get('duration') or 0 if track.get('source') == 'spotify' else 0
+            downloaded_file, _source = self.services.fetch_media_stream(video_url, title, artist, engine, temp_dir, duration=wanted_duration)
+            if wanted_duration:
+                # Whichever engine found it, let the queue tell the user when the length looks wrong.
+                track['actual_duration'] = self.audio_seconds(downloaded_file)
             cover_path = self.services.Path(temp_dir) / 'cover.jpg'
             try:
                 cover_path.write_bytes(self.services.crop_yt_padding_smart(self.services.fetch_thumbnail(self.services.validate_thumbnail_url(track['thumbnail']))))
@@ -132,6 +136,13 @@ class DownloadsService:
                 sidecar = target.with_suffix('.lrc')
                 sidecar.write_bytes(self.services.normalize_lyrics(lyrics).encode('utf-8-sig'))
             return target
+
+    def audio_seconds(self, path: Path) -> int:
+        try:
+            import mutagen
+            return round(mutagen.File(path).info.length)
+        except Exception:
+            return 0
 
     def build_download_query(self, url: str, title: str, artist: str, keyword_search: bool) -> str:
         url = (url or '').strip()
@@ -241,7 +252,27 @@ class DownloadsService:
             print(f'[{engine} 失败详情] 进程退出码：{proc.returncode}，没有提供错误输出。')
         self.services.sys.stdout.flush()
 
-    def fetch_with_ytdlp(self, url: str, title: str, artist: str, base_dir: Path) -> tuple[Path | None, str]:
+    def find_youtube_match(self, query: str, title: str, duration: int) -> str:
+        """Compare the top results' lengths with the wanted song; empty when the search did not work."""
+        command = self.services.find_executable('yt-dlp') + ['--flat-playlist', '--dump-json', '--no-warnings', '--', f'ytsearch6:{query}']
+        results = []
+        try:
+            process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=60)
+            for line in process.stdout.splitlines():
+                if line.startswith('{'):
+                    results.append(self.services.json.loads(line))
+        except Exception as exc:
+            print(f'[yt-dlp 引擎] 时长核对失败，改用第一条搜索结果：{exc}')
+            return ''
+        results = [item for item in results if self.services.re.fullmatch('[A-Za-z0-9_-]{11}', str(item.get('id') or ''))]
+        match = self.services.matching.choose_search_result(results, title, duration)
+        if not match:
+            return ''
+        if match is not results[0]:
+            print(f"[yt-dlp 引擎] 第一条结果时长不符，改用：{match.get('title')}")
+        return f"https://www.youtube.com/watch?v={match['id']}"
+
+    def fetch_with_ytdlp(self, url: str, title: str, artist: str, base_dir: Path, duration: int=0) -> tuple[Path | None, str]:
         target_url = url.strip()
         if 'spotify.com' in target_url:
             clean_title = self.services.re.sub('\\s*-\\s*Topic$', '', title, flags=self.services.re.IGNORECASE).strip()
@@ -252,7 +283,7 @@ class DownloadsService:
                 search_query = f'{clean_title}'.strip()
             if not search_query or search_query == 'Official Audio':
                 search_query = 'music'
-            target_url = f'ytsearch1:{search_query}'
+            target_url = (duration and self.find_youtube_match(search_query, clean_title, duration)) or f'ytsearch1:{search_query}'
             print(f'[yt-dlp 引擎] 检索关键词: {search_query}')
         cmd = self.services.find_executable('yt-dlp') + self.services.get_ytdlp_js_runtime_args() + ['-x', '--audio-format', 'mp3', '--no-playlist', '--print', 'after_move:filepath', '--print', 'webpage_url', '-o', str(base_dir / 'ytdlp_%(id)s.%(ext)s'), '--', target_url]
         print(f'[MusicDesk 调度] 尝试 [yt-dlp] 抓取音频...')
@@ -305,7 +336,7 @@ class DownloadsService:
         self.services.sys.stdout.flush()
         return (None, '')
 
-    def fetch_media_stream(self, url: str, title: str='', artist: str='', preferred_engine: str='ytdlp', temp_dir: str | Path | None=None) -> tuple[Path, str]:
+    def fetch_media_stream(self, url: str, title: str='', artist: str='', preferred_engine: str='ytdlp', temp_dir: str | Path | None=None, duration: int=0) -> tuple[Path, str]:
         base_dir = self.services.Path(temp_dir) if temp_dir else self.services.Path(self.services.tempfile.gettempdir())
         throttled = None  # the other engine may still work, so report throttling only if all fail
         if url.startswith('musicdesk-query:'):
@@ -325,7 +356,7 @@ class DownloadsService:
             if throttled:
                 raise throttled
             raise ValueError('没有找到可下载的匹配音频，请尝试调整关键词。')
-        engines = {'ytdlp': lambda: self.services.fetch_with_ytdlp(url, title, artist, base_dir)}
+        engines = {'ytdlp': lambda: self.services.fetch_with_ytdlp(url, title, artist, base_dir, duration)}
         if 'spotify.com' in url.lower():
             engines['spotdl'] = lambda: self.services.fetch_with_spotdl(url, base_dir)
         valid_engine = preferred_engine if preferred_engine in engines else 'ytdlp'

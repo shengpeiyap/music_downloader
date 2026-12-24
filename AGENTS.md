@@ -67,6 +67,7 @@ musicdesk_core/       # ★ 桌面与 Android 共用、不依赖平台的逻辑
   media.py            #   ffmpeg 参数、裁剪时间、导出文件名
   lyrics.py           #   歌词规范化、LRC 解析/平移、describe_embedded_lyrics（歌词存在哪些标签字段）
   metadata.py         #   分享链接解析、「作者 - 标题」拆分、MusicBrainz 查询串
+  matching.py         #   按时长从搜索结果里挑出正确的歌曲
   batch.py            #   播放列表解析、批量下载队列（并行、限流降速）与列表读取任务
 
 android/app/src/main/
@@ -166,6 +167,7 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 过期时间从任务**完成**（`finished`）算起，不能从开始算：200 首可能跑一小时以上。
 - 同时下载 1–3 首，默认 1；Spotify 歌单首选 spotdl 时最多 2。上限定得低是因为瓶颈在 YouTube 限流，不要调高。
 - 403/429 抛 `ThrottledError`：连续 2 次就降为 1 首，受影响的歌最后重试一次。普通失败不降速也不重试。`fetch_media_stream` 先让另一个引擎试过，全部失败才上报限流。
+- Spotify 曲目按时长核对：第一条搜索结果差 10 秒以内就用它，否则才往后找标题也对得上的；不要只凭时长换歌。下载后仍不符的照常保存，并在页面提示试听。
 - 成品放进任务文件夹必须用 `batch.move_into()`，否则同名歌曲会互相覆盖。
 - 打包时每写入一首就删掉原文件；电脑端用普通链接下载 ZIP，不要用 `blob()`。
 

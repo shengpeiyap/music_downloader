@@ -35,6 +35,7 @@ from desktop.tagging import TaggingService
 from desktop.transcribe import TranscribeService
 from desktop import discord_presence
 from musicdesk_core import batch as batch_queue
+from musicdesk_core import matching
 from musicdesk_core import (
     SAFE_NAME,
     build_audio_trim_args,
@@ -181,16 +182,16 @@ def log_downloader_failure(engine: str, proc: subprocess.CompletedProcess[str]) 
     return _downloads_service.log_downloader_failure(engine, proc)
 
 
-def fetch_with_ytdlp(url: str, title: str, artist: str, base_dir: Path) -> tuple[Path | None, str]:
-    return _downloads_service.fetch_with_ytdlp(url, title, artist, base_dir)
+def fetch_with_ytdlp(url: str, title: str, artist: str, base_dir: Path, duration: int = 0) -> tuple[Path | None, str]:
+    return _downloads_service.fetch_with_ytdlp(url, title, artist, base_dir, duration)
 
 
 def fetch_with_spotdl(url: str, base_dir: Path) -> tuple[Path | None, str]:
     return _downloads_service.fetch_with_spotdl(url, base_dir)
 
 
-def fetch_media_stream(url: str, title: str = "", artist: str = "", preferred_engine: str = "ytdlp", temp_dir: str | Path | None = None) -> tuple[Path, str]:
-    return _downloads_service.fetch_media_stream(url, title, artist, preferred_engine, temp_dir)
+def fetch_media_stream(url: str, title: str = "", artist: str = "", preferred_engine: str = "ytdlp", temp_dir: str | Path | None = None, duration: int = 0) -> tuple[Path, str]:
+    return _downloads_service.fetch_media_stream(url, title, artist, preferred_engine, temp_dir, duration)
 
 
 def process_and_export_media(source_path: str | Path, meta_info: dict, cover_path: str | Path, export_format: str, output_dir: str | Path, *, cleanup_source: bool = True, bitrate: str = "192", lyrics_text: str = "", track_num: str = "", genre: str = "", composer: str = "", disc_num: str = "") -> Path:

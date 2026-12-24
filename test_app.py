@@ -1424,6 +1424,44 @@ class FetchMediaStreamTests(unittest.TestCase):
         self.assertEqual(fetch.call_args.args[0], "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
         self.assertEqual(fetch.call_args.args[3], "spotdl")
 
+    def test_spotify_track_downloads_the_result_with_the_right_length(self):
+        import app
+        listing = "\n".join(json.dumps(item) for item in (
+            {"id": "aaaaaaaaaaa", "title": "You're The Only One", "duration": 266},
+            {"id": "bbbbbbbbbbb", "title": "Artist - only you", "duration": 167}))
+        spotify = "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
+        for search_output, duration, expected in (
+            (listing, 166, "https://www.youtube.com/watch?v=bbbbbbbbbbb"),
+            ("", 166, "ytsearch1:Artist only you"),       # a failed search must not lose the song
+            (listing, 0, "ytsearch1:Artist only you"),
+        ):
+            with self.subTest(expected=expected, duration=duration), tempfile.TemporaryDirectory() as directory, \
+                 redirect_stdout(StringIO()), patch("app.find_executable", return_value=["yt-dlp"]):
+                def run(cmd, **kwargs):
+                    if "--flat-playlist" in cmd:
+                        return SimpleNamespace(returncode=0, stdout=search_output, stderr="")
+                    self.assertEqual(cmd[-1], expected)
+                    (Path(directory) / "ytdlp_x.mp3").write_bytes(b"audio")
+                    return SimpleNamespace(returncode=0, stdout="", stderr="")
+                with patch("app.subprocess.run", side_effect=run):
+                    path, _ = fetch_media_stream(spotify, "only you", "Artist", "ytdlp", directory, duration=duration)
+            self.assertEqual(path.name, "ytdlp_x.mp3")
+
+    def test_process_batch_track_records_the_downloaded_length(self):
+        import app
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = Path(directory) / "result.wav"
+            with wave.open(str(result_file), "wb") as audio:
+                audio.setnchannels(1); audio.setsampwidth(1); audio.setframerate(8000); audio.writeframes(b"\x80" * 16000)
+            track = {"id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song", "artist": "Artist",
+                     "duration": 200, "thumbnail": "", "source": "spotify"}
+            with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
+                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.process_and_export_media", return_value=result_file):
+                app.process_batch_track(track, {"format": "mp3", "bitrate": "192"}, Path(directory))
+        self.assertEqual(fetch.call_args.kwargs["duration"], 200)
+        self.assertEqual(track["actual_duration"], 2)
+
     def test_process_batch_track_spotify_source_honors_preferred_engine(self):
         import app
         with tempfile.TemporaryDirectory() as directory:

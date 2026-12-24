@@ -277,6 +277,7 @@ async function pollBatch() {
     $('batchBar').style.width = `${pct}%`;
     const failedList = $('batchFailed'); failedList.replaceChildren();
     s.failed.forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist ? item.artist + ' - ' : ''}${item.title}：${ui(item.error)}`; failedList.append(li); });
+    (s.doubtful || []).forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist} - ${item.title}：${ui(`已下载，但时长不符（歌单 ${formatDuration(item.expected)}，下载到 ${formatDuration(item.actual)}），可能是其他版本，请试听确认。`)}`; failedList.append(li); });
     $('batchNotice').textContent = s.retrying && s.state === 'running' ? '正在逐首重试因限流失败的歌曲…'
       : s.slowed ? 'YouTube 开始限流，已自动改为一次下载 1 首。' : '';
     if (s.state === 'running' || s.state === 'queued') {
