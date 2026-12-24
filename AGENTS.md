@@ -177,6 +177,8 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 
 下载时好时坏地报 403、日志里有 `challenge solving failed` 时，先提高 `requirements.txt` 里 `yt-dlp[default]` 的下限，不要先怀疑 Deno。`start.bat` 会自动重装依赖；便携版要重新发版。
 
+手机端的版本锁在 `android/app/build.gradle.kts`，Dependabot 不会更新它。提高电脑端下限时要一起改，`yt-dlp-ejs` 用该版 yt-dlp 的 `[default]` 指定的版本。
+
 ### 3.13 AI 歌词转写（仅桌面端）
 
 - `desktop/transcribe.py` 里的 `faster_whisper` 只能在方法内部 import，不能放在模块顶层。

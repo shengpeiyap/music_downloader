@@ -57,9 +57,9 @@ chaquopy {
     defaultConfig {
         version = "3.14"
         pip {
-            install("yt-dlp==2026.08.19")
+            install("yt-dlp==2026.12.12")
             install("mutagen==1.48.1")
-            install("yt-dlp-ejs")
+            install("yt-dlp-ejs==0.9.0")
         }
     }
 }
