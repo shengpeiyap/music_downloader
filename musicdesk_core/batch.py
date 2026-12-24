@@ -17,6 +17,8 @@ from collections import deque
 from pathlib import Path
 from typing import Callable
 
+from .matching import duration_is_off
+
 MAX_BATCH_TRACKS = 200
 JOB_TTL_SECONDS = 60 * 60
 MAX_PARALLEL = 3             # more mostly just gets YouTube to throttle us sooner
@@ -170,6 +172,7 @@ class BatchJob:
         self.slowed = False
         self.retrying = False
         self.failed: list[dict] = []
+        self.doubtful: list[dict] = []  # downloaded, but the length suggests another version
         self.succeeded = 0
         self.zip_path: Path | None = None
         self.finished: float | None = None
@@ -181,6 +184,7 @@ class BatchJob:
             return {
                 "id": self.id, "state": self.state, "total": len(self.tracks), "done": self.index,
                 "succeeded": self.succeeded, "active": list(self.active.values()), "failed": list(self.failed),
+                "doubtful": list(self.doubtful),
                 "slowed": self.slowed, "retrying": self.retrying, "ready": self.zip_path is not None,
             }
 
@@ -207,6 +211,9 @@ class BatchJob:
                 self.failed.append({"title": track["title"], "artist": track["artist"], "error": error})
             else:
                 self.succeeded += 1
+                if duration_is_off(track.get("duration"), track.get("actual_duration")):
+                    self.doubtful.append({"title": track["title"], "artist": track["artist"],
+                                          "expected": track["duration"], "actual": track["actual_duration"]})
             self.index += 1
         return True
 
