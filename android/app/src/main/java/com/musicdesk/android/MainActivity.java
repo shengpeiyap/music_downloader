@@ -14,6 +14,8 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Looper;
+import android.os.Handler;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
@@ -82,6 +84,10 @@ public final class MainActivity extends Activity {
     private final Map<String, JSONObject> cachedTracks = new HashMap<>();
     final Map<String, Uri> selectedDocumentUris = new HashMap<>();
     private boolean mediaReceiverRegistered;
+    /** Long enough to look something up in another app without the page having to load again. */
+    private static final long CLOSE_PAGE_AFTER_MS = 20_000L;
+    private final Handler closePageHandler = new Handler(Looper.getMainLooper());
+    private boolean waitingForResult;
     volatile boolean playbackActive;
     private final BroadcastReceiver mediaCommandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -178,6 +184,27 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        super.startActivityForResult(intent, requestCode, options);
+        if (requestCode >= 0) waitingForResult = true;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        closePageHandler.removeCallbacksAndMessages(null);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (PlaybackHandoff.enabled(this)) closePageHandler.postDelayed(() -> {
+            // A picker on top still needs this screen for its answer.
+            if (!waitingForResult && playbackActive && PlaybackHandoff.give(this)) finish();
+        }, CLOSE_PAGE_AFTER_MS);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
@@ -192,6 +219,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        waitingForResult = false;
         if (requestCode == DOWNLOAD_DESTINATION_REQUEST) {
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 notifyDownloadReady("已取消保存文件。");
@@ -839,6 +867,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        closePageHandler.removeCallbacksAndMessages(null);
+        boolean musicGoesOn = playbackActive && PlaybackHandoff.give(this);
         folderExecutor.shutdownNow();
         audioExecutor.shutdownNow();
         artworkExecutor.shutdownNow();
@@ -866,12 +896,16 @@ public final class MainActivity extends Activity {
             webView.destroy();
             webView = null;
         }
-        stopService(new Intent(this, MusicPlaybackService.class));
+        if (!musicGoesOn) stopService(new Intent(this, MusicPlaybackService.class));
         if (mediaReceiverRegistered) {
             try { unregisterReceiver(mediaCommandReceiver); } catch (IllegalArgumentException ignored) { }
             mediaReceiverRegistered = false;
         }
         super.onDestroy();
+        // The WebView library and its renderer stay in memory for as long as this process lives.
+        if (musicGoesOn && isFinishing() && DownloadService.tracker(this).phase() == DownloadTracker.Phase.IDLE) {
+            closePageHandler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 1000);
+        }
     }
 
     @Override

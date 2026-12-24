@@ -127,8 +127,26 @@ function persistAndroidPlayback(force = false) {
   }
 }
 
+// While the app was closed the Android service may have played on (experiment, debug builds only).
+function takeBackNativePlayback(state) {
+  if (!window.AndroidMusic || !AndroidMusic.nativePlaybackEnabled || !AndroidMusic.nativePlaybackEnabled()) return state;
+  if (!localTracks.length) return state;  // nothing here could go on playing, so leave the music alone
+  let now = null;
+  try { now = JSON.parse(AndroidMusic.takeBackPlayback() || 'null'); } catch (_) {}
+  return now ? {...state, uri: now.uri, position: now.position, wasPlaying: now.playing, mode: now.mode} : state;
+}
+
+function sendNativeQueue() {
+  if (!window.AndroidMusic || !AndroidMusic.nativePlaybackEnabled || !AndroidMusic.nativePlaybackEnabled()) return;
+  const order = getPlaybackOrder().filter(track => track.contentUri);
+  AndroidMusic.setPlaybackQueue(JSON.stringify({
+    index: order.indexOf(localTracks[currentTrackIdx]), mode: playbackMode,
+    tracks: order.map(track => ({uri: track.contentUri, title: track.title, artist: track.artist, album: track.album}))
+  }));
+}
+
 function tryRestoreSavedPlayback() {
-  const state = pendingSavedPlayback;
+  const state = pendingSavedPlayback && takeBackNativePlayback(pendingSavedPlayback);
   if (!state || restoringSavedPlayback) return;
   const idx = state.uri ? localTracks.findIndex(track => localTrackKey(track) === state.uri) : -1;
   const savedQueue = Array.isArray(state.queue) ? state.queue : [];
@@ -999,6 +1017,7 @@ function syncAndroidMediaSession(force = false) {
   if (!window.AndroidMusic || typeof AndroidMusic.updatePlayback !== 'function') return;
   const now = Date.now();
   if (!force && now - lastMediaSessionUpdate < 900) return;
+  if (force) sendNativeQueue();
   lastMediaSessionUpdate = now;
   const track = localTracks[currentTrackIdx];
   if (!track) {
@@ -1093,6 +1112,7 @@ function renderQueue() {
   }).join('') || '<div style="color:var(--muted);text-align:center;padding:30px">' + ui('播放列表为空') + '</div>';
   // Queue rows load embedded covers lazily, like library rows, as they scroll into view.
   observeLibraryArtwork($('queueList'));
+  sendNativeQueue();
 }
 
 

@@ -2,6 +2,9 @@ package com.musicdesk.android;
 
 import android.app.NotificationManager;
 import android.content.Intent;
+import java.util.List;
+import java.util.ArrayList;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -350,6 +353,7 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public void updatePlayback(String payload) {
+        if (PlaybackHandoff.serviceHasTheMusic(host)) return;
         try {
             JSONObject state = new JSONObject(payload);
             host.playbackActive = state.optBoolean("playing");
@@ -370,9 +374,25 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public void stopPlayback() {
+        // A page that has just opened has no song yet; that must not stop the music.
+        if (PlaybackHandoff.serviceHasTheMusic(host)) return;
         host.playbackActive = false;
         host.stopService(new Intent(host, MusicPlaybackService.class));
     }
+
+    @JavascriptInterface
+    public boolean nativePlaybackEnabled() { return PlaybackHandoff.enabled(host); }
+
+    /** Experiment for debug builds; there is no switch on the page yet. */
+    @JavascriptInterface
+    public void setNativePlaybackEnabled(boolean enabled) { PlaybackHandoff.setEnabled(host, enabled); }
+
+    /** Kept ready at all times, because a swiped-away app has no time left to ask the page. */
+    @JavascriptInterface
+    public void setPlaybackQueue(String payload) { PlaybackHandoff.write(PlaybackHandoff.queueFile(host), payload); }
+
+    @JavascriptInterface
+    public String takeBackPlayback() { return PlaybackHandoff.takeBack(host); }
 
     @JavascriptInterface
     public void setQueueOpen(boolean open) {

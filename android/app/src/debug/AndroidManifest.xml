@@ -1,0 +1,6 @@
+<!-- Experiment: the player gets a process of its own, so that the page's process can be closed. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service android:name="com.musicdesk.android.MusicPlaybackService" android:process=":player" />
+    </application>
+</manifest>

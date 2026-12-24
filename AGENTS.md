@@ -74,7 +74,7 @@ android/app/src/main/
   assets/             # index.html 等的副本（由 tools/sync_android_assets.py 同步，勿手改）
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存、曲库扫描；接线 AndroidMusicBridge
-    AndroidMusicBridge.java  # window.AndroidMusic 的全部 35 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    AndroidMusicBridge.java  # window.AndroidMusic 的全部 39 个 @JavascriptInterface 方法；持有 MainActivity host 引用
     DownloadService.java  # 前台下载服务：下载、转码、写标签、通知与取消（见 §3.15）
     DownloadTracker.java  # 下载状态与待保存的成品；不依赖 Android，可用 JUnit 测试
     BatchQueue.java       # 播放列表下载的队列和进度；不依赖 Android，可用 JUnit 测试
@@ -82,7 +82,10 @@ android/app/src/main/
     DownloadProgress.java # Python 回报下载进度的接口
     NativeTools.java      # 桥接和服务共用的 Python / FFmpeg 工具
     LocalMediaRoutes.java # 缓存音频的 https 地址与 Range 解析（见 §3.4）
-    MusicPlaybackService.java  # 前台播放通知与媒体按键
+    MusicPlaybackService.java  # 前台播放通知与媒体按键；试验：离开 App 后接手播放（仅调试版，默认关闭）
+    NativePlayback.java   # 试验：用安卓自带播放器播放队列，不需要网页
+    PlaybackHandoff.java  # 试验：网页和播放服务之间的交接；两者可能在不同进程，只用文件和 Intent 沟通
+    PlaybackQueue.java    # 试验：播放顺序与播放模式；不依赖 Android，可用 JUnit 测试
   python/musicdesk_downloader.py  # 手机端 Python：yt-dlp 下载、MusicBrainz、LRCLIB、标签读写
 android/ffmpeg-kit-maven/  # 本地 Maven 仓库里的 ffmpeg-kit AAR
 
@@ -220,7 +223,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 8 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 9 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

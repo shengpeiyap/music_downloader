@@ -10,14 +10,29 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadata;
+import android.media.MediaMetadataRetriever;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Base64;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 public final class MusicPlaybackService extends Service {
+    /** See PlaybackHandoff. */
+    static final String ACTION_TAKE_OVER = "com.musicdesk.android.TAKE_OVER";
+    static final String ACTION_HAND_BACK = "com.musicdesk.android.HAND_BACK";
+    private static final long GIVE_UP_AFTER_PAUSE_MS = 10 * 60_000L;
+    private static final long REMEMBER_EVERY_MS = 5_000L;
     public static final String ACTION_UPDATE = "com.musicdesk.android.UPDATE_PLAYBACK";
     public static final String ACTION_MEDIA_COMMAND = "com.musicdesk.android.MEDIA_COMMAND";
     public static final String ACTION_STOP = "com.musicdesk.android.STOP_PLAYBACK";
@@ -42,6 +57,124 @@ public final class MusicPlaybackService extends Service {
     private long duration;
     private boolean playing;
     private String mode = "sequential";
+    private long updatedAt;
+    private NativePlayback nativePlayback;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable rememberRegularly = new Runnable() {
+        @Override public void run() {
+            remember();
+            handler.postDelayed(this, REMEMBER_EVERY_MS);
+        }
+    };
+
+    private boolean startNative() {
+        if (nativePlayback != null) return true;
+        PlaybackQueue queue = playing ? readQueue() : null;
+        if (queue == null) return false;
+        long now = position + SystemClock.elapsedRealtime() - updatedAt;
+        nativePlayback = new NativePlayback(this, queue, now, this::showNative);
+        showNative();
+        handler.postDelayed(rememberRegularly, REMEMBER_EVERY_MS);
+        return true;
+    }
+
+    private PlaybackQueue readQueue() {
+        JSONObject data = PlaybackHandoff.read(PlaybackHandoff.queueFile(this));
+        if (data == null) return null;
+        try {
+            JSONArray items = data.getJSONArray("tracks");
+            List<PlaybackQueue.Track> tracks = new ArrayList<>();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                tracks.add(new PlaybackQueue.Track(item.getString("uri"), item.optString("title"),
+                        item.optString("artist"), item.optString("album")));
+            }
+            return new PlaybackQueue(tracks, data.getInt("index"), data.optString("mode"));
+        } catch (JSONException | IllegalArgumentException unusable) { return null; }
+    }
+
+    private void stopNative() {
+        handler.removeCallbacksAndMessages(null);
+        if (nativePlayback != null) nativePlayback.release();
+        nativePlayback = null;
+        playing = false;
+    }
+
+    private final Runnable giveUp = () -> {
+        remember();
+        stopNative();
+        stopForeground(true);
+        stopSelf();
+    };
+
+    private void showNative() {
+        if (nativePlayback == null) return;  // called back while it is still being created
+        PlaybackQueue.Track track = nativePlayback.queue.current();
+        boolean changed = !track.uri.equals(nativeUri);
+        title = track.title;
+        artist = track.artist;
+        album = track.album;
+        mode = nativePlayback.queue.mode();
+        playing = nativePlayback.isPlaying();
+        position = nativePlayback.position();
+        duration = nativePlayback.duration();
+        if (changed) {
+            nativeUri = track.uri;
+            artwork = "";
+            loadArtwork(track.uri);
+        }
+        handler.removeCallbacks(giveUp);
+        if (!playing) handler.postDelayed(giveUp, GIVE_UP_AFTER_PAUSE_MS);
+        remember();
+        updateSession();
+        showForeground();
+    }
+
+    private String nativeUri = "";
+
+    private void loadArtwork(String uri) {
+        new Thread(() -> {
+            String found = "";
+            MediaMetadataRetriever reader = new MediaMetadataRetriever();
+            try {
+                reader.setDataSource(this, Uri.parse(uri));
+                byte[] picture = reader.getEmbeddedPicture();
+                if (picture != null && picture.length <= 8 * 1024 * 1024) {
+                    found = "data:image/jpeg;base64," + Base64.encodeToString(picture, Base64.NO_WRAP);
+                }
+            } catch (RuntimeException ignored) {
+                // The cover is optional.
+            } finally {
+                try { reader.release(); } catch (Exception ignored) { }
+            }
+            String cover = found;
+            handler.post(() -> {
+                if (nativePlayback == null || !uri.equals(nativeUri) || cover.isEmpty()) return;
+                artwork = cover;
+                updateSession();
+                showForeground();
+            });
+        }, "musicdesk-cover").start();
+    }
+
+    /** Android may end the process at any moment, so the place in the song is written down regularly. */
+    private void remember() {
+        if (nativePlayback == null) return;
+        try {
+            PlaybackHandoff.write(PlaybackHandoff.stateFile(this), new JSONObject()
+                    .put("uri", nativePlayback.queue.current().uri).put("position", nativePlayback.position() / 1000.0)
+                    .put("playing", nativePlayback.isPlaying()).put("mode", nativePlayback.queue.mode())
+                    .put("at", SystemClock.elapsedRealtime()).toString());
+        } catch (JSONException ignored) { }
+    }
+
+    private void showForeground() {
+        Notification notification = buildNotification();
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        else startForeground(NOTIFICATION_ID, notification);
+    }
+
+    @Override public void onTaskRemoved(Intent rootIntent) { startNative(); }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -54,6 +187,7 @@ public final class MusicPlaybackService extends Service {
             @Override public void onSkipToNext() { sendCommand("next"); }
             @Override public void onSkipToPrevious() { sendCommand("previous"); }
             @Override public void onSeekTo(long time) {
+                if (nativePlayback != null) { nativePlayback.seekTo(time); return; }
                 Intent intent = new Intent(ACTION_MEDIA_COMMAND).setPackage(getPackageName())
                         .putExtra(EXTRA_COMMAND, "seek_to").putExtra(EXTRA_POSITION, time);
                 sendBroadcast(intent);
@@ -73,7 +207,16 @@ public final class MusicPlaybackService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (ACTION_UPDATE.equals(action)) {
+        if (ACTION_TAKE_OVER.equals(action)) {
+            if (!startNative()) stopSelf();
+        } else if (ACTION_HAND_BACK.equals(action)) {
+            stopNative();
+            PlaybackHandoff.stateFile(this).delete();
+            stopForeground(true);
+            stopSelf();
+        } else if (ACTION_UPDATE.equals(action) && nativePlayback != null) {
+            showForeground();  // a late report of the page that was just closed
+        } else if (ACTION_UPDATE.equals(action)) {
             title = intent.getStringExtra(EXTRA_TITLE) == null ? "未知标题" : intent.getStringExtra(EXTRA_TITLE);
             artist = intent.getStringExtra(EXTRA_ARTIST) == null ? "未知歌手" : intent.getStringExtra(EXTRA_ARTIST);
             album = intent.getStringExtra(EXTRA_ALBUM) == null ? "" : intent.getStringExtra(EXTRA_ALBUM);
@@ -82,10 +225,9 @@ public final class MusicPlaybackService extends Service {
             position = Math.max(0, (long) (intent.getDoubleExtra(EXTRA_POSITION, 0) * 1000));
             duration = Math.max(0, (long) (intent.getDoubleExtra(EXTRA_DURATION, 0) * 1000));
             mode = intent.getStringExtra(EXTRA_MODE) == null ? "sequential" : intent.getStringExtra(EXTRA_MODE);
+            updatedAt = SystemClock.elapsedRealtime();
             updateSession();
-            Notification notification = buildNotification();
-            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-            else startForeground(NOTIFICATION_ID, notification);
+            showForeground();
             if (!playing && Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_DETACH);
         } else if (action != null && action.startsWith("com.musicdesk.android.CONTROL.")) {
             sendCommand(action.substring("com.musicdesk.android.CONTROL.".length()).toLowerCase());
@@ -176,6 +318,17 @@ public final class MusicPlaybackService extends Service {
     }
 
     private void sendCommand(String command) {
+        if (nativePlayback != null) {
+            switch (command) {
+                case "play": nativePlayback.play(); break;
+                case "pause": nativePlayback.pause(); break;
+                case "next": nativePlayback.next(false); break;
+                case "previous": nativePlayback.previous(); break;
+                case "toggle_mode": nativePlayback.queue.toggleMode(); showNative(); break;
+                default: break;
+            }
+            return;
+        }
         Intent intent = new Intent(ACTION_MEDIA_COMMAND).setPackage(getPackageName()).putExtra(EXTRA_COMMAND, command);
         sendBroadcast(intent);
     }
@@ -191,6 +344,8 @@ public final class MusicPlaybackService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public void onDestroy() {
+        remember();
+        stopNative();
         if (mediaSession != null) {
             mediaSession.setActive(false);
             mediaSession.release();
