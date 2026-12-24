@@ -778,6 +778,13 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn('--add-data "i18n.js;."', build_script)
         self.assertIn("function updateMobileTabLabel(tabName)", (root / "i18n.js").read_text(encoding="utf-8"))
 
+    def test_portable_spotdl_is_built_from_our_launcher_with_its_data_files(self):
+        # Without ytmusicapi's locale files spotdl.exe crashes on real work, though --version still passes.
+        build_script = (Path(__file__).parent / "build_windows.bat").read_text(encoding="utf-8")
+        line = next(line for line in build_script.splitlines() if "--name spotdl" in line)
+        self.assertIn("--collect-all ytmusicapi", line)
+        self.assertTrue(line.rstrip().endswith("spotdl_launcher.py"))
+
     def test_every_local_page_asset_is_bundled_in_the_portable_build(self):
         # The portable app serves files from its package folder; a script or image the page
         # loads but the build leaves out is a 404 there (library_sort.js once broke the library).
@@ -1418,18 +1425,71 @@ class FetchMediaStreamTests(unittest.TestCase):
         import app
         with patch("app.find_executable", return_value=["spotdl"]) as find_exec:
             def mock_run(cmd, **kwargs):
+                if "--musicdesk-list" in cmd:  # the quick way is broken, so the slow one must take over
+                    return SimpleNamespace(returncode=1, stdout="", stderr="KeyError: 'data'")
                 save_path = Path(cmd[cmd.index("--save-file") + 1])
                 save_path.write_text(json.dumps([
                     {"name": "Song", "song_id": "4cOdK2wGLETKBW3PvgPWqT", "artists": ["Artist"],
                      "duration": 200, "cover_url": "https://i.scdn.co/image/abc", "list_name": "My Album"},
                 ]), encoding="utf-8")
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
-            with patch("app.subprocess.run", side_effect=mock_run):
+            with patch("app.subprocess.run", side_effect=mock_run), redirect_stdout(StringIO()):
                 result = app.list_playlist_entries("https://open.spotify.com/album/31JQweeO9WbTQo3TtNUUTh")
         find_exec.assert_called_with("spotdl")
         self.assertEqual(result["title"], "My Album")
         self.assertEqual(len(result["entries"]), 1)
         self.assertEqual(result["entries"][0]["source"], "spotify")
+
+
+class SpotifyQuickListTests(unittest.TestCase):
+    TRACK_ID = "4cOdK2wGLETKBW3PvgPWqT"
+
+    def _raw(self, **extra):
+        return {"uri": "spotify:track:" + self.TRACK_ID, "name": "Song",
+                "artists": {"items": [{"profile": {"name": "Main"}}, {"profile": {"name": "Guest"}}]}, **extra}
+
+    def _list(self, kind, info):
+        import spotdl_launcher
+        client = SimpleNamespace(
+            PublicPlaylist=lambda i: SimpleNamespace(get_playlist_info=lambda limit: {"data": {"playlistV2": info}}),
+            PublicAlbum=lambda i: SimpleNamespace(get_album_info=lambda limit: {"data": {"albumUnion": info}}))
+        with patch.dict("sys.modules", {"spotapi": client}):
+            return spotdl_launcher.list_tracks(kind, "x", 200)
+
+    def test_playlist_and_album_become_batch_entries_with_the_largest_cover(self):
+        cover = {"sources": [{"url": "https://i.scdn.co/image/small", "width": 64}, {"url": "https://i.scdn.co/image/big", "width": 640}]}
+        playlist = {"name": "Mix", "content": {"items": [
+            {"itemV2": {"data": self._raw(trackDuration={"totalMilliseconds": 200900}, albumOfTrack={"coverArt": cover})}},
+            {"itemV2": {"data": {"uri": "spotify:episode:abc", "name": "Podcast"}}},
+            {"itemV2": {"data": {"uri": "spotify:local:abc", "name": "Local"}}}, {"itemV2": None}]}}
+        album = {"name": "Mix", "coverArt": cover, "tracksV2": {"items": [{"track": self._raw(duration={"totalMilliseconds": 200900})}]}}
+        for kind, info in (("playlist", playlist), ("album", album)):
+            with self.subTest(kind=kind):
+                records = self._list(kind, info)
+                self.assertEqual(len(records), 1)
+                self.assertEqual(records[0]["list_name"], "Mix")
+                from musicdesk_core.batch import clean_spotify_track_entry
+                self.assertEqual(clean_spotify_track_entry(records[0]), {
+                    "id": self.TRACK_ID, "title": "Song", "artist": "Main", "duration": 200,
+                    "thumbnail": "https://i.scdn.co/image/big", "source": "spotify"})
+
+    def test_missing_playlist_is_an_error_so_the_slow_way_can_report_it(self):
+        with self.assertRaises(KeyError):
+            self._list("playlist", {"__typename": "NotFound"})
+
+    def test_quick_list_is_used_alone_and_runs_the_launcher_from_source(self):
+        import app
+        for found, start in ((["py", "-m", "spotdl"], ["py", str(app.ROOT / "spotdl_launcher.py")]), (["spotdl.exe"], ["spotdl.exe"])):
+            commands = []
+            def mock_run(cmd, **kwargs):
+                commands.append(cmd)
+                Path(cmd[-1]).write_text(json.dumps([{"name": "Song", "song_id": self.TRACK_ID, "artist": "A", "list_name": "Mix"}]), encoding="utf-8")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            with self.subTest(found=found), patch("app.find_executable", return_value=found), patch("app.subprocess.run", side_effect=mock_run):
+                result = app.list_playlist_entries("https://open.spotify.com/playlist/0BQ268VfFvKMUOSlvGjwoL?si=x")
+                self.assertEqual((result["title"], len(result["entries"])), ("Mix", 1))
+                self.assertEqual(len(commands), 1)
+                self.assertEqual(commands[0][:-1], start + ["--musicdesk-list", "playlist", "0BQ268VfFvKMUOSlvGjwoL", "200"])
 
 
 class LanApiTests(unittest.TestCase):

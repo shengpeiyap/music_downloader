@@ -217,7 +217,9 @@ async function pollPlaylistListing(jobId, startedAt) {
   if (s.state === 'error') throw new Error(s.error || '读取播放列表失败。');
   if (s.state === 'done') return s;
   const elapsed = Math.round((Date.now() - startedAt) / 1000);
-  $('lookupStatus').textContent = `正在读取播放列表…（已等待 ${elapsed} 秒，Spotify 播放列表/专辑可能需要几分钟）`;
+  $('lookupStatus').textContent = elapsed < 30
+    ? `正在读取播放列表…（已等待 ${elapsed} 秒）`
+    : `正在读取播放列表…（已等待 ${elapsed} 秒，Spotify 播放列表/专辑可能需要几分钟）`;
   await new Promise(resolve => { listingTimer = setTimeout(resolve, BATCH_POLL_MS); });
   return pollPlaylistListing(jobId, startedAt);
 }

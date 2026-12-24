@@ -44,27 +44,19 @@ class DownloadsService:
         return {'title': title, 'entries': entries}
 
     def _list_spotify_tracks(self, url: str) -> dict:
-        """List a Spotify playlist/album's tracks via spotdl's own bundled API client.
+        """List a Spotify playlist/album's tracks with the Spotify client that spotdl bundles.
 
-        spotdl ships its own Spotify API credentials, so this needs no Developer Dashboard app
-        or Premium account from us or the user — only the catalog browse used by ``save`` is
-        affected, same as the already-working single-track ``fetch_with_spotdl`` download path.
-        ``save`` only reads Spotify's metadata (title/artist/duration/cover art); it does not resolve a
-        YouTube match. Even so, spotdl resolves each track's full detail one at a time (roughly 4-5
-        seconds per track in testing, ~`--threads` barely helps), so a large playlist can take several
-        minutes — hence the generous timeout and why this must run as a background job, not inline.
+        It needs no Developer Dashboard app or Premium account from us or the user. The quick way reads
+        the whole list in one request (about ten seconds). It relies on spotdl's libraries rather than
+        its command line, so if an update breaks it we fall back to ``spotdl save``: the same list, but
+        about five seconds per track, which is why this must run as a background job.
         """
         with self.services.tempfile.TemporaryDirectory(prefix='musicdesk-spotdl-list-') as temp_dir:
             save_path = self.services.Path(temp_dir) / 'list.spotdl'
-            command = self.services.find_executable('spotdl') + ['save', url, '--save-file', str(save_path)]
-            process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=1200)
-            if not save_path.exists():
-                details = (process.stdout + process.stderr).strip().splitlines()
-                raise ValueError(' '.join(details[-2:])[-300:] or '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或不存在）。')
-            try:
-                raw_tracks = self.services.json.loads(save_path.read_text(encoding='utf-8'))
-            except Exception as exc:
-                raise ValueError('解析 Spotify 曲目信息失败。') from exc
+            raw_tracks = self._list_spotify_tracks_quickly(url, save_path)
+            if not raw_tracks:
+                save_path.unlink(missing_ok=True)
+                raw_tracks = self._list_spotify_tracks_with_save(url, save_path)
         if not isinstance(raw_tracks, list):
             raw_tracks = []
         max_tracks = self.services.batch_queue.MAX_BATCH_TRACKS
@@ -79,6 +71,35 @@ class DownloadsService:
         if not entries:
             raise ValueError('没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或为空）。')
         return {'title': title, 'entries': entries}
+
+    def _list_spotify_tracks_quickly(self, url: str, save_path: Path) -> list:
+        """Every track in one request, or an empty list when that did not work."""
+        kind, spotify_id = url.rsplit('/', 2)[-2:]
+        command = self.services.find_executable('spotdl')
+        if command[-2:] == ['-m', 'spotdl']:
+            command = command[:-2] + [str(self.services.ROOT / 'spotdl_launcher.py')]
+        command = command + ['--musicdesk-list', kind, spotify_id, str(self.services.batch_queue.MAX_BATCH_TRACKS), str(save_path)]
+        try:
+            process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=60)
+            raw_tracks = self.services.json.loads(save_path.read_text(encoding='utf-8')) if process.returncode == 0 else None
+            if isinstance(raw_tracks, list) and raw_tracks:
+                return raw_tracks
+            details = (process.stderr or '').strip().splitlines()[-1:]
+        except Exception as exc:
+            details = [str(exc)]
+        print(f"[MusicDesk] 快速读取 Spotify 列表失败，改用较慢的方式：{' '.join(details)[:300]}")
+        return []
+
+    def _list_spotify_tracks_with_save(self, url: str, save_path: Path) -> list:
+        command = self.services.find_executable('spotdl') + ['save', url, '--save-file', str(save_path)]
+        process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=1200)
+        if not save_path.exists():
+            details = (process.stdout + process.stderr).strip().splitlines()
+            raise ValueError(' '.join(details[-2:])[-300:] or '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或不存在）。')
+        try:
+            return self.services.json.loads(save_path.read_text(encoding='utf-8'))
+        except Exception as exc:
+            raise ValueError('解析 Spotify 曲目信息失败。') from exc
 
     def process_batch_track(self, track: dict, options: dict, dest_dir: Path) -> Path:
         """Download one playlist entry, tag it, and move the finished file into dest_dir."""

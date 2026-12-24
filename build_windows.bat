@@ -22,7 +22,7 @@ if errorlevel 1 goto :error
 if errorlevel 1 goto :error
 
 ".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --console ^
-  --name spotdl --collect-all spotdl --collect-all pykakasi spotdl_launcher.py
+  --name spotdl --collect-all spotdl --collect-all pykakasi --collect-all ytmusicapi spotdl_launcher.py
 if errorlevel 1 goto :error
 
 copy /y "dist\yt-dlp.exe" "dist\MusicDesk\yt-dlp.exe" >nul

@@ -477,6 +477,7 @@
       [/^下载所选（(\d+)）$/, 'Download selected ($1)'],
       [/^已完成 (\d+) \/ (\d+)，正在处理 (\d+) 首：(.*)$/, '$1 / $2 done, working on $3: $4'],
       [/^已完成 (\d+) \/ (\d+)$/, '$1 / $2 done'],
+      [/^正在读取播放列表…（已等待 (\d+) 秒）$/, 'Reading playlist… (waited $1s so far)'],
       [/^正在读取播放列表…（已等待 (\d+) 秒，Spotify 播放列表\/专辑可能需要几分钟）$/, 'Reading playlist… (waited $1s so far — a Spotify playlist/album can take a few minutes)'],
       [/^已取消，已完成 (\d+) 首。$/, 'Cancelled. $1 tracks finished.'],
       [/^完成：成功 (\d+) 首，失败 (\d+) 首。正在保存压缩包…$/, 'Done: $1 succeeded, $2 failed. Saving the ZIP…'],
