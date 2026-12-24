@@ -206,7 +206,25 @@ class BatchTests(unittest.TestCase):
         self.assertIsNone(mgr.get("missing"))
 
 
+def local_assets_from(html):
+    from tools.page_assets import local_assets
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "index.html"; page.write_text(html, encoding="utf-8")
+        return local_assets(page)
+
+
 class PageCachingTests(unittest.TestCase):
+    def test_a_changed_script_gets_a_new_url(self):
+        from desktop.server import render_page
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "index.html").write_text('<script src="https://cdn.example/x.js"></script><script src="a.js"></script><script src="gone.js"></script>', encoding="utf-8")
+            (root / "a.js").write_text("1"); first = render_page(root)
+            self.assertEqual(first, render_page(root))
+            (root / "a.js").write_text("2"); self.assertNotEqual(first, render_page(root))
+            self.assertIn(b'src="https://cdn.example/x.js"', first)
+            self.assertIn(b'src="gone.js"', first)
+
     def test_page_files_are_revalidated_so_old_html_never_meets_new_scripts(self):
         import app
         server = app.create_musicdesk_server("127.0.0.1", 0)
@@ -214,13 +232,21 @@ class PageCachingTests(unittest.TestCase):
         try:
             def get(path, headers=None):
                 c = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
-                c.request("GET", path, headers=headers or {}); r = c.getresponse(); r.read(); c.close(); return r
-            for path in ("/", "/web/download.js", "/i18n.js"):
+                c.request("GET", path, headers=headers or {}); r = c.getresponse(); r.body = r.read(); c.close(); return r
+            for path in ("/web/download.js", "/i18n.js"):
                 r = get(path)
                 self.assertEqual((r.status, r.getheader("Cache-Control")), (200, "no-cache"), path)
                 again = get(path, {"If-Modified-Since": r.getheader("Last-Modified")})
                 self.assertEqual((again.status, again.getheader("Cache-Control")), (304, "no-cache"), path)
             self.assertIsNone(get("/api/status").getheader("Cache-Control"))
+            from tools.page_assets import local_assets
+            page = get("/", {"If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"})
+            self.assertEqual((page.status, page.getheader("Cache-Control")), (200, "no-cache"))
+            served = local_assets_from(page.body.decode("utf-8"))
+            self.assertEqual([ref.split("?v=")[0] for ref in served], local_assets())
+            for ref in served:
+                self.assertRegex(ref, r"\?v=[0-9a-f]{12}$")
+                self.assertEqual(get("/" + ref).status, 200, ref)
         finally:
             server.shutdown(); server.server_close()
 

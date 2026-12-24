@@ -4,7 +4,30 @@ The app module is injected as a service namespace so existing app.* patch points
 """
 from __future__ import annotations
 
+import hashlib
+import io
+import re
 from http.server import SimpleHTTPRequestHandler
+from pathlib import Path
+
+
+_PAGE_ASSET = re.compile(r'(<(?:script|link)\b[^>]*\b(?:src|href)=")([\w./-]+\.(?:js|css))(")')
+
+
+def render_page(root: Path) -> bytes:
+    """index.html with a content version on each local script and stylesheet URL.
+
+    A browser may still hold copies cached before we sent any cache policy, and it will not ask about
+    them again. A changed file gets a new URL, so such a copy can never be paired with a newer page.
+    """
+    def add_version(match):
+        try:
+            digest = hashlib.sha256((root / match.group(2)).read_bytes()).hexdigest()[:12]
+        except OSError:
+            return match.group(0)
+        return f"{match.group(1)}{match.group(2)}?v={digest}{match.group(3)}"
+
+    return _PAGE_ASSET.sub(add_version, (root / "index.html").read_text(encoding="utf-8")).encode("utf-8")
 
 
 def make_handler(services):
@@ -17,6 +40,14 @@ def make_handler(services):
             # index.html with newer scripts after an update, and the page breaks on missing elements.
             self._serving_page_file = True
             try:
+                if services.urllib.parse.urlsplit(self.path).path in {"/", "/index.html"}:
+                    # Always a full response: a 304 would revive a cached page without versioned URLs.
+                    body = render_page(Path(services.ROOT))
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    return io.BytesIO(body)
                 return super().send_head()
             finally:
                 self._serving_page_file = False
