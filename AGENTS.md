@@ -140,6 +140,33 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
 
 `/api/transcribe_lyrics`（`desktop/transcribe.py`）用本地 `faster-whisper`（`small` 模型）对音频转写歌词，供 LRCLIB 查不到时手动试一试；在设置页按开关选择开启，编辑页按钮手动触发，不会自动跑在下载流程里。模型首次使用时联网下载（约 500MB），之后离线可用，便携版不打包模型。最初用的是 `tiny`，但真机测试发现它对着唱歌（尤其带转音的日语歌）识别出来的歌词和原词差异很大，换成 `small` 后明显好转；即便如此，转写结果也只是草稿，不保证准确，编辑页的提示文案要求用户校对后再保存。`desktop/transcribe.py` 里 `faster_whisper` 必须在方法内部按需 import，不能放在模块顶层，否则没用到这功能时也要付 ctranslate2 的导入开销，甚至没装这个重依赖时直接导入失败。`build_windows.bat` 相应加了 `--collect-all faster_whisper --collect-all ctranslate2`。Android 端没有对应的 `AndroidMusic` 桥接方法，只能在手机配对电脑后，通过现有的 `/api/*` 转发机制使用；未配对时编辑页按钮直接隐藏。`requirements.txt` 把 `av` 锁在 `<19`：`faster-whisper` 自己只声明 `av>=11` 没有上限，而最新的 PyAV（19.x）把 `av.open()` 的 `metadata_errors` 参数删掉了，faster-whisper 1.2.1 还在传这个参数，装到 19.x 会导致转写 100% 报错（表现为 `/api/transcribe_lyrics` 一直 400，错误信息里有 `metadata_errors`）。
 
+### 3.7b 批量下载支持 Spotify 播放列表/专辑
+
+批量下载能粘贴 Spotify 播放列表/专辑链接，和 YouTube 播放列表走同一套选择界面。单曲搜索框不变，仍靠 oEmbed/嵌入页解析。
+
+- **不需要 Spotify 凭据**：用的是 `spotdl` 自带的客户端。不要改回让用户自己建 Developer 应用：没有 Premium 的账号，Web API 会被 Spotify 整个封掉。
+- **先一次读完**：`spotdl_launcher.py --musicdesk-list` 用 `spotdl` 的依赖 `spotapi` 一次请求取回整个列表，150 首约 7 秒。代码放在这个启动器里，是因为便携版只有 `spotdl.exe` 里有这些库，`MusicDesk.exe` 导入不了。
+- **失败再退回 `spotdl save`**：列表一样，但它会逐首补查我们用不到的资料，每首约 5 秒，超时因此放宽到 1200 秒。`spotapi` 是内部依赖，升级 `spotdl` 后要实际读一次歌单，看日志里有没有“快速读取 Spotify 列表失败”。
+- **读列表必须是后台任务 + 轮询**（`ListingJob`/`ListingManager`）：退回慢方法时，同步请求一定会超时。读列表是只读操作，允许同时有多个任务。
+- **下载**时按每首歌的 `https://open.spotify.com/track/<id>` 走已有的单曲下载。
+- **便携版打包**要带 `--collect-all ytmusicapi`，漏了的话 `spotdl.exe save` 会因为缺语言文件而崩溃，而 `--version` 照样正常，所以只测 `--version` 不够。
+
+### 3.7c yt-dlp 必须跟得上 YouTube
+
+YouTube 会不定期更换播放器，旧版 yt-dlp（及配套的 `yt-dlp-ejs`）解不开新验证时，下载会**时好时坏**地报 403，日志里有 `challenge solving failed`。这时先升级 yt-dlp，不要先怀疑 Deno：装了 Deno 也会出现同样的警告。修法是提高 `requirements.txt` 里 `yt-dlp[default]` 的下限（`[default]` 会带上版本匹配的 `yt-dlp-ejs`）；`start.bat` 发现 `requirements.txt` 有变化就会重新安装依赖。便携版要重新打包发版才会更新。
+
+### 3.7d 大批量下载
+
+200 首可能要跑一小时以上，所以 `BatchManager` 的过期时间必须从任务**完成**（`finished`）算起，不能从开始算，否则刚下完就会被当成过期任务删掉。打包时每写入一首就删掉原文件，避免占两倍磁盘；电脑端用普通链接下载 ZIP，不要改回 `blob()`，那会先把整个压缩包读进浏览器内存。
+
+### 3.7e 并行批量下载
+
+设置页可选同时下载 1–3 首（默认 1，存在 `musicdesk-batch-parallel`，请求里是 `parallel`）。上限故意定得低：瓶颈是 YouTube 限流，不是电脑性能；Spotify 歌单首选 spotdl 时服务端最多给 2。yt-dlp 遇到 403/429 时抛 `ThrottledError`，连续 2 次就降为 1 首，受影响的歌最后逐首重试一次；普通失败（找不到歌曲等）不降速也不重试。`fetch_media_stream` 要先让另一个引擎试过，全部失败才上报限流。成品放进任务文件夹必须用 `batch.move_into()`，否则同名歌曲同时完成会互相覆盖。
+
+### 3.7f 网页更新不能被浏览器缓存拖住
+
+桌面服务发送页面文件时要求浏览器每次核对（没变就回 304，很快）。`no-cache` 管不到更早缓存的副本，所以发 `index.html` 时还会给本地脚本和样式的地址加上内容版本号（`render_page()`，`?v=…`），并且首页从不回 304；源文件里不要手写版本号。去掉任何一项，更新后浏览器可能拿旧 `index.html` 配新脚本，表现为 `Cannot set properties of null` 或 `xxx is not defined`。
+
 ### 3.8 安全边界
 
 - 局域网模式一定要有配对令牌：

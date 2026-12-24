@@ -778,6 +778,13 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn('--add-data "i18n.js;."', build_script)
         self.assertIn("function updateMobileTabLabel(tabName)", (root / "i18n.js").read_text(encoding="utf-8"))
 
+    def test_portable_spotdl_is_built_from_our_launcher_with_its_data_files(self):
+        # Without ytmusicapi's locale files spotdl.exe crashes on real work, though --version still passes.
+        build_script = (Path(__file__).parent / "build_windows.bat").read_text(encoding="utf-8")
+        line = next(line for line in build_script.splitlines() if "--name spotdl" in line)
+        self.assertIn("--collect-all ytmusicapi", line)
+        self.assertTrue(line.rstrip().endswith("spotdl_launcher.py"))
+
     def test_every_local_page_asset_is_bundled_in_the_portable_build(self):
         # The portable app serves files from its package folder; a script or image the page
         # loads but the build leaves out is a 404 there (library_sort.js once broke the library).
@@ -1309,6 +1316,43 @@ class FetchMediaStreamTests(unittest.TestCase):
         self.assertIn("--js-runtimes", run.call_args.args[0])
         self.assertIn("[yt-dlp 失败详情] No supported JavaScript runtime", output.getvalue())
 
+    def test_ytdlp_solver_failure_with_runtime_blames_outdated_ytdlp(self):
+        stderr = (
+            "WARNING: [youtube] abc: n challenge solving failed: Some formats may be missing. "
+            "Ensure you have a supported JavaScript runtime and challenge solver script distribution installed.\n"
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+        )
+        for runtime_args, message in (
+            (["--js-runtimes", "deno:C:/Tools/deno.exe"], "请更新 MusicDesk"),
+            ([], "YouTube 下载需要 Deno 或 Node.js"),
+        ):
+            with self.subTest(runtime=bool(runtime_args)), tempfile.TemporaryDirectory() as directory, \
+                 patch("app.find_executable", return_value=["yt-dlp"]), \
+                 patch("app.get_ytdlp_js_runtime_args", return_value=runtime_args), \
+                 patch("app.subprocess.run", return_value=SimpleNamespace(returncode=1, stdout="", stderr=stderr)), \
+                 redirect_stdout(StringIO()):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    fetch_with_ytdlp("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Track", "Artist", Path(directory))
+
+    def test_throttled_ytdlp_is_reported_but_other_engine_still_gets_a_turn(self):
+        import app
+        failed = SimpleNamespace(returncode=1, stdout="", stderr="ERROR: unable to download video data: HTTP Error 403: Forbidden")
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()), \
+             patch("app.find_executable", return_value=["yt-dlp"]), \
+             patch("app.get_ytdlp_js_runtime_args", return_value=[]), \
+             patch("app.subprocess.run", return_value=failed):
+            with self.assertRaises(app.batch_queue.ThrottledError):
+                fetch_media_stream("https://youtu.be/dQw4w9WgXcQ", temp_dir=directory)
+            song = Path(directory) / "song.mp3"; song.write_bytes(b"x")
+            spotify = "https://open.spotify.com/track/1pAbqGUiV6lQwofu1m31b3"
+            with patch("app.fetch_with_spotdl", return_value=(song, spotify)):
+                self.assertEqual(fetch_media_stream(spotify, "T", "A", "ytdlp", directory)[0], song)
+
+    def test_source_launcher_updates_tools_when_requirements_change(self):
+        launcher = (Path(__file__).parent / "start.bat").read_text(encoding="utf-8")
+        self.assertIn('fc /b requirements.txt ".venv\\requirements-installed.txt"', launcher)
+        self.assertIn('copy /y requirements.txt ".venv\\requirements-installed.txt"', launcher)
+
     def test_youtube_url_does_not_fall_back_to_spotdl(self):
         with patch("app.fetch_with_ytdlp", return_value=(None, "")), \
              patch("app.fetch_with_spotdl") as spotdl:
@@ -1345,6 +1389,107 @@ class FetchMediaStreamTests(unittest.TestCase):
         ytdlp.assert_not_called()
         self.assertEqual(result, downloaded)
         self.assertEqual(source_url, "")
+
+    def test_process_batch_track_spotify_source_uses_spotdl_via_track_url(self):
+        import app
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = Path(directory) / "result.mp3"
+            result_file.write_bytes(b"audio")
+            track = {"id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song", "artist": "Artist",
+                      "duration": 200, "thumbnail": "https://i.scdn.co/image/abc", "source": "spotify"}
+            with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
+                 patch("app.crop_yt_padding_smart", return_value=b"cover"), \
+                 patch("app.fetch_thumbnail", return_value=b"cover"), \
+                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.process_and_export_media", return_value=result_file):
+                app.process_batch_track(track, {"format": "mp3", "bitrate": "192"}, Path(directory))
+        self.assertEqual(fetch.call_args.args[0], "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
+        self.assertEqual(fetch.call_args.args[3], "spotdl")
+
+    def test_process_batch_track_spotify_source_honors_preferred_engine(self):
+        import app
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = Path(directory) / "result.mp3"
+            result_file.write_bytes(b"audio")
+            track = {"id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song", "artist": "Artist",
+                      "duration": 200, "thumbnail": "https://i.scdn.co/image/abc", "source": "spotify"}
+            with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
+                 patch("app.crop_yt_padding_smart", return_value=b"cover"), \
+                 patch("app.fetch_thumbnail", return_value=b"cover"), \
+                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.process_and_export_media", return_value=result_file):
+                app.process_batch_track(track, {"format": "mp3", "bitrate": "192", "preferred_engine": "ytdlp"}, Path(directory))
+        self.assertEqual(fetch.call_args.args[3], "ytdlp")
+
+    def test_list_playlist_entries_routes_spotify_urls_to_spotdl(self):
+        import app
+        with patch("app.find_executable", return_value=["spotdl"]) as find_exec:
+            def mock_run(cmd, **kwargs):
+                if "--musicdesk-list" in cmd:  # the quick way is broken, so the slow one must take over
+                    return SimpleNamespace(returncode=1, stdout="", stderr="KeyError: 'data'")
+                save_path = Path(cmd[cmd.index("--save-file") + 1])
+                save_path.write_text(json.dumps([
+                    {"name": "Song", "song_id": "4cOdK2wGLETKBW3PvgPWqT", "artists": ["Artist"],
+                     "duration": 200, "cover_url": "https://i.scdn.co/image/abc", "list_name": "My Album"},
+                ]), encoding="utf-8")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            with patch("app.subprocess.run", side_effect=mock_run), redirect_stdout(StringIO()):
+                result = app.list_playlist_entries("https://open.spotify.com/album/31JQweeO9WbTQo3TtNUUTh")
+        find_exec.assert_called_with("spotdl")
+        self.assertEqual(result["title"], "My Album")
+        self.assertEqual(len(result["entries"]), 1)
+        self.assertEqual(result["entries"][0]["source"], "spotify")
+
+
+class SpotifyQuickListTests(unittest.TestCase):
+    TRACK_ID = "4cOdK2wGLETKBW3PvgPWqT"
+
+    def _raw(self, **extra):
+        return {"uri": "spotify:track:" + self.TRACK_ID, "name": "Song",
+                "artists": {"items": [{"profile": {"name": "Main"}}, {"profile": {"name": "Guest"}}]}, **extra}
+
+    def _list(self, kind, info):
+        import spotdl_launcher
+        client = SimpleNamespace(
+            PublicPlaylist=lambda i: SimpleNamespace(get_playlist_info=lambda limit: {"data": {"playlistV2": info}}),
+            PublicAlbum=lambda i: SimpleNamespace(get_album_info=lambda limit: {"data": {"albumUnion": info}}))
+        with patch.dict("sys.modules", {"spotapi": client}):
+            return spotdl_launcher.list_tracks(kind, "x", 200)
+
+    def test_playlist_and_album_become_batch_entries_with_the_largest_cover(self):
+        cover = {"sources": [{"url": "https://i.scdn.co/image/small", "width": 64}, {"url": "https://i.scdn.co/image/big", "width": 640}]}
+        playlist = {"name": "Mix", "content": {"items": [
+            {"itemV2": {"data": self._raw(trackDuration={"totalMilliseconds": 200900}, albumOfTrack={"coverArt": cover})}},
+            {"itemV2": {"data": {"uri": "spotify:episode:abc", "name": "Podcast"}}},
+            {"itemV2": {"data": {"uri": "spotify:local:abc", "name": "Local"}}}, {"itemV2": None}]}}
+        album = {"name": "Mix", "coverArt": cover, "tracksV2": {"items": [{"track": self._raw(duration={"totalMilliseconds": 200900})}]}}
+        for kind, info in (("playlist", playlist), ("album", album)):
+            with self.subTest(kind=kind):
+                records = self._list(kind, info)
+                self.assertEqual(len(records), 1)
+                self.assertEqual(records[0]["list_name"], "Mix")
+                from musicdesk_core.batch import clean_spotify_track_entry
+                self.assertEqual(clean_spotify_track_entry(records[0]), {
+                    "id": self.TRACK_ID, "title": "Song", "artist": "Main", "duration": 200,
+                    "thumbnail": "https://i.scdn.co/image/big", "source": "spotify"})
+
+    def test_missing_playlist_is_an_error_so_the_slow_way_can_report_it(self):
+        with self.assertRaises(KeyError):
+            self._list("playlist", {"__typename": "NotFound"})
+
+    def test_quick_list_is_used_alone_and_runs_the_launcher_from_source(self):
+        import app
+        for found, start in ((["py", "-m", "spotdl"], ["py", str(app.ROOT / "spotdl_launcher.py")]), (["spotdl.exe"], ["spotdl.exe"])):
+            commands = []
+            def mock_run(cmd, **kwargs):
+                commands.append(cmd)
+                Path(cmd[-1]).write_text(json.dumps([{"name": "Song", "song_id": self.TRACK_ID, "artist": "A", "list_name": "Mix"}]), encoding="utf-8")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            with self.subTest(found=found), patch("app.find_executable", return_value=found), patch("app.subprocess.run", side_effect=mock_run):
+                result = app.list_playlist_entries("https://open.spotify.com/playlist/0BQ268VfFvKMUOSlvGjwoL?si=x")
+                self.assertEqual((result["title"], len(result["entries"])), ("Mix", 1))
+                self.assertEqual(len(commands), 1)
+                self.assertEqual(commands[0][:-1], start + ["--musicdesk-list", "playlist", "0BQ268VfFvKMUOSlvGjwoL", "200"])
 
 
 class LanApiTests(unittest.TestCase):
@@ -1523,7 +1668,7 @@ class LanApiTests(unittest.TestCase):
 class BatchDownloadWiringTests(unittest.TestCase):
     def test_batch_ui_and_capability_are_wired(self):
         html = page_source(Path("index.html"))
-        for needle in ("batchPanel", "/api/playlist", "/api/batch", "PLAYLIST_URL_RE", "批量下载暂时只支持电脑网页端"):
+        for needle in ("batchPanel", "/api/playlist", "/api/batch", "PLAYLIST_URL_RE", "批量下载暂时只支持电脑网页端", "batchParallelSelect", "parallel: batchParallelSetting()"):
             self.assertIn(needle, html)
         self.assertIn("playlist_batch", MUSICDESK_API_CAPABILITIES)
         self.assertIn("Download selected", Path("i18n.js").read_text(encoding="utf-8"))

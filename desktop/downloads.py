@@ -11,8 +11,21 @@ class DownloadsService:
         self.services = services
 
     def list_playlist_entries(self, url: str) -> dict:
-        """List a YouTube / YouTube Music playlist without downloading anything."""
-        playlist_url = self.services.batch_queue.parse_playlist_url(url)['url']
+        """List a YouTube / YouTube Music playlist, or a Spotify playlist/album, without downloading anything.
+
+        Called from a background job (see ListingManager), not inline from the request thread, since a
+        large Spotify playlist/album can take spotdl several minutes to resolve.
+        """
+        try:
+            return self._list_playlist_entries(url)
+        except self.services.subprocess.TimeoutExpired:
+            raise ValueError('读取播放列表超时，请稍后重试。')
+
+    def _list_playlist_entries(self, url: str) -> dict:
+        parsed = self.services.batch_queue.parse_playlist_url(url)
+        if parsed.get('kind') in ('spotify-playlist', 'spotify-album'):
+            return self._list_spotify_tracks(parsed['url'])
+        playlist_url = parsed['url']
         command = self.services.find_executable('yt-dlp') + self.services.get_ytdlp_js_runtime_args() + ['--flat-playlist', '--dump-json', '--no-warnings', '--playlist-end', str(self.services.batch_queue.MAX_BATCH_TRACKS), playlist_url]
         process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=120)
         entries, title = ([], '')
@@ -30,13 +43,79 @@ class DownloadsService:
             raise ValueError(' '.join(details[-2:])[-300:] or '没有读取到可下载的曲目（播放列表可能是私有的或为空）。')
         return {'title': title, 'entries': entries}
 
+    def _list_spotify_tracks(self, url: str) -> dict:
+        """List a Spotify playlist/album's tracks with the Spotify client that spotdl bundles.
+
+        It needs no Developer Dashboard app or Premium account from us or the user. The quick way reads
+        the whole list in one request (about ten seconds). It relies on spotdl's libraries rather than
+        its command line, so if an update breaks it we fall back to ``spotdl save``: the same list, but
+        about five seconds per track, which is why this must run as a background job.
+        """
+        with self.services.tempfile.TemporaryDirectory(prefix='musicdesk-spotdl-list-') as temp_dir:
+            save_path = self.services.Path(temp_dir) / 'list.spotdl'
+            raw_tracks = self._list_spotify_tracks_quickly(url, save_path)
+            if not raw_tracks:
+                save_path.unlink(missing_ok=True)
+                raw_tracks = self._list_spotify_tracks_with_save(url, save_path)
+        if not isinstance(raw_tracks, list):
+            raw_tracks = []
+        max_tracks = self.services.batch_queue.MAX_BATCH_TRACKS
+        entries, title = ([], '')
+        for raw in raw_tracks[:max_tracks]:
+            if not isinstance(raw, dict):
+                continue
+            title = title or str(raw.get('list_name') or '')
+            entry = self.services.batch_queue.clean_spotify_track_entry(raw)
+            if entry:
+                entries.append(entry)
+        if not entries:
+            raise ValueError('没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或为空）。')
+        return {'title': title, 'entries': entries}
+
+    def _list_spotify_tracks_quickly(self, url: str, save_path: Path) -> list:
+        """Every track in one request, or an empty list when that did not work."""
+        kind, spotify_id = url.rsplit('/', 2)[-2:]
+        command = self.services.find_executable('spotdl')
+        if command[-2:] == ['-m', 'spotdl']:
+            command = command[:-2] + [str(self.services.ROOT / 'spotdl_launcher.py')]
+        command = command + ['--musicdesk-list', kind, spotify_id, str(self.services.batch_queue.MAX_BATCH_TRACKS), str(save_path)]
+        try:
+            process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=60)
+            raw_tracks = self.services.json.loads(save_path.read_text(encoding='utf-8')) if process.returncode == 0 else None
+            if isinstance(raw_tracks, list) and raw_tracks:
+                return raw_tracks
+            details = (process.stderr or '').strip().splitlines()[-1:]
+        except Exception as exc:
+            details = [str(exc)]
+        print(f"[MusicDesk] 快速读取 Spotify 列表失败，改用较慢的方式：{' '.join(details)[:300]}")
+        return []
+
+    def _list_spotify_tracks_with_save(self, url: str, save_path: Path) -> list:
+        command = self.services.find_executable('spotdl') + ['save', url, '--save-file', str(save_path)]
+        process = self.services.subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=1200)
+        if not save_path.exists():
+            details = (process.stdout + process.stderr).strip().splitlines()
+            raise ValueError(' '.join(details[-2:])[-300:] or '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或不存在）。')
+        try:
+            return self.services.json.loads(save_path.read_text(encoding='utf-8'))
+        except Exception as exc:
+            raise ValueError('解析 Spotify 曲目信息失败。') from exc
+
     def process_batch_track(self, track: dict, options: dict, dest_dir: Path) -> Path:
         """Download one playlist entry, tag it, and move the finished file into dest_dir."""
-        video_url = self.services.parse_share_url(f"https://www.youtube.com/watch?v={track['id']}")['url']
         title, artist = (track['title'], track['artist'])
+        if track.get('source') == 'spotify':
+            # Rebuild the canonical track URL from the already-validated id rather than trusting
+            # a client-echoed URL. fetch_with_ytdlp already turns a spotify.com URL into its own
+            # YouTube search by title/artist, so both engines work from this one URL; which one
+            # goes first follows the batch's own preferred_engine instead of always spotdl, so a
+            # user who picked yt-dlp isn't stuck re-trying a failing spotdl match every track.
+            video_url, engine = f"https://open.spotify.com/track/{track['id']}", options.get('preferred_engine', 'spotdl')
+        else:
+            video_url, engine = self.services.parse_share_url(f"https://www.youtube.com/watch?v={track['id']}")['url'], 'ytdlp'
         export_format, bitrate = (options['format'], options['bitrate'])
         with self.services.tempfile.TemporaryDirectory(prefix='musicdesk-batch-dl-') as temp_dir:
-            downloaded_file, _source = self.services.fetch_media_stream(video_url, title, artist, 'ytdlp', temp_dir)
+            downloaded_file, _source = self.services.fetch_media_stream(video_url, title, artist, engine, temp_dir)
             cover_path = self.services.Path(temp_dir) / 'cover.jpg'
             try:
                 cover_path.write_bytes(self.services.crop_yt_padding_smart(self.services.fetch_thumbnail(self.services.validate_thumbnail_url(track['thumbnail']))))
@@ -48,8 +127,7 @@ class DownloadsService:
                 lyrics = ''
             meta = {'title': title, 'artist': artist, 'album': '', 'albumartist': artist, 'year': ''}
             final = self.services.process_and_export_media(source_path=downloaded_file, meta_info=meta, cover_path=cover_path, export_format=export_format, output_dir=self.services.Path(temp_dir) / 'out', bitrate=bitrate, lyrics_text=lyrics)
-            target = self.services.batch_queue.unique_name(dest_dir, final.name)
-            self.services.shutil.move(str(final), str(target))
+            target = self.services.batch_queue.move_into(dest_dir, final)
             if options.get('download_lrc') and lyrics:
                 sidecar = target.with_suffix('.lrc')
                 sidecar.write_bytes(self.services.normalize_lyrics(lyrics).encode('utf-8-sig'))
@@ -198,8 +276,14 @@ class DownloadsService:
             return (latest, source_url)
         self.services.log_downloader_failure('yt-dlp', proc)
         failure_text = f"{proc.stderr or ''}\n{proc.stdout or ''}".lower()
+        # yt-dlp's solver warning also mentions a "supported JavaScript runtime", so check for a
+        # failed solve first: with a runtime present, the usual cause is an outdated yt-dlp.
+        if 'challenge solving failed' in failure_text and self.services.get_ytdlp_js_runtime_args():
+            raise RuntimeError('YouTube 更新了验证方式，当前的 yt-dlp 版本无法处理。请更新 MusicDesk 后重试。')
         if any((marker in failure_text for marker in ('javascript runtime', 'js runtime', 'javascript challenge'))):
             raise RuntimeError('YouTube 下载需要 Deno 或 Node.js 来处理 JavaScript 验证。请更新便携版，或在电脑安装 Deno/Node.js 后重启 MusicDesk。')
+        if any((marker in failure_text for marker in ('http error 403', 'http error 429', 'too many requests', 'not a bot'))):
+            raise self.services.batch_queue.ThrottledError('YouTube 暂时限制了下载，请稍后再试。')
         print(f'[yt-dlp 抓取失败]')
         self.services.sys.stdout.flush()
         return (None, '')
@@ -223,6 +307,7 @@ class DownloadsService:
 
     def fetch_media_stream(self, url: str, title: str='', artist: str='', preferred_engine: str='ytdlp', temp_dir: str | Path | None=None) -> tuple[Path, str]:
         base_dir = self.services.Path(temp_dir) if temp_dir else self.services.Path(self.services.tempfile.gettempdir())
+        throttled = None  # the other engine may still work, so report throttling only if all fail
         if url.startswith('musicdesk-query:'):
             query = url.removeprefix('musicdesk-query:').strip()
             if not query:
@@ -230,9 +315,15 @@ class DownloadsService:
             search_engines = {'ytdlp': lambda: self.services.fetch_with_ytdlp('ytsearch1:' + query, title, artist, base_dir), 'spotdl': lambda: self.services.fetch_with_spotdl(query, base_dir)}
             first_engine = preferred_engine if preferred_engine in search_engines else 'ytdlp'
             for engine in (first_engine, 'spotdl' if first_engine == 'ytdlp' else 'ytdlp'):
-                res_file, source_url = search_engines[engine]()
+                try:
+                    res_file, source_url = search_engines[engine]()
+                except self.services.batch_queue.ThrottledError as exc:
+                    throttled = exc
+                    continue
                 if res_file and res_file.is_file():
                     return (res_file, '' if source_url == query else source_url)
+            if throttled:
+                raise throttled
             raise ValueError('没有找到可下载的匹配音频，请尝试调整关键词。')
         engines = {'ytdlp': lambda: self.services.fetch_with_ytdlp(url, title, artist, base_dir)}
         if 'spotify.com' in url.lower():
@@ -240,9 +331,15 @@ class DownloadsService:
         valid_engine = preferred_engine if preferred_engine in engines else 'ytdlp'
         priority_order = [valid_engine] + [name for name in engines if name != valid_engine]
         for eng_name in priority_order:
-            res_file, source_url = engines[eng_name]()
+            try:
+                res_file, source_url = engines[eng_name]()
+            except self.services.batch_queue.ThrottledError as exc:
+                throttled = exc
+                continue
             if res_file and res_file.is_file():
                 return (res_file, source_url)
+        if throttled:
+            raise throttled
         raise ValueError('所有配置的下载引擎均无法匹配或提取该歌曲。')
 
     def process_and_export_media(self, source_path: str | Path, meta_info: dict, cover_path: str | Path, export_format: str, output_dir: str | Path, *, cleanup_source: bool=True, bitrate: str='192', lyrics_text: str='', track_num: str='', genre: str='', composer: str='', disc_num: str='') -> Path:

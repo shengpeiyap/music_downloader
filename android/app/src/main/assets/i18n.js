@@ -211,6 +211,13 @@
     '首选：yt-dlp': 'Preferred: yt-dlp', '，再填入终端显示的地址和一次性配对密钥。手机与电脑需在同一 Wi‑Fi。': ', then enter the server address and one-time pairing token shown in the terminal. Your phone and computer must use the same Wi-Fi.',
     '：播放 / 暂停当前页面的音频。': ': Play or pause audio on this page.',
     'AI 歌词转写': 'AI lyric transcription',
+    '批量下载': 'Batch download', '同时下载数量': 'Songs at the same time', '1 首（默认，最稳）': '1 (default, most reliable)', '3 首（最快）': '3 (fastest)',
+    '数量越高越快，但更占网络和性能，也更容易被 YouTube 限制。遇到限流会自动降为 1 首，并在最后重试受影响的歌曲。SpotDL 最多同时 2 首。对下一次批量下载生效。':
+      'More is faster, but uses more network and CPU and makes YouTube more likely to throttle you. If that happens, it drops to 1 and retries the affected songs at the end. SpotDL is limited to 2. Applies to the next batch download.',
+    '正在逐首重试因限流失败的歌曲…': 'Retrying throttled songs one at a time…',
+    'YouTube 开始限流，已自动改为一次下载 1 首。': 'YouTube started throttling, so songs now download one at a time.',
+    'YouTube 暂时限制了下载，请稍后再试。': 'YouTube is temporarily limiting downloads. Try again later.',
+    '同时下载数量必须是 1 到 3。': 'Songs at the same time must be 1 to 3.',
     '启用 AI 歌词转写（实验性）': 'Enable AI lyric transcription (experimental)',
     '对本地音频转写出歌词，当公开歌词库查不到时可以试试。首次使用会在电脑上联网下载约 500MB 的语音识别模型，之后离线可用；转写时间可能明显长于歌曲本身时长，视电脑性能而定；识别结果仅供参考，请人工核对后再保存。仅桌面端可用，手机需先连接电脑。':
       'Transcribes lyrics straight from local audio, for when the public lyrics database has nothing. The first use downloads a roughly 500MB speech-recognition model on the computer (needs internet); it works offline afterward. Transcribing can take noticeably longer than the song itself, depending on the computer; treat the result as a draft and proofread it before saving. Desktop only — the phone needs to connect to a computer first.',
@@ -397,11 +404,26 @@
     '批量下载暂时只支持电脑网页端。': 'Batch download is only available on the computer web page for now.',
     '播放列表链接无效。': 'Invalid playlist link.',
     '批量任务不存在或已过期。': 'The batch job does not exist or has expired.',
+    '播放列表读取任务不存在或已过期。': 'The playlist listing job does not exist or has expired.',
     '压缩包下载失败。': 'Failed to download the ZIP.',
     '没有成功下载任何曲目。': 'No tracks were downloaded successfully.',
     '无法开始批量下载。': 'Could not start the batch download.',
     '读取播放列表失败。': 'Failed to read the playlist.',
     '批量任务状态读取失败。': 'Failed to read the batch job status.',
+    '请输入有效的播放列表链接。': 'Please enter a valid playlist link.',
+    'YouTube 更新了验证方式，当前的 yt-dlp 版本无法处理。请更新 MusicDesk 后重试。':
+      'YouTube changed its verification and this yt-dlp version cannot handle it. Update MusicDesk and try again.',
+    'YouTube 下载需要 Deno 或 Node.js 来处理 JavaScript 验证。请更新便携版，或在电脑安装 Deno/Node.js 后重启 MusicDesk。':
+      'YouTube downloads need Deno or Node.js for JavaScript verification. Update the portable build, or install Deno/Node.js and restart MusicDesk.',
+    '批量下载目前支持 YouTube / YouTube Music 的播放列表链接，以及 Spotify 播放列表/专辑链接（https）。':
+      'Batch download currently supports YouTube/YouTube Music playlist links, as well as Spotify playlist/album links (https).',
+    '请粘贴 Spotify 播放列表或专辑链接（地址里包含 /playlist/ 或 /album/）。':
+      'Please paste a Spotify playlist or album link (the address contains /playlist/ or /album/).',
+    '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或不存在）。':
+      'No downloadable tracks were found (the Spotify playlist/album may be private or may not exist).',
+    '解析 Spotify 曲目信息失败。': 'Failed to parse the Spotify track information.',
+    '没有读取到可下载的曲目（Spotify 播放列表/专辑可能是私有的或为空）。':
+      'No downloadable tracks were found (the Spotify playlist/album may be private or empty).',
   });
   Object.assign(translations, {
     '显示歌词译文（双语歌词）': 'Show lyric translations (bilingual lyrics)',
@@ -451,11 +473,15 @@
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],
       [/^已保存电脑地址 (\S+?)；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。$/, 'Saved computer address $1. After the connection is verified, these tasks run on the computer. Using this phone for now.',
        /^Saved computer address (\S+?)\. After the connection is verified, these tasks run on the computer\. Using this phone for now\.$/, '已保存电脑地址 $1；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。'],
-      [/^共 (\d+) 首，一次只下载一首，最后打包成一个 ZIP$/, '$1 tracks. One is downloaded at a time and everything is packed into one ZIP.'],
+      [/^共 (\d+) 首，最后打包成一个 ZIP$/, '$1 tracks, packed into one ZIP at the end.'],
       [/^下载所选（(\d+)）$/, 'Download selected ($1)'],
-      [/^正在处理 (\d+) \/ (\d+)：(.*)$/, 'Processing $1 / $2: $3'],
+      [/^已完成 (\d+) \/ (\d+)，正在处理 (\d+) 首：(.*)$/, '$1 / $2 done, working on $3: $4'],
+      [/^已完成 (\d+) \/ (\d+)$/, '$1 / $2 done'],
+      [/^正在读取播放列表…（已等待 (\d+) 秒）$/, 'Reading playlist… (waited $1s so far)'],
+      [/^正在读取播放列表…（已等待 (\d+) 秒，Spotify 播放列表\/专辑可能需要几分钟）$/, 'Reading playlist… (waited $1s so far — a Spotify playlist/album can take a few minutes)'],
       [/^已取消，已完成 (\d+) 首。$/, 'Cancelled. $1 tracks finished.'],
       [/^完成：成功 (\d+) 首，失败 (\d+) 首。正在保存压缩包…$/, 'Done: $1 succeeded, $2 failed. Saving the ZIP…'],
+      [/^完成：成功 (\d+) 首，失败 (\d+) 首。压缩包已开始下载，请在浏览器的下载列表查看进度。$/, 'Done: $1 succeeded, $2 failed. The ZIP download has started; check your browser’s downloads for progress.'],
       [/^完成：成功 (\d+) 首，失败 (\d+) 首。压缩包已保存。$/, 'Done: $1 succeeded, $2 failed. ZIP saved.'],
       [/^已合并 (\d+) 行译文。$/, 'Merged $1 translated lines.'],
       [/^已合并 (\d+) 行译文（歌词 (\d+) 行，译文 (\d+) 行，数量不一致，请检查对应关系）。$/, 'Merged $1 translated lines (lyrics: $2 lines, translation: $3 lines — the counts differ, please check the pairing).'],

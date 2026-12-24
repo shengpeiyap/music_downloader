@@ -4,13 +4,58 @@ The app module is injected as a service namespace so existing app.* patch points
 """
 from __future__ import annotations
 
+import hashlib
+import io
+import re
 from http.server import SimpleHTTPRequestHandler
+from pathlib import Path
+
+
+_PAGE_ASSET = re.compile(r'(<(?:script|link)\b[^>]*\b(?:src|href)=")([\w./-]+\.(?:js|css))(")')
+
+
+def render_page(root: Path) -> bytes:
+    """index.html with a content version on each local script and stylesheet URL.
+
+    A browser may still hold copies cached before we sent any cache policy, and it will not ask about
+    them again. A changed file gets a new URL, so such a copy can never be paired with a newer page.
+    """
+    def add_version(match):
+        try:
+            digest = hashlib.sha256((root / match.group(2)).read_bytes()).hexdigest()[:12]
+        except OSError:
+            return match.group(0)
+        return f"{match.group(1)}{match.group(2)}?v={digest}{match.group(3)}"
+
+    return _PAGE_ASSET.sub(add_version, (root / "index.html").read_text(encoding="utf-8")).encode("utf-8")
 
 
 def make_handler(services):
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(services.ROOT), **kwargs)
+
+        def send_head(self):
+            # Page files must be revalidated on every load. Without this the browser may reuse an old
+            # index.html with newer scripts after an update, and the page breaks on missing elements.
+            self._serving_page_file = True
+            try:
+                if services.urllib.parse.urlsplit(self.path).path in {"/", "/index.html"}:
+                    # Always a full response: a 304 would revive a cached page without versioned URLs.
+                    body = render_page(Path(services.ROOT))
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    return io.BytesIO(body)
+                return super().send_head()
+            finally:
+                self._serving_page_file = False
+
+        def end_headers(self):
+            if getattr(self, "_serving_page_file", False):
+                self.send_header("Cache-Control", "no-cache")
+            super().end_headers()
 
         def send_json(self, code: int, value: dict):
             body = services.json.dumps(value, ensure_ascii=False).encode("utf-8")
@@ -129,8 +174,14 @@ def make_handler(services):
             self.send_header("Content-Length", str(size))
             self.send_api_cors_headers()
             self.end_headers()
-            with job.zip_path.open("rb") as handle:
-                services.shutil.copyfileobj(handle, self.wfile)
+            try:
+                with job.zip_path.open("rb") as handle:
+                    services.shutil.copyfileobj(handle, self.wfile)
+            except (ConnectionError, OSError):
+                # The browser dropped the connection mid-download (closed the tab, cancelled the
+                # request, antivirus interference, …) — not our bug, nothing to recover here.
+                print(f"[MusicDesk] 浏览器在下载压缩包时断开了连接（任务 {job_id}）。")
+                services.sys.stdout.flush()
 
         def do_GET(self):
             if self.reject_invalid_request():
@@ -159,6 +210,18 @@ def make_handler(services):
             batch_match = services.re.fullmatch(r"/api/batch/([0-9a-f]{32})(/zip)?", services.urllib.parse.urlsplit(self.path).path)
             if batch_match:
                 self.handle_batch_get(batch_match.group(1), bool(batch_match.group(2)))
+                return
+            listing_match = services.re.fullmatch(r"/api/playlist/([0-9a-f]{32})", services.urllib.parse.urlsplit(self.path).path)
+            if listing_match:
+                if not self.is_api_authorized():
+                    self.send_json(401, {"error": "配对密钥无效。"})
+                    return
+                self.server.listing_manager.prune()
+                job = self.server.listing_manager.get(listing_match.group(1))
+                if job is None:
+                    self.send_json(404, {"error": "播放列表读取任务不存在或已过期。"})
+                    return
+                self.send_json(200, job.snapshot())
                 return
             if getattr(self.server, "lan_mode", False) and not services.is_loopback_address(self.client_address[0]):
                 # Remote LAN clients get the API only; keep the browser UI local to this computer.
@@ -247,15 +310,17 @@ def make_handler(services):
                     self.send_json(400, {"error": str(exc)})
                 return
 
-            if self.path == "/api/playlist":
+            if self.path == "/api/playlist/start":
+                # Listing runs as a background job (not inline here) because a Spotify playlist/album
+                # can take spotdl several seconds per track to resolve — far past any single request's
+                # reasonable timeout for a 100+ track list. The browser polls /api/playlist/<job_id>.
                 try:
                     req_data = self.read_json_object()
                     url = req_data.get("url", "")
                     if not isinstance(url, str) or len(url) > 2048:
                         raise ValueError("播放列表链接无效。")
-                    self.send_json(200, services.list_playlist_entries(url))
-                except services.subprocess.TimeoutExpired:
-                    self.send_json(400, {"error": "读取播放列表超时，请稍后重试。"})
+                    job = self.server.listing_manager.start(url, services.list_playlist_entries)
+                    self.send_json(200, {"job_id": job.id})
                 except Exception as exc:
                     self.send_json(400, {"error": str(exc) or "读取播放列表失败。"})
                 return
@@ -272,17 +337,30 @@ def make_handler(services):
                     download_lrc = req_data.get("download_lrc", False)
                     if not isinstance(download_lrc, bool):
                         raise ValueError("download_lrc 必须是布尔值。")
+                    preferred_engine = str(req_data.get("preferred_engine", "spotdl"))
+                    if preferred_engine not in {"ytdlp", "spotdl"}:
+                        raise ValueError("preferred_engine 必须是 ytdlp 或 spotdl。")
+                    parallel = req_data.get("parallel", 1)
+                    if type(parallel) is not int or not 1 <= parallel <= services.batch_queue.MAX_PARALLEL:
+                        raise ValueError("同时下载数量必须是 1 到 3。")
                     raw_tracks = req_data.get("tracks")
                     if not isinstance(raw_tracks, list):
                         raise ValueError("tracks 必须是列表。")
                     tracks, seen = [], set()
                     for raw in raw_tracks:
-                        entry = services.batch_queue.clean_playlist_entry(raw if isinstance(raw, dict) else {})
+                        cleaner = (services.batch_queue.clean_spotify_track_entry
+                                   if isinstance(raw, dict) and raw.get("source") == "spotify"
+                                   else services.batch_queue.clean_playlist_entry)
+                        entry = cleaner(raw if isinstance(raw, dict) else {})
                         if entry and entry["id"] not in seen:
                             seen.add(entry["id"])
                             tracks.append(entry)
+                    if preferred_engine == "spotdl" and any(t["source"] == "spotify" for t in tracks):
+                        parallel = min(parallel, services.batch_queue.MAX_PARALLEL_SPOTDL)
                     job = self.server.batch_manager.start(
-                        tracks, {"format": export_format, "bitrate": bitrate, "download_lrc": download_lrc}, services.process_batch_track)
+                        tracks, {"format": export_format, "bitrate": bitrate, "download_lrc": download_lrc,
+                                 "preferred_engine": preferred_engine, "parallel": parallel},
+                        services.process_batch_track)
                     self.send_json(200, {"job_id": job.id, "total": len(tracks)})
                 except RuntimeError as exc:
                     self.send_json(409, {"error": str(exc)})
