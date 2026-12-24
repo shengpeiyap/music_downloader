@@ -18,6 +18,49 @@ musicdesk_downloader = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(musicdesk_downloader)
 
 
+class DownloadProgressTests(unittest.TestCase):
+    def test_hook_reports_percent_and_stops_a_cancelled_download(self):
+        class Progress:
+            def __init__(self): self.seen, self.go_on = [], True
+            def report(self, percent): self.seen.append(percent); return self.go_on
+        progress = Progress()
+        hook = musicdesk_downloader._progress_hook(progress)
+        hook({"status": "downloading", "downloaded_bytes": 50, "total_bytes": 200})
+        hook({"status": "downloading", "downloaded_bytes": 300, "total_bytes_estimate": 200.5})
+        hook({"status": "downloading", "downloaded_bytes": 50})
+        hook({"status": "finished"})
+        self.assertEqual(progress.seen, [25, 100, -1, 100])
+        progress.go_on = False
+        with self.assertRaises(musicdesk_downloader.yt_dlp.utils.DownloadCancelled):
+            hook({"status": "downloading", "downloaded_bytes": 60, "total_bytes": 200})
+        musicdesk_downloader._progress_hook(None)({"status": "downloading"})  # progress is optional
+
+
+class ClientFallbackTests(unittest.TestCase):
+    def test_a_refused_download_is_retried_with_another_client(self):
+        clients = []
+        def action(options):
+            clients.append(options.get("extractor_args"))
+            if len(clients) == 1:
+                raise RuntimeError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
+            return "ok"
+        self.assertEqual(musicdesk_downloader._run_with_client_fallbacks({}, action), "ok")
+        self.assertIsNone(clients[0])
+        self.assertIsNotNone(clients[1])
+
+    def test_a_lasting_403_is_reported_as_it_is_and_a_cancel_never_retried(self):
+        def refused(_options): raise RuntimeError("HTTP Error 403: Forbidden")
+        with self.assertRaisesRegex(RuntimeError, "403"):
+            musicdesk_downloader._run_with_client_fallbacks({}, refused)
+        calls = []
+        def cancelled(_options):
+            calls.append(1)
+            raise musicdesk_downloader.yt_dlp.utils.DownloadCancelled("已取消下载。")
+        with self.assertRaises(musicdesk_downloader.yt_dlp.utils.DownloadCancelled):
+            musicdesk_downloader._run_with_client_fallbacks({}, cancelled)
+        self.assertEqual(len(calls), 1)
+
+
 class DownloaderTests(unittest.TestCase):
     def test_parses_lrc_timestamps_for_id3_synchronised_lyrics(self):
         parsed = musicdesk_downloader._parse_lrc_timestamps(

@@ -62,16 +62,16 @@ public final class MainActivity extends Activity {
     static final int NOTIFICATION_PERMISSION_REQUEST = 4105;
     private static final int CUSTOM_OUTPUT_REQUEST = 4106;
     private static final int CONVERT_OUTPUT_REQUEST = 4107;
+    private static final int NATIVE_DOWNLOAD_REQUEST = 4108;
 
     WebView webView;
     private ValueCallback<Uri[]> fileSelectionCallback;
     OutputStream downloadOutput;
     Uri downloadUri;
-    private File pendingNativeDownload;
     private File pendingCustomOutput;
     private File pendingConversionOutput;
-    private String pendingNativeDownloadWarning = "";
-    private String pendingNativeDownloadLyricsStatus = "";
+    private boolean pageReadyForDownloads;
+    private boolean resumed;
     volatile boolean queueOpen;
     final ExecutorService folderExecutor = Executors.newSingleThreadExecutor();
     final ExecutorService audioExecutor = Executors.newSingleThreadExecutor();
@@ -167,6 +167,7 @@ public final class MainActivity extends Activity {
             }
         });
 
+        if (savedInstanceState == null) DownloadService.tracker(this).offerAgain();
         setContentView(webView);
         IntentFilter mediaFilter = new IntentFilter(MusicPlaybackService.ACTION_MEDIA_COMMAND);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaCommandReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
@@ -178,6 +179,9 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        DownloadService.setListener(this::onDownloadChanged);
+        onDownloadChanged();
         WebView currentWebView = webView;
         if (currentWebView != null) currentWebView.postDelayed(() -> {
             if (webView == currentWebView) currentWebView.evaluateJavascript(
@@ -188,17 +192,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == DOWNLOAD_DESTINATION_REQUEST) {
-            if (pendingNativeDownload != null) {
-                File source = pendingNativeDownload;
-                pendingNativeDownload = null;
-                if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-                    source.delete();
-                    notifyNativeDownloadComplete("已取消保存文件。", "", "");
-                    return;
-                }
-                copyNativeDownloadToDocument(source, data.getData());
-                return;
-            }
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 notifyDownloadReady("已取消保存文件。");
                 return;
@@ -211,6 +204,17 @@ public final class MainActivity extends Activity {
             } catch (IOException | SecurityException error) {
                 notifyDownloadReady("无法创建目标文件：" + error.getMessage());
             }
+            return;
+        }
+        if (requestCode == NATIVE_DOWNLOAD_REQUEST) {
+            DownloadTracker.Result song = DownloadService.tracker(this).resumeSaving();
+            if (song == null) return;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                DownloadService.tracker(this).done();
+                notifyNativeDownloadComplete("已取消保存文件。", "", "");
+                return;
+            }
+            copyNativeDownloadToDocument(song, data.getData());
             return;
         }
         if (requestCode == FILE_CHOOSER_REQUEST) {
@@ -428,11 +432,11 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void copyNativeDownloadToDocument(File source, Uri destination) {
+    private void copyNativeDownloadToDocument(DownloadTracker.Result song, Uri destination) {
         nativeDownloadExecutor.execute(() -> {
             String error = "";
-            String filename = source.getName();
-            try (InputStream input = new java.io.FileInputStream(source);
+            String filename = song.file.getName();
+            try (InputStream input = new java.io.FileInputStream(song.file);
                  OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
                 if (output == null) throw new IOException("无法创建目标文件");
                 byte[] buffer = new byte[64 * 1024];
@@ -443,36 +447,47 @@ public final class MainActivity extends Activity {
                 try { DocumentsContract.deleteDocument(getContentResolver(), destination); }
                 catch (Exception ignored) { }
             } finally {
-                source.delete();
+                DownloadService.tracker(this).done();
             }
             String resultError = error;
-            String resultFilename = filename;
-            runOnUiThread(() -> notifyNativeDownloadComplete(resultError, resultFilename, pendingNativeDownloadWarning, pendingNativeDownloadLyricsStatus));
+            runOnUiThread(() -> notifyNativeDownloadComplete(resultError, filename, song.warning, song.lyricsStatus));
         });
     }
 
-    void saveNativeDownload(File source, String warning, String lyricsStatus) {
-        pendingNativeDownloadWarning = warning == null ? "" : warning;
-        pendingNativeDownloadLyricsStatus = lyricsStatus == null ? "" : lyricsStatus;
-        pendingNativeDownload = source;
-        runOnUiThread(() -> {
-            String filename = source.getName();
-            String extension = filename.contains(".") ? filename.substring(filename.lastIndexOf('.')).toLowerCase() : "";
-            String mime = extension.equals(".m4a") || extension.equals(".mp4") ? "audio/mp4"
-                    : extension.equals(".mp3") ? "audio/mpeg"
-                    : extension.equals(".ogg") || extension.equals(".opus") ? "audio/ogg"
-                    : extension.equals(".wav") ? "audio/wav" : "application/octet-stream";
-            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType(mime);
-            intent.putExtra(Intent.EXTRA_TITLE, safeDownloadFilename(filename));
-            try { startActivityForResult(intent, DOWNLOAD_DESTINATION_REQUEST); }
-            catch (RuntimeException failure) {
-                pendingNativeDownload = null;
-                source.delete();
-                notifyNativeDownloadComplete("无法打开保存位置选择器。", "", "");
-            }
-        });
+    /** The page can now receive download callbacks; it asks for this when it has finished loading. */
+    void onPageReadyForDownloads() {
+        pageReadyForDownloads = true;
+        onDownloadChanged();
+    }
+
+    String nativeDownloadState() {
+        DownloadTracker state = DownloadService.tracker(this);
+        try {
+            return new JSONObject().put("active", state.phase() != DownloadTracker.Phase.IDLE)
+                    .put("running", state.phase() == DownloadTracker.Phase.RUNNING)
+                    .put("title", state.title()).put("percent", state.percent())
+                    .put("converting", state.converting()).put("cancelled", state.cancelled()).toString();
+        } catch (org.json.JSONException impossible) { return "{}"; }
+    }
+
+    private void onDownloadChanged() {
+        if (!resumed || !pageReadyForDownloads || webView == null) return;
+        DownloadService.clearResultNotification(this);
+        webView.evaluateJavascript("window.onAndroidDownloadProgress && window.onAndroidDownloadProgress(" + nativeDownloadState() + ")", null);
+        DownloadTracker.Result result = DownloadService.tracker(this).take();
+        if (result == null) return;
+        if (result.file == null) notifyNativeDownloadComplete(result.error, "", "");
+        else saveNativeDownload(result.file);
+    }
+
+    private void saveNativeDownload(File source) {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("audio/mpeg").putExtra(Intent.EXTRA_TITLE, source.getName());
+        try { startActivityForResult(intent, NATIVE_DOWNLOAD_REQUEST); }
+        catch (RuntimeException failure) {
+            DownloadService.tracker(this).done();
+            notifyNativeDownloadComplete("无法打开保存位置选择器。", "", "");
+        }
     }
 
     JSONArray scanTree(Uri tree) {
@@ -634,10 +649,7 @@ public final class MainActivity extends Activity {
         return name != null && name.matches("(?i).+\\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$");
     }
 
-    String safeDownloadFilename(String filename) {
-        String clean = filename == null ? "MusicDesk-download" : filename.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
-        return clean.isEmpty() ? "MusicDesk-download" : clean;
-    }
+    String safeDownloadFilename(String filename) { return NativeTools.safeFilename(filename); }
 
     /**
      * Answers the WebView's request for a cached track. WebView itself skips to the start of a
@@ -796,6 +808,8 @@ public final class MainActivity extends Activity {
         if (webView != null) {
             webView.evaluateJavascript("window.persistAndroidPlayback && window.persistAndroidPlayback(true)", null);
         }
+        resumed = false;
+        DownloadService.setListener(null);
         super.onPause();
     }
 

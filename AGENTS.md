@@ -74,7 +74,11 @@ android/app/src/main/
   assets/             # index.html 等的副本（由 tools/sync_android_assets.py 同步，勿手改）
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存、曲库扫描；接线 AndroidMusicBridge
-    AndroidMusicBridge.java  # window.AndroidMusic 的全部 29 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    AndroidMusicBridge.java  # window.AndroidMusic 的全部 31 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    DownloadService.java  # 前台下载服务：下载、转码、写标签、通知与取消（见 §3.15）
+    DownloadTracker.java  # 下载状态与待保存的成品；不依赖 Android，可用 JUnit 测试
+    DownloadProgress.java # Python 回报下载进度的接口
+    NativeTools.java      # 桥接和服务共用的 Python / FFmpeg 工具
     LocalMediaRoutes.java # 缓存音频的 https 地址与 Range 解析（见 §3.4）
     MusicPlaybackService.java  # 前台播放通知与媒体按键
   python/musicdesk_downloader.py  # 手机端 Python：yt-dlp 下载、MusicBrainz、LRCLIB、标签读写
@@ -192,6 +196,14 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 
 页面文件一律带 `Cache-Control: no-cache`；发 `index.html` 时由 `render_page()` 给本地脚本和样式加 `?v=内容版本号`，且首页从不回 304。源文件里不要手写版本号。
 
+### 3.15 手机端下载在前台服务里跑
+
+- 下载状态属于 `DownloadTracker`（进程级），不属于 `MainActivity`。不要把下载放回 Activity 的线程池：界面一销毁就会中断。
+- 系统不允许在后台弹出保存窗口：App 不在前台时只发通知，回到前台后才由 `onDownloadChanged()` 打开保存窗口。
+- 成品先移到 `files/native-download/` 并记下来，保存或取消后才删除；放在缓存目录可能被系统清掉。
+- 唤醒锁必须带时限；取消要一直传到 yt-dlp 的进度回调。
+- 先启动 Python 的可能是桥接，也可能是服务，一律通过 `NativeTools.downloader()`。
+
 ---
 
 ## 4. 验证
@@ -214,7 +226,7 @@ cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 - **无线 adb**：`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`。在 Git Bash 里要先 `export MSYS_NO_PATHCONV=1`，否则 `/sdcard/...` 会被改写成 Windows 路径。
 - **调试版可用 Chrome DevTools 协议**：`adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>`，即可读取和操作页面状态。
 - **输入中文环境的手机**：`adb shell input text` 会被拼音输入法吞字，输入后按一次回车（keyevent 66）让原文上屏。
-- **调试版和正式版签名不同**，不能互相覆盖安装；为了装正式版而卸载会清空 App 数据。
+- **调试版的包名是 `com.musicdesk.android.debug`**，可以和正式版并存，数据互不影响。不要为了测试卸载正式版，那会清空 App 数据。
 
 ---
 

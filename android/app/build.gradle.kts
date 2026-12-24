@@ -24,6 +24,7 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.3.0"
+        manifestPlaceholders["appLabel"] = "MusicDesk"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -41,6 +42,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // Its own id lets a test build sit next to the installed release, whose data stays put.
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "MusicDesk 调试版"
+        }
         getByName("release") {
             if (releaseSigningReady) signingConfig = signingConfigs.getByName("release")
         }

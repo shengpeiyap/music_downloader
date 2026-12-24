@@ -494,6 +494,20 @@ $('viewLrcBtn').addEventListener('click', async () => {
   }
 });
 
+function showAndroidDownloadResult(result) {
+  const lyricStatus = androidLyricsStatusText(result.lyricsStatus);
+  $('lookupStatus').textContent = `本机下载完成，已保存音频：${result.filename}；${lyricStatus}${result.warning ? `；${result.warning}` : ''}`;
+  $('sourceStatus').textContent = '本机 yt-dlp 下载后会转换为 MP3，并写入可用的曲目信息与封面标签。';
+}
+$('nativeDownloadCancel').addEventListener('click', () => { $('nativeDownloadCancel').disabled = true; AndroidMusic.cancelNativeDownload(); });
+window.addEventListener('load', async () => {
+  const running = resumeAndroidDownload();
+  if (!running) return;
+  $('downloadBtn').disabled = true;
+  try { showAndroidDownloadResult(await running); }
+  catch (error) { $('lookupStatus').textContent = friendlyMessage(error); }
+  finally { $('downloadBtn').disabled = !currentMetadata; }
+});
 $('downloadBtn').addEventListener('click', async () => {
   if (!currentMetadata) return;
   $('downloadBtn').disabled = true;
@@ -517,9 +531,7 @@ $('downloadBtn').addEventListener('click', async () => {
       // different-language version of the song.
       const downloadMetadata = {...currentMetadata, lookup_lyrics: true};
       const result = await downloadWithAndroidYtDlp(source, downloadMetadata);
-      const lyricStatus = androidLyricsStatusText(result.lyricsStatus);
-      $('lookupStatus').textContent = `本机下载完成，已保存音频：${result.filename}；${lyricStatus}${result.warning ? `；${result.warning}` : ''}`;
-      $('sourceStatus').textContent = '本机 yt-dlp 下载后会转换为 MP3，并写入可用的曲目信息与封面标签。';
+      showAndroidDownloadResult(result);
       return;
     }
     const payload = { ...currentMetadata, ...downloadSettings, preferred_engine: preferredEngine };

@@ -6,18 +6,43 @@ window.onAndroidDownloadReady = error => {
   if (error) pending.reject(new Error(error)); else pending.resolve();
 };
 
+function showAndroidDownloadProgress(state) {
+  $('nativeDownload').hidden = !state.running;
+  if (!state.running) return;
+  $('nativeDownloadCancel').disabled = !!state.cancelled;
+  $('nativeDownloadStatus').textContent = state.cancelled ? '正在取消…'
+    : state.converting ? '正在转换并写入标签…'
+    : state.percent < 0 ? '正在准备下载…' : `正在下载 ${state.percent}%`;
+}
+window.onAndroidDownloadProgress = showAndroidDownloadProgress;
+
+// The download runs in a service, so it may have been started by an earlier copy of this page.
+function resumeAndroidDownload() {
+  if (!window.AndroidMusic || !AndroidMusic.getNativeDownloadState) return null;
+  const waiting = waitForAndroidDownload(() => '');
+  const state = JSON.parse(AndroidMusic.getNativeDownloadState() || '{}');
+  if (state.active) { showAndroidDownloadProgress(state); return waiting; }
+  window.onAndroidNativeDownloadComplete = null;
+  return null;
+}
+
 function downloadWithAndroidYtDlp(source, metadata) {
+  return waitForAndroidDownload(() => AndroidMusic.downloadWithYtDlp(source, JSON.stringify(metadata || {})));
+}
+
+function waitForAndroidDownload(start) {
   return new Promise((resolve, reject) => {
     let settled = false;
     window.onAndroidNativeDownloadComplete = (error, filename, warning, lyricsStatus) => {
       if (settled) return;
       settled = true;
       window.onAndroidNativeDownloadComplete = null;
+      showAndroidDownloadProgress({});
       if (error) reject(new Error(error));
       else resolve({filename, warning, lyricsStatus: lyricsStatus || ''});
     };
     try {
-      const error = AndroidMusic.downloadWithYtDlp(source, JSON.stringify(metadata || {}));
+      const error = start();
       if (error) {
         settled = true;
         window.onAndroidNativeDownloadComplete = null;
