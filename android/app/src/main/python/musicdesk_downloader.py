@@ -715,6 +715,8 @@ def lookup_lyrics(title: str, artist: str = "", duration=0, source_title: str = 
 
 
 _BOT_CHECK = re.compile(r"confirm you.{0,3}re not a bot|sign in to confirm|not a bot", re.I)
+# YouTube now and then refuses a stream address it just handed out; a fresh one usually works.
+_REFUSED = re.compile(r"HTTP Error 403", re.I)
 # YouTube sometimes asks shared or mobile-network IPs to prove they are not a bot. Other player
 # clients are often not challenged, so retry with them before giving up.
 _YOUTUBE_CLIENT_FALLBACKS = (None, ["android_vr"], ["tv"], ["web_embedded"], ["mweb"])
@@ -723,7 +725,7 @@ BOT_CHECK_MESSAGE = ("YouTube 暂时要求验证身份（移动网络或共享�
 
 
 def _run_with_client_fallbacks(options: dict, action):
-    """Run action(options) and, on a bot check, retry with other YouTube player clients."""
+    """Run action(options) and, on a bot check or a 403, retry with other YouTube player clients."""
     last_error = None
     for clients in _YOUTUBE_CLIENT_FALLBACKS:
         attempt = dict(options)
@@ -732,9 +734,11 @@ def _run_with_client_fallbacks(options: dict, action):
         try:
             return action(attempt)
         except Exception as error:
-            if not _BOT_CHECK.search(str(error)):
+            if not _BOT_CHECK.search(str(error)) and not _REFUSED.search(str(error)):
                 raise
             last_error = error
+    if _REFUSED.search(str(last_error)):
+        raise last_error
     raise RuntimeError(BOT_CHECK_MESSAGE) from last_error
 
 
@@ -802,6 +806,7 @@ def download_audio_with_metadata(source: str, work_dir: str, supplied_metadata_j
         "cachedir": False,
         "restrictfilenames": False,
         "writethumbnail": True,
+        "continuedl": False,  # a retry may pick another format; never append to the old part
         "progress_hooks": [_progress_hook(progress)],
     }
 

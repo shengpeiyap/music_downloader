@@ -36,6 +36,31 @@ class DownloadProgressTests(unittest.TestCase):
         musicdesk_downloader._progress_hook(None)({"status": "downloading"})  # progress is optional
 
 
+class ClientFallbackTests(unittest.TestCase):
+    def test_a_refused_download_is_retried_with_another_client(self):
+        clients = []
+        def action(options):
+            clients.append(options.get("extractor_args"))
+            if len(clients) == 1:
+                raise RuntimeError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
+            return "ok"
+        self.assertEqual(musicdesk_downloader._run_with_client_fallbacks({}, action), "ok")
+        self.assertIsNone(clients[0])
+        self.assertIsNotNone(clients[1])
+
+    def test_a_lasting_403_is_reported_as_it_is_and_a_cancel_never_retried(self):
+        def refused(_options): raise RuntimeError("HTTP Error 403: Forbidden")
+        with self.assertRaisesRegex(RuntimeError, "403"):
+            musicdesk_downloader._run_with_client_fallbacks({}, refused)
+        calls = []
+        def cancelled(_options):
+            calls.append(1)
+            raise musicdesk_downloader.yt_dlp.utils.DownloadCancelled("已取消下载。")
+        with self.assertRaises(musicdesk_downloader.yt_dlp.utils.DownloadCancelled):
+            musicdesk_downloader._run_with_client_fallbacks({}, cancelled)
+        self.assertEqual(len(calls), 1)
+
+
 class DownloaderTests(unittest.TestCase):
     def test_parses_lrc_timestamps_for_id3_synchronised_lyrics(self):
         parsed = musicdesk_downloader._parse_lrc_timestamps(
