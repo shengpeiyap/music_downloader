@@ -770,8 +770,25 @@ def download_audio(source: str, work_dir: str) -> str:
     return download_audio_with_metadata(source, work_dir, "{}")
 
 
-def download_audio_with_metadata(source: str, work_dir: str, supplied_metadata_json: str) -> str:
-    """Download one item and embed available title/artist/album/cover tags."""
+def _check_progress(progress, percent: int) -> None:
+    """Tell the app how far we are, and stop when it answers that the user cancelled."""
+    if progress is not None and not progress.report(percent):
+        raise yt_dlp.utils.DownloadCancelled("已取消下载。")
+
+
+def _progress_hook(progress):
+    def hook(status):
+        total = status.get("total_bytes") or status.get("total_bytes_estimate") or 0
+        percent = int((status.get("downloaded_bytes") or 0) * 100 / total) if total else -1
+        _check_progress(progress, 100 if status.get("status") == "finished" else min(percent, 100))
+    return hook
+
+
+def download_audio_with_metadata(source: str, work_dir: str, supplied_metadata_json: str, progress=None) -> str:
+    """Download one item and embed available title/artist/album/cover tags.
+
+    progress is an optional object whose report(percent) returns False once the user cancelled.
+    """
     source = _validate_source(source)
     destination = Path(work_dir).resolve()
     destination.mkdir(parents=True, exist_ok=True)
@@ -785,9 +802,11 @@ def download_audio_with_metadata(source: str, work_dir: str, supplied_metadata_j
         "cachedir": False,
         "restrictfilenames": False,
         "writethumbnail": True,
+        "progress_hooks": [_progress_hook(progress)],
     }
 
     def action(attempt):
+        _check_progress(progress, -1)
         with yt_dlp.YoutubeDL(attempt) as downloader:
             info = _first_entry(downloader.extract_info(source, download=True))
             if not info:

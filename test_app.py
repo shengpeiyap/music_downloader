@@ -541,6 +541,14 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn('COLUMN_LAST_MODIFIED', activity)
         self.assertIn('audioExecutor.execute', activity)
         self.assertIn('android:foregroundServiceType="mediaPlayback"', manifest)
+        # Downloads belong to a service, so destroying the screen must not stop them.
+        self.assertIn('android:name=".DownloadService"', manifest)
+        self.assertIn('android:foregroundServiceType="dataSync"', manifest)
+        for permission in ("FOREGROUND_SERVICE_DATA_SYNC", "WAKE_LOCK"):
+            self.assertIn("android.permission." + permission, manifest)
+        download_service = (root / "android/app/src/main/java/com/musicdesk/android/DownloadService.java").read_text(encoding="utf-8")
+        self.assertIn("wakeLock.acquire(WAKE_LIMIT_MS)", download_service)  # never without a limit
+        self.assertIn("public void onTimeout(int startId, int fgsType)", download_service)
         self.assertIn('android.permission.POST_NOTIFICATIONS', manifest)
         self.assertIn('setMediaSession(mediaSession.getSessionToken())', service)
         self.assertIn('onSkipToNext()', service)

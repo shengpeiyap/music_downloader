@@ -10,10 +10,6 @@ import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
-import com.chaquo.python.Python;
-import com.chaquo.python.android.AndroidPlatform;
-import com.arthenica.ffmpegkit.FFmpegKit;
-import com.arthenica.ffmpegkit.ReturnCode;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
@@ -24,7 +20,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.UUID;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -50,11 +45,10 @@ final class AndroidMusicBridge {
         synchronized (host.selectedDocumentUris) { sourceUri = host.selectedDocumentUris.get(audioName); }
         if (sourceUri == null) return "请重新选择音频文件后读取标签。";
         host.nativeDownloadExecutor.execute(() -> {
-            File temp = new File(host.getCacheDir(), "musicdesk-tag-read-" + UUID.randomUUID() + extensionOf(audioName));
+            File temp = new File(host.getCacheDir(), "musicdesk-tag-read-" + UUID.randomUUID() + NativeTools.extensionOf(audioName));
             try {
                 copyContentToFile(sourceUri, temp);
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                String tags = Python.getInstance().getModule("musicdesk_downloader")
+                String tags = NativeTools.downloader(host)
                         .callAttr("read_local_audio_tags", temp.getAbsolutePath()).toString();
                 String artwork = host.readArtwork(sourceUri);
                 host.runOnUiThread(() -> host.notifyLocalTagsComplete("", tags, artwork, audioName));
@@ -85,12 +79,12 @@ final class AndroidMusicBridge {
             try {
                 if (!work.mkdirs()) throw new IOException("无法创建临时目录");
                 copyContentToFile(sourceUri, input);
-                String sourceExt = extensionOf(audioName);
+                String sourceExt = NativeTools.extensionOf(audioName);
                 String sourceFormat = sourceExt.startsWith(".") ? sourceExt.substring(1) : sourceExt;
                 boolean needsTrim = trimStart > 0.01 || trimEnd > trimStart + 0.05;
                 boolean needsTranscode = !sourceFormat.equalsIgnoreCase(outputFormat) || needsTrim;
                 if (coverUri != null) {
-                    cover = new File(work, "cover" + extensionOf(coverName));
+                    cover = new File(work, "cover" + NativeTools.extensionOf(coverName));
                     copyContentToFile(coverUri, cover);
                 } else if (coverDataUrl != null && coverDataUrl.startsWith("data:") && coverDataUrl.contains(",")) {
                     String mime = coverDataUrl.substring(5, coverDataUrl.indexOf(';')).toLowerCase();
@@ -113,11 +107,10 @@ final class AndroidMusicBridge {
                 File tagSource = input;
                 if (needsTranscode) {
                     converted = new File(work, "converted" + requestedExt);
-                    transcodeAudio(input, converted, outputFormat, trimStart, needsTrim ? trimEnd : 0);
+                    NativeTools.transcodeAudio(input, converted, outputFormat, trimStart, needsTrim ? trimEnd : 0);
                     tagSource = converted;
                 }
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                Python.getInstance().getModule("musicdesk_downloader").callAttr("package_audio_file",
+                NativeTools.downloader(host).callAttr("package_audio_file",
                         tagSource.getAbsolutePath(), output.getAbsolutePath(), metadataJson == null ? "{}" : metadataJson,
                         cover == null ? "" : cover.getAbsolutePath());
                 File packaged = output;
@@ -154,7 +147,7 @@ final class AndroidMusicBridge {
                 File outDir = new File(work, "out");
                 if (!outDir.mkdirs()) throw new IOException("无法创建临时目录");
                 output = new File(outDir, host.safeDownloadFilename(base + "." + outputFormat.toLowerCase()));
-                transcodeAudio(input, output, outputFormat, 0, 0);
+                NativeTools.transcodeAudio(input, output, outputFormat, 0, 0);
                 File converted = output;
                 host.runOnUiThread(() -> host.saveConversionOutput(converted));
             } catch (Throwable failure) {
@@ -175,54 +168,6 @@ final class AndroidMusicBridge {
                 || "ogg".equalsIgnoreCase(format);
     }
 
-    private void transcodeAudio(File input, File output, String format, double trimStart, double trimEnd) throws IOException {
-        ArrayList<String> args = new ArrayList<>();
-        args.add("-y");
-        args.add("-i");
-        args.add(input.getAbsolutePath());
-        if (trimStart > 0.01) {
-            args.add("-ss");
-            args.add(String.format(java.util.Locale.US, "%.3f", trimStart));
-        }
-        if (trimEnd > trimStart + 0.05) {
-            args.add("-t");
-            args.add(String.format(java.util.Locale.US, "%.3f", trimEnd - trimStart));
-        }
-        args.add("-map"); args.add("0:a:0");
-        args.add("-map_metadata"); args.add("0");
-        args.add("-vn");
-        if ("mp3".equalsIgnoreCase(format)) {
-            args.add("-c:a"); args.add("libmp3lame"); args.add("-q:a"); args.add("2");
-        } else if ("m4a".equalsIgnoreCase(format)) {
-            args.add("-c:a"); args.add("aac"); args.add("-b:a"); args.add("192k");
-        } else if ("flac".equalsIgnoreCase(format)) {
-            args.add("-c:a"); args.add("flac");
-        } else if ("wav".equalsIgnoreCase(format)) {
-            args.add("-c:a"); args.add("pcm_s16le");
-        } else if ("ogg".equalsIgnoreCase(format)) {
-            args.add("-c:a"); args.add("libvorbis"); args.add("-q:a"); args.add("5");
-        } else {
-            throw new IOException("不支持的导出格式：" + format);
-        }
-        args.add(output.getAbsolutePath());
-        com.arthenica.ffmpegkit.FFmpegSession session = FFmpegKit.executeWithArguments(args.toArray(new String[0]));
-        if (!ReturnCode.isSuccess(session.getReturnCode()) || !output.isFile() || output.length() == 0) {
-            String details = session.getOutput();
-            if (details != null && details.length() > 500) details = details.substring(details.length() - 500);
-            throw new IOException("FFmpeg 转换失败。" + (details == null || details.trim().isEmpty() ? "" : "\n" + details));
-        }
-    }
-
-    private void transcodeCoverToJpeg(File input, File output) throws IOException {
-        String[] args = new String[]{"-y", "-i", input.getAbsolutePath(), "-frames:v", "1", "-q:v", "2", output.getAbsolutePath()};
-        com.arthenica.ffmpegkit.FFmpegSession session = FFmpegKit.executeWithArguments(args);
-        if (!ReturnCode.isSuccess(session.getReturnCode()) || !output.isFile() || output.length() == 0) {
-            String details = session.getOutput();
-            if (details != null && details.length() > 300) details = details.substring(details.length() - 300);
-            throw new IOException("封面转换失败。" + (details == null || details.trim().isEmpty() ? "" : "\n" + details));
-        }
-    }
-
     private void copyContentToFile(Uri uri, File destination) throws IOException {
         try (InputStream input = host.getContentResolver().openInputStream(uri);
              FileOutputStream output = new FileOutputStream(destination)) {
@@ -231,12 +176,6 @@ final class AndroidMusicBridge {
             int count;
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
         }
-    }
-
-    private String extensionOf(String filename) {
-        if (filename == null) return "";
-        int dot = filename.lastIndexOf('.');
-        return dot < 0 ? "" : filename.substring(dot);
     }
 
     @JavascriptInterface
@@ -414,10 +353,7 @@ final class AndroidMusicBridge {
         try {
             JSONObject state = new JSONObject(payload);
             host.playbackActive = state.optBoolean("playing");
-            if (state.optBoolean("playing") && Build.VERSION.SDK_INT >= 33
-                    && host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                host.runOnUiThread(() -> host.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, MainActivity.NOTIFICATION_PERMISSION_REQUEST));
-            }
+            if (state.optBoolean("playing")) requestNotificationPermission();
             Intent intent = new Intent(host, MusicPlaybackService.class)
                     .setAction(MusicPlaybackService.ACTION_UPDATE)
                     .putExtra(MusicPlaybackService.EXTRA_TITLE, state.optString("title"))
@@ -488,8 +424,7 @@ final class AndroidMusicBridge {
                 // Embedded lyrics are read after playback has been handed over, so a slow tag parse never delays audio.
                 String lyrics = "";
                 try {
-                    if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                    lyrics = Python.getInstance().getModule("musicdesk_downloader")
+                    lyrics = NativeTools.downloader(host)
                             .callAttr("read_local_lyrics", cached.getAbsolutePath()).toString();
                 } catch (Throwable ignored) { }
                 String lyricsScript = "window.onAndroidLyrics && window.onAndroidLyrics("
@@ -546,8 +481,7 @@ final class AndroidMusicBridge {
         if (source == null || source.trim().isEmpty()) return "请输入 YouTube 分享链接或关键词。";
         host.nativeDownloadExecutor.execute(() -> {
             try {
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                String result = Python.getInstance().getModule("musicdesk_downloader")
+                String result = NativeTools.downloader(host)
                         .callAttr("extract_metadata", source).toString();
                 host.runOnUiThread(() -> host.notifyNativeMetadataComplete("", result));
             } catch (Throwable failure) {
@@ -565,8 +499,7 @@ final class AndroidMusicBridge {
         if (query == null || query.trim().isEmpty()) return "请输入歌曲名或“作者 - 标题”。";
         host.nativeDownloadExecutor.execute(() -> {
             try {
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                String result = Python.getInstance().getModule("musicdesk_downloader")
+                String result = NativeTools.downloader(host)
                         .callAttr("search_musicbrainz", query).toString();
                 host.runOnUiThread(() -> host.notifyNativeMetadataComplete("", result));
             } catch (Throwable failure) {
@@ -584,8 +517,7 @@ final class AndroidMusicBridge {
         if (query == null || query.trim().isEmpty()) return "请输入歌曲名或“作者 - 标题”。";
         host.nativeDownloadExecutor.execute(() -> {
             try {
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                String result = Python.getInstance().getModule("musicdesk_downloader")
+                String result = NativeTools.downloader(host)
                         .callAttr("search_candidates", query).toString();
                 host.runOnUiThread(() -> host.notifyNativeCandidatesComplete("", result));
             } catch (Throwable failure) {
@@ -603,8 +535,7 @@ final class AndroidMusicBridge {
         if (title == null || title.trim().isEmpty()) return "请先读取歌曲信息。";
         host.nativeDownloadExecutor.execute(() -> {
             try {
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                String result = Python.getInstance().getModule("musicdesk_downloader")
+                String result = NativeTools.downloader(host)
                         .callAttr("lookup_lyrics", title, artist == null ? "" : artist).toString();
                 host.runOnUiThread(() -> host.notifyNativeLyricsComplete("", result));
             } catch (Throwable failure) {
@@ -620,76 +551,25 @@ final class AndroidMusicBridge {
     @JavascriptInterface
     public String downloadWithYtDlp(String source, String metadataJson) {
         if (source == null || source.trim().isEmpty()) return "没有可下载的曲目链接或搜索词。";
-        host.nativeDownloadExecutor.execute(() -> {
-            File workDir = new File(host.getCacheDir(), "musicdesk-native-download");
-            deleteChildren(workDir);
-            try {
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                String result = Python.getInstance().getModule("musicdesk_downloader")
-                        .callAttr("download_audio_with_metadata", source, workDir.getAbsolutePath(), metadataJson == null ? "{}" : metadataJson).toString();
-                JSONObject data = new JSONObject(result);
-                File downloaded = new File(data.optString("path", ""));
-                if (!downloaded.isFile() || downloaded.length() == 0) throw new IOException("下载器没有生成有效音频文件。");
-                JSONObject tagMetadata = data.optJSONObject("tag_metadata");
-                if (tagMetadata == null) tagMetadata = new JSONObject(metadataJson == null ? "{}" : metadataJson);
-
-                File audioForTagging = downloaded;
-                File converted = null;
-                if (!".mp3".equalsIgnoreCase(extensionOf(downloaded.getName()))) {
-                    converted = new File(workDir, downloaded.getName().replaceFirst("(?i)\\.[^.]+$", "") + "-converted.mp3");
-                    transcodeAudio(downloaded, converted, "mp3", 0, 0);
-                    audioForTagging = converted;
-                }
-
-                String artist = tagMetadata.optString("artist", "").trim();
-                String title = tagMetadata.optString("title", data.optString("title", "MusicDesk-download")).trim();
-                String outputBase = (artist.isEmpty() ? "" : artist + " - ") + title;
-                File tagged = new File(workDir, host.safeDownloadFilename(outputBase) + ".mp3");
-                if (tagged.equals(downloaded) || tagged.equals(audioForTagging)) {
-                    tagged = new File(workDir, "MusicDesk-" + UUID.randomUUID() + ".mp3");
-                }
-
-                String coverPath = data.optString("cover_path", "");
-                File cover = coverPath.isEmpty() ? null : new File(coverPath);
-                File jpegCover = null;
-                String warning = "";
-                if (cover != null && cover.isFile()) {
-                    jpegCover = new File(workDir, "cover-musicdesk.jpg");
-                    try {
-                        transcodeCoverToJpeg(cover, jpegCover);
-                        cover = jpegCover;
-                    } catch (IOException coverFailure) {
-                        jpegCover.delete();
-                        cover = null;
-                        warning = "音频已转为 MP3，但封面转换失败，未能嵌入。";
-                    }
-                } else {
-                    cover = null;
-                    warning = "音频已转为 MP3，但未能获取封面。";
-                }
-
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(host));
-                Python.getInstance().getModule("musicdesk_downloader").callAttr("package_audio_file",
-                        audioForTagging.getAbsolutePath(), tagged.getAbsolutePath(), tagMetadata.toString(),
-                        cover == null ? "" : cover.getAbsolutePath());
-                downloaded.delete();
-                if (converted != null) converted.delete();
-                host.saveNativeDownload(tagged, warning, data.optString("lyrics_status", ""));
-            } catch (Throwable failure) {
-                String message = failure.getMessage();
-                if (message == null || message.trim().isEmpty()) message = "本机 yt-dlp 下载失败。";
-                String error = message;
-                host.runOnUiThread(() -> host.notifyNativeDownloadComplete(error, "", ""));
-            }
-        });
-        return "";
+        String error = DownloadService.start(host, source, metadataJson);
+        if (error.isEmpty()) requestNotificationPermission();
+        return error;
     }
 
-    private void deleteChildren(File directory) {
-        File[] files = directory.listFiles();
-        if (files != null) for (File file : files) {
-            if (file.isDirectory()) deleteChildren(file);
-            file.delete();
+    @JavascriptInterface
+    public void cancelNativeDownload() { DownloadService.cancel(host); }
+
+    /** Called once the page has loaded: it may have to pick up a download an earlier screen started. */
+    @JavascriptInterface
+    public String getNativeDownloadState() {
+        host.runOnUiThread(host::onPageReadyForDownloads);
+        return host.nativeDownloadState();
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33
+                && host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            host.runOnUiThread(() -> host.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, MainActivity.NOTIFICATION_PERMISSION_REQUEST));
         }
     }
 

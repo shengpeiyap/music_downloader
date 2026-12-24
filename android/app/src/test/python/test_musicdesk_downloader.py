@@ -18,6 +18,24 @@ musicdesk_downloader = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(musicdesk_downloader)
 
 
+class DownloadProgressTests(unittest.TestCase):
+    def test_hook_reports_percent_and_stops_a_cancelled_download(self):
+        class Progress:
+            def __init__(self): self.seen, self.go_on = [], True
+            def report(self, percent): self.seen.append(percent); return self.go_on
+        progress = Progress()
+        hook = musicdesk_downloader._progress_hook(progress)
+        hook({"status": "downloading", "downloaded_bytes": 50, "total_bytes": 200})
+        hook({"status": "downloading", "downloaded_bytes": 300, "total_bytes_estimate": 200.5})
+        hook({"status": "downloading", "downloaded_bytes": 50})
+        hook({"status": "finished"})
+        self.assertEqual(progress.seen, [25, 100, -1, 100])
+        progress.go_on = False
+        with self.assertRaises(musicdesk_downloader.yt_dlp.utils.DownloadCancelled):
+            hook({"status": "downloading", "downloaded_bytes": 60, "total_bytes": 200})
+        musicdesk_downloader._progress_hook(None)({"status": "downloading"})  # progress is optional
+
+
 class DownloaderTests(unittest.TestCase):
     def test_parses_lrc_timestamps_for_id3_synchronised_lyrics(self):
         parsed = musicdesk_downloader._parse_lrc_timestamps(
