@@ -88,11 +88,16 @@ public final class DownloadService extends Service {
         for (BatchQueue.Failure failure : queue.failures()) {
             failed.put(new JSONObject().put("title", failure.song.title).put("artist", failure.song.artist).put("error", failure.error));
         }
+        JSONArray doubtful = new JSONArray();
+        for (BatchQueue.Doubt doubt : queue.doubts()) {
+            doubtful.put(new JSONObject().put("title", doubt.song.title).put("artist", doubt.song.artist)
+                    .put("expected", doubt.song.duration).put("actual", doubt.actual));
+        }
         JSONArray active = new JSONArray();
         if (!queue.currentLabel().isEmpty()) active.put(queue.currentLabel());
         return new JSONObject().put("state", queue.state()).put("title", queue.title).put("folder", queue.folder)
                 .put("total", queue.total).put("done", queue.done()).put("succeeded", queue.succeededCount())
-                .put("active", active).put("failed", failed).put("retrying", queue.retrying())
+                .put("active", active).put("failed", failed).put("doubtful", doubtful).put("retrying", queue.retrying())
                 .put("error", queue.error()).put("cancelling", queue.running() && state.cancelled());
     }
 
@@ -189,12 +194,19 @@ public final class DownloadService extends Service {
                 wakeLock.acquire(WAKE_LIMIT_MS);  // the limit counts per song, not for the whole list
                 state.nextSong(song.label());
                 MAIN.post(() -> showProgress(true));
-                File ready;
+                DownloadTracker.Result ready;
                 try {
                     // lookup_lyrics: matched against the downloaded audio, as for single songs.
-                    String metadata = new JSONObject().put("title", song.title).put("artist", song.artist)
-                            .put("lookup_lyrics", true).toString();
-                    ready = download(state, song.url(), metadata, workDir).file;
+                    JSONObject metadata = new JSONObject().put("title", song.title).put("artist", song.artist)
+                            .put("lookup_lyrics", true);
+                    String source;
+                    if (song.spotify) {
+                        JSONObject found = new JSONObject(NativeTools.downloader(this).callAttr("find_spotify_song",
+                                song.id, song.title, song.artist, song.duration).toString());
+                        source = found.getString("source");
+                        metadata.put("thumbnail", found.optString("thumbnail")).put("expected_duration", song.duration);
+                    } else source = song.url();
+                    ready = download(state, source, metadata.toString(), workDir);
                 } catch (Throwable failure) {  // one bad song must not stop the rest
                     if (state.cancelled()) break;
                     queue.failed(failure.getMessage());
@@ -202,8 +214,8 @@ public final class DownloadService extends Service {
                 }
                 // Do not quietly switch to another folder than the one the page shows.
                 if (!queue.folder.equals(BatchFolder.name(this))) throw new IOException("保存文件夹的权限已失效，请重新选择文件夹。");
-                BatchFolder.save(this, ready);  // a failure here would hit every song, so it ends the batch
-                queue.succeeded();
+                BatchFolder.save(this, ready.file);  // a failure here would hit every song, so it ends the batch
+                queue.succeeded(ready.suspiciousDuration);
             }
         } while (!state.cancelled() && queue.startRetry());
         queue.finish(state.cancelled());
@@ -264,7 +276,9 @@ public final class DownloadService extends Service {
                 audioForTagging.getAbsolutePath(), tagged.getAbsolutePath(), tagMetadata.toString(),
                 cover == null ? "" : cover.getAbsolutePath());
         stopIfCancelled(state);
-        return new DownloadTracker.Result(tagged, "", warning, data.optString("lyrics_status", ""));
+        DownloadTracker.Result song = new DownloadTracker.Result(tagged, "", warning, data.optString("lyrics_status", ""));
+        song.suspiciousDuration = data.optInt("suspicious_duration");
+        return song;
     }
 
     private static void stopIfCancelled(DownloadTracker state) throws IOException {

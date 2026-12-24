@@ -604,7 +604,8 @@ final class AndroidMusicBridge {
             java.util.List<BatchQueue.Song> songs = new java.util.ArrayList<>();
             for (int i = 0; i < tracks.length(); i++) {
                 JSONObject track = tracks.getJSONObject(i);
-                songs.add(new BatchQueue.Song(track.optString("id"), track.optString("title"), track.optString("artist")));
+                songs.add(new BatchQueue.Song(track.optString("source"), track.optString("id"),
+                        track.optString("title"), track.optString("artist"), track.optInt("duration")));
             }
             error = DownloadService.startBatch(host, new BatchQueue(title, folder, songs));
         } catch (org.json.JSONException invalid) {

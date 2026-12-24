@@ -22,6 +22,8 @@ final class DownloadTracker {
         final String error;
         final String warning;
         final String lyricsStatus;
+        /** Length in seconds when it does not fit the wanted song, else 0. */
+        int suspiciousDuration;
 
         Result(File file, String error, String warning, String lyricsStatus) {
             this.file = file;

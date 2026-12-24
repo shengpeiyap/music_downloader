@@ -1724,7 +1724,7 @@ class LanApiTests(unittest.TestCase):
 class BatchDownloadWiringTests(unittest.TestCase):
     def test_batch_ui_and_capability_are_wired(self):
         html = page_source(Path("index.html"))
-        for needle in ("batchPanel", "/api/playlist", "/api/batch", "PLAYLIST_URL_RE", "手机端暂时只支持 YouTube 播放列表", "batchParallelSelect", "parallel: batchParallelSetting()"):
+        for needle in ("batchPanel", "/api/playlist", "/api/batch", "PLAYLIST_URL_RE", "batchLimit", "batchParallelSelect", "parallel: batchParallelSetting()"):
             self.assertIn(needle, html)
         self.assertIn("playlist_batch", MUSICDESK_API_CAPABILITIES)
         bridge = Path("android/app/src/main/java/com/musicdesk/android/AndroidMusicBridge.java").read_text(encoding="utf-8")
