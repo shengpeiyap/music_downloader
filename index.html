@@ -387,6 +387,15 @@
       <div id="eqBands" class="eq-bands"></div>
       <p class="settings-about" id="eqNote">只对“音乐”页的播放器生效；调节后立即听到效果。</p>
     </section>
+    <section id="interruptionCard" class="card settings-card" hidden>
+      <h2>播放被打断时</h2>
+      <div class="settings-row"><label for="ringingRule">来电响铃时</label>
+        <select id="ringingRule" class="language-select ui-text"><option value="play">继续播放</option><option value="duck">降低音量</option><option value="pause">暂停</option></select></div>
+      <div class="settings-row"><label for="othersRule">其他声音播放时</label>
+        <select id="othersRule" class="language-select ui-text"><option value="pause">暂停</option><option value="duck">降低音量</option><option value="play">继续播放</option></select></div>
+      <p class="settings-about">接听电话后一定会暂停，挂断后自动继续。</p>
+      <p class="settings-about" id="callPermissionNote" hidden>没有“电话”权限，手机静音时认不出普通来电。可以在系统设置里允许；MusicDesk 不读取号码和通话记录。</p>
+    </section>
     <section id="androidApiConnectCard" class="card android-api-connect settings-card android-setting">
       <div class="conn-head"><h2>电脑连接</h2><span id="apiStateBadge" class="conn-badge">未连接</span></div>
       <p class="hint">连接后，下载、转换和歌词等任务交给电脑处理，结果传回手机；不连接也能用手机本机功能。</p>

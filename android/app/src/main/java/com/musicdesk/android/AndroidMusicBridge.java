@@ -416,6 +416,23 @@ final class AndroidMusicBridge {
         if (host.musicNeedsNoPage) order(MusicPlaybackService.ACTION_RELOAD_EQUALIZER, 0);
     }
 
+    /** @param rules {ringing, others}, each "play", "duck" or "pause" */
+    @JavascriptInterface
+    public void setInterruptionRules(String rules) {
+        PlaybackStore.write(PlaybackStore.interruptionsFile(host), rules);
+        if (host.musicNeedsNoPage) order(MusicPlaybackService.ACTION_RELOAD_INTERRUPTIONS, 0);
+    }
+
+    @JavascriptInterface
+    public boolean hasCallPermission() { return CallWatcher.allowed(host); }
+
+    /** Answered through window.onAndroidCallPermission. */
+    @JavascriptInterface
+    public void requestCallPermission() {
+        host.runOnUiThread(() -> host.requestPermissions(
+                new String[]{android.Manifest.permission.READ_PHONE_STATE}, MainActivity.CALL_PERMISSION_REQUEST));
+    }
+
     /** Unsaved edits or a conversion live in the page, which then stays open behind the music. */
     @JavascriptInterface
     public void setPageNeeded(boolean needed) { host.pageNeeded = needed; }

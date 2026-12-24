@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
     private static final int CONVERT_OUTPUT_REQUEST = 4107;
     private static final int NATIVE_DOWNLOAD_REQUEST = 4108;
     static final int BATCH_FOLDER_REQUEST = 4109;
+    static final int CALL_PERMISSION_REQUEST = 4110;
 
     WebView webView;
     private ValueCallback<Uri[]> fileSelectionCallback;
@@ -228,6 +229,13 @@ public final class MainActivity extends Activity {
         boolean needed = pageNeeded || waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE;
         if (playbackActive && musicNeedsNoPage && !needed) finish();
         else closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == CALL_PERMISSION_REQUEST && webView != null) webView.evaluateJavascript(
+                "window.onAndroidCallPermission && window.onAndroidCallPermission()", null);
     }
 
     @Override

@@ -1,5 +1,9 @@
 <!-- Experiment: the player gets a process of its own, so that the page's process can be closed. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only asked for when the user wants a ringing phone to lower or pause the music. Moves to the main
+         manifest together with native playback, so that the release does not ask for an unused right. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <application>
         <service android:name="com.musicdesk.android.MusicPlaybackService" android:process=":player" />
     </application>

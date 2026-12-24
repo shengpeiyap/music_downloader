@@ -127,3 +127,30 @@ const nativePlayer = window.AndroidMusic && AndroidMusic.nativePlaybackEnabled &
     }
   }) : null;
 window.onNativePlaybackState = state => { if (nativePlayer) nativePlayer.report(state); };
+
+// What the music does when something else wants to be heard. Only the native player can tell.
+if (nativePlayer) {
+  let rules = {ringing: 'play', others: 'pause'};
+  try { rules = {...rules, ...JSON.parse(localStorage.getItem('musicdesk-interruptions') || '{}')}; } catch (_) {}
+  const showRules = () => {
+    $('ringingRule').value = rules.ringing;
+    $('othersRule').value = rules.others;
+    $('callPermissionNote').hidden = rules.ringing === 'play' || AndroidMusic.hasCallPermission();
+  };
+  const sendRules = () => { AndroidMusic.setInterruptionRules(JSON.stringify(rules)); showRules(); };
+  const changeRules = () => {
+    rules = {ringing: $('ringingRule').value, others: $('othersRule').value};
+    try { localStorage.setItem('musicdesk-interruptions', JSON.stringify(rules)); } catch (_) {}
+    sendRules();
+  };
+  $('ringingRule').addEventListener('change', () => {
+    changeRules();
+    if (rules.ringing !== 'play' && !AndroidMusic.hasCallPermission()) AndroidMusic.requestCallPermission();
+  });
+  $('othersRule').addEventListener('change', changeRules);
+  window.onAndroidCallPermission = sendRules;  // the player has to start listening to the phone
+  $('interruptionCard').hidden = false;
+  sendRules();
+  // Our own previews always pause the music, whatever the rule for other apps says.
+  ['audioPlayer', 'customAudioPreview'].forEach(id => $(id).addEventListener('play', () => { if (nativePlayer.active) $('localAudioPlayer').pause(); }));
+}

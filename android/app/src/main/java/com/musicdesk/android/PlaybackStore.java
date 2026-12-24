@@ -37,6 +37,8 @@ final class PlaybackStore {
 
     static AtomicFile equalizerFile(Context context) { return new AtomicFile(new File(context.getFilesDir(), "equalizer.json")); }
 
+    static AtomicFile interruptionsFile(Context context) { return new AtomicFile(new File(context.getFilesDir(), "interruptions.json")); }
+
     /** The state for a page that has just opened, or "" when nothing was played yet. */
     static String lastState(Context context) {
         JSONObject state = read(stateFile(context));

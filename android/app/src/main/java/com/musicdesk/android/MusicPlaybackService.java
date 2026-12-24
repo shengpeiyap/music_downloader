@@ -33,6 +33,7 @@ public final class MusicPlaybackService extends Service {
     static final String ACTION_PLAY_QUEUE = "com.musicdesk.android.PLAY_QUEUE";
     static final String ACTION_RELOAD_QUEUE = "com.musicdesk.android.RELOAD_QUEUE";
     static final String ACTION_RELOAD_EQUALIZER = "com.musicdesk.android.RELOAD_EQUALIZER";
+    static final String ACTION_RELOAD_INTERRUPTIONS = "com.musicdesk.android.RELOAD_INTERRUPTIONS";
     static final String ACTION_NATIVE_PLAY = "com.musicdesk.android.NATIVE_PLAY";
     static final String ACTION_NATIVE_PAUSE = "com.musicdesk.android.NATIVE_PAUSE";
     static final String ACTION_NATIVE_SEEK = "com.musicdesk.android.NATIVE_SEEK";
@@ -41,6 +42,7 @@ public final class MusicPlaybackService extends Service {
     static final String ACTION_STATE = "com.musicdesk.android.PLAYBACK_STATE";
     static final String EXTRA_STATE = "state";
     private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_RELOAD_EQUALIZER,
+            ACTION_RELOAD_INTERRUPTIONS,
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
     private static final long GIVE_UP_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
@@ -93,6 +95,12 @@ public final class MusicPlaybackService extends Service {
                 break;
             case ACTION_RELOAD_EQUALIZER:
                 if (nativePlayback != null) nativePlayback.reloadEqualizer();
+                break;
+            case ACTION_RELOAD_INTERRUPTIONS:
+                if (nativePlayback != null) {
+                    nativePlayback.reloadInterruptions();
+                    nativePlayback.refresh();
+                }
                 break;
             case ACTION_RELOAD_QUEUE:
                 PlaybackQueue queue = nativePlayback == null ? null : readQueue();
@@ -161,7 +169,7 @@ public final class MusicPlaybackService extends Service {
             loadArtwork(track.uri);
         }
         handler.removeCallbacks(giveUp);
-        if (!playing) handler.postDelayed(giveUp, GIVE_UP_AFTER_PAUSE_MS);
+        if (!playing && !nativePlayback.isInterrupted()) handler.postDelayed(giveUp, GIVE_UP_AFTER_PAUSE_MS);
         sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName()).putExtra(EXTRA_STATE, remember()));
         updateSession();
         showForeground();
@@ -216,7 +224,7 @@ public final class MusicPlaybackService extends Service {
 
     @Override public void onTaskRemoved(Intent rootIntent) {
         // Swiping the app away while the music is paused means that the user is done.
-        if (nativePlayback != null && !nativePlayback.isPlaying()) giveUp.run();
+        if (nativePlayback != null && !nativePlayback.isPlaying() && !nativePlayback.isInterrupted()) giveUp.run();
     }
 
     @Override public void onCreate() {
@@ -253,7 +261,7 @@ public final class MusicPlaybackService extends Service {
         if (action != null && ORDERS.contains(action)) {
             if (!obey(action, intent.getLongExtra(EXTRA_POSITION, 0))) {
                 stopForeground(true);
-                stopSelf();
+                stopSelf(startId);  // not when a newer order, such as "play", is already waiting
             }
         } else if (ACTION_UPDATE.equals(action) && nativePlayback != null) {
             showForeground();  // the page played a song of its own a moment ago

@@ -75,7 +75,7 @@ android/app/src/main/
   assets/             # index.html 等的副本（由 tools/sync_android_assets.py 同步，勿手改）
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存、曲库扫描；接线 AndroidMusicBridge
-    AndroidMusicBridge.java  # window.AndroidMusic 的全部 46 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    AndroidMusicBridge.java  # window.AndroidMusic 的全部 49 个 @JavascriptInterface 方法；持有 MainActivity host 引用
     DownloadService.java  # 前台下载服务：下载、转码、写标签、通知与取消（见 §3.15）
     DownloadTracker.java  # 下载状态与待保存的成品；不依赖 Android，可用 JUnit 测试
     BatchQueue.java       # 播放列表下载的队列和进度；不依赖 Android，可用 JUnit 测试
@@ -86,6 +86,8 @@ android/app/src/main/
     MusicPlaybackService.java  # 前台播放通知与媒体按键；原生播放（测试中，仅调试版可开启）
     NativePlayback.java   # 用安卓自带播放器播放队列，不需要网页
     NativeEqualizer.java  # 原生播放的五段均衡器和限幅器；频段要和 web/equalizer.js 的 EQ_BANDS 一致
+    Interruptions.java    # 来电、通话和其他声音打断时怎么处理；不依赖 Android，可用 JUnit 测试
+    CallWatcher.java      # 有“电话”权限时得知响铃和通话，不读取号码
     PlaybackStore.java    # 网页和播放进程共用的队列与状态文件；两者不在同一进程，不能用静态变量沟通
     PlaybackQueue.java    # 播放顺序与播放模式；不依赖 Android，可用 JUnit 测试
   python/musicdesk_downloader.py  # 手机端 Python：yt-dlp 下载、MusicBrainz、LRCLIB、标签读写

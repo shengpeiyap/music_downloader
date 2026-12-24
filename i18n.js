@@ -462,6 +462,13 @@
     '自定义': 'Custom',
     '只对“音乐”页的播放器生效；调节后立即听到效果。': 'Applies to the music page player only; changes are heard immediately.',
     '当前环境不支持均衡器。': 'The equalizer is not supported here.',
+    '播放被打断时': 'When playback is interrupted',
+    '来电响铃时': 'While the phone rings',
+    '其他声音播放时': 'While another app plays',
+    '继续播放': 'Keep playing',
+    '降低音量': 'Lower the volume',
+    '接听电话后一定会暂停，挂断后自动继续。': 'An answered call always pauses the music; it goes on when the call ends.',
+    '没有“电话”权限，手机静音时认不出普通来电。可以在系统设置里允许；MusicDesk 不读取号码和通话记录。': 'Without the Phone permission, ordinary calls go unnoticed while the phone is muted. You can allow it in the system settings; MusicDesk does not read numbers or the call log.',
   });
   const reverse = new Map(Object.entries(translations).map(([zh, en]) => [en, zh]));
   const protectedSelectors = 'script,style,textarea,input,select,[contenteditable="true"],#lrcContainer,#localLrcContainer,#customLyricsPreview,.track-list,.queue-sheet,.result-info,#nowTitle,#nowArtist,#miniTitle,#miniArtist,#title,#artist';

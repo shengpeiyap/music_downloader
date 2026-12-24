@@ -1769,6 +1769,24 @@ class EqualizerWiringTests(unittest.TestCase):
             if index + 1 < len(centres):
                 self.assertLess(edge, float(centres[index + 1]))
 
+    def test_interruption_rules_match_between_page_and_player(self):
+        page = Path("index.html").read_text(encoding="utf-8")
+        rules = Path("android/app/src/main/java/com/musicdesk/android/Interruptions.java").read_text(encoding="utf-8")
+        acts = set(re.search(r"enum Act \{([^}]*)\}", rules).group(1).lower().replace(" ", "").split(","))
+        for select, first in (("ringingRule", "play"), ("othersRule", "pause")):
+            values = re.findall(r'value="(\w+)"', page.split(f'<select id="{select}"', 1)[1].split("</select>", 1)[0])
+            self.assertEqual(set(values), acts)
+            self.assertEqual(values[0], first)
+        # The release does not play natively yet and must not ask for a permission it has no use for.
+        self.assertNotIn("READ_PHONE_STATE", Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8"))
+        self.assertIn("READ_PHONE_STATE", Path("android/app/src/debug/AndroidManifest.xml").read_text(encoding="utf-8"))
+
+    def test_a_settings_order_does_not_stop_a_waiting_play_order(self):
+        service = Path("android/app/src/main/java/com/musicdesk/android/MusicPlaybackService.java").read_text(encoding="utf-8")
+        orders = service.split("if (!obey(", 1)[1].split("} else if", 1)[0]
+        self.assertIn("stopSelf(startId);", orders)
+        self.assertNotIn("stopSelf();", orders)
+
     def test_unsaved_edits_keep_the_android_page_open(self):
         editor = Path("web/editor.js").read_text(encoding="utf-8")
         self.assertIn("if (!error) keepPageFor('tags', false);", editor)
