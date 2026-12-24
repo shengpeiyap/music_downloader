@@ -12,8 +12,9 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-from musicdesk_core.batch import MAX_BATCH_TRACKS, clean_playlist_entry, parse_playlist_url
+from musicdesk_core.batch import MAX_BATCH_TRACKS, clean_playlist_entry, clean_spotify_track_entry, parse_playlist_url
 from musicdesk_core.lyrics import describe_embedded_lyrics, normalize_lyrics, parse_lrc_timestamps as _parse_lrc_timestamps
+from musicdesk_core.matching import choose_search_result, duration_is_off
 from musicdesk_core.metadata import build_musicbrainz_search_query, split_artist_title
 
 import mutagen
@@ -113,6 +114,10 @@ def _combine_metadata(info: dict, supplied_json: str):
         value = next((supplied.get(source_key) for source_key in source_keys if supplied.get(source_key)), None)
         if value:
             result[key] = value
+    if supplied.get("expected_duration") and supplied.get("title"):
+        # A song of a Spotify list keeps the list's name; YouTube's own track name may be in another
+        # script or carry extra credits, and the file would no longer match the list.
+        result["track"] = supplied["title"]
     if result.get("lyrics"):
         result["lyrics"] = normalize_lyrics(str(result["lyrics"]), str(supplied.get("lyrics_format") or "auto"))
     return result, supplied.get("cover") or supplied.get("thumbnail") or info.get("thumbnail") or ""
@@ -781,11 +786,72 @@ def extract_metadata(source: str) -> str:
     }, ensure_ascii=False)
 
 
+# Spotify's embedded player, meant for other websites, carries at most this many songs of a list.
+SPOTIFY_EMBED_LIMIT = 100
+_EMBED_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+
+
+def _list_spotify(url: str) -> str:
+    """Read a public Spotify playlist or album from its embed page.
+
+    SpotDL's client is not usable here: it needs native libraries and imitates a browser login.
+    """
+    request = Request(url.replace("open.spotify.com/", "open.spotify.com/embed/", 1), headers={"User-Agent": _USER_AGENT})
+    try:
+        with urlopen(request, timeout=20) as response:
+            page = response.read(8 * 1024 * 1024).decode("utf-8")
+    except OSError as error:
+        raise RuntimeError("无法连接 Spotify，请检查网络后重试。") from error
+    try:
+        data = json.loads(_EMBED_DATA.search(page).group(1))["props"]["pageProps"]
+        entity = ((data.get("state") or {}).get("data") or {}).get("entity") or {}
+        tracks = entity.get("trackList") or []
+        entries = [clean_spotify_track_entry({
+            "song_id": str(track.get("uri") or "").removeprefix("spotify:track:"),
+            "name": track.get("title"),
+            # Artists are joined with a comma and a no-break space; a plain space belongs to a name.
+            "artist": str(track.get("subtitle") or "").split(",\u00a0")[0],
+            "duration": (track.get("duration") or 0) / 1000,
+        }) for track in tracks]
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise RuntimeError("Spotify 的页面改版了，手机暂时读不到这个列表，请在电脑上下载。") from error
+    entries = [entry for entry in entries if entry]
+    if not entries:
+        raise ValueError("没有读取到可下载的曲目（播放列表可能是私有的或为空）。")
+    return json.dumps({"title": str(entity.get("name") or ""), "entries": entries,
+                       "maybe_more": len(tracks) >= SPOTIFY_EMBED_LIMIT}, ensure_ascii=False)
+
+
+def _spotify_cover(track_id: str) -> str:
+    """Address of the album cover, or "" so that the video's picture is used instead."""
+    try:
+        page = "https://open.spotify.com/track/" + track_id
+        image = _json_request("https://open.spotify.com/oembed?" + urllib.parse.urlencode({"url": page})).get("thumbnail_url") or ""
+        return image.replace("ab67616d00001e02", "ab67616d0000b273")  # the 640 px version of the same cover
+    except Exception:
+        return ""
+
+
+def find_spotify_song(track_id: str, title: str, artist: str, duration: int) -> str:
+    """Find the YouTube upload whose length fits a Spotify song, and the song's cover."""
+    query = f"{'' if artist == '未知艺人' else artist} {title}".strip()
+    options = {"quiet": True, "no_warnings": True, "cachedir": False, "skip_download": True, "extract_flat": True}
+
+    def action(attempt):
+        with yt_dlp.YoutubeDL(attempt) as downloader:
+            return list((downloader.extract_info("ytsearch6:" + query, download=False) or {}).get("entries") or [])
+    results = [item for item in _run_with_client_fallbacks(options, action) if item and item.get("id")]
+    match = choose_search_result(results, title, duration)
+    if not match:
+        raise RuntimeError("在 YouTube 上没有找到这首歌。")
+    return json.dumps({"source": "https://www.youtube.com/watch?v=" + match["id"], "thumbnail": _spotify_cover(track_id)})
+
+
 def list_playlist(url: str) -> str:
-    """Read the songs of a YouTube playlist without resolving each video."""
+    """Read the songs of a YouTube playlist, or a Spotify playlist or album, without resolving each."""
     parsed = parse_playlist_url(url)
     if parsed["kind"] != "youtube":
-        raise ValueError("手机端暂时只支持 YouTube 播放列表，Spotify 歌单请在电脑上下载。")
+        return _list_spotify(parsed["url"])
     options = {"quiet": True, "no_warnings": True, "cachedir": False, "skip_download": True,
                "extract_flat": "in_playlist", "playlistend": MAX_BATCH_TRACKS}
 
@@ -917,7 +983,10 @@ def download_audio_with_metadata(source: str, work_dir: str, supplied_metadata_j
         "release_year": tag_info.get("release_year") or tag_info.get("release_date") or tag_info.get("upload_date") or "",
         "lyrics": tag_info.get("lyrics") or "",
     }
+    actual = int(info.get("duration") or 0)
+    wanted = json.loads(supplied_metadata_json or "{}").get("expected_duration")
     return json.dumps({
+        "suspicious_duration": actual if duration_is_off(wanted, actual) else 0,
         "path": str(audio_path), "title": title, "metadata_embedded": tagged,
         "cover_embedded": bool(tagged and cover), "cover_path": str(cover[2]) if cover else "",
         "tag_metadata": tag_metadata, "lyrics_status": lyrics_status,

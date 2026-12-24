@@ -244,6 +244,7 @@ function showBatchEntries(data) {
   $('batchCount').textContent = window.AndroidMusic
     ? `共 ${data.entries.length} 首，逐首保存为 MP3` : `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
   if (window.AndroidMusic) showBatchFolder();
+  $('batchLimit').hidden = !data.maybe_more;
   const list = $('batchList');
   data.entries.forEach((entry, index) => {
     const row = document.createElement('label'); row.className = 'batch-row';
@@ -418,7 +419,6 @@ $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('look
   const lookupValue = $('share').value.trim();
   if (PLAYLIST_URL_RE.test(lookupValue) || SPOTIFY_PLAYLIST_URL_RE.test(lookupValue)) {
     $('result').style.display = 'none';
-    if (window.AndroidMusic && SPOTIFY_PLAYLIST_URL_RE.test(lookupValue)) { resetBatchPanel(); $('lookupStatus').textContent = '手机端暂时只支持 YouTube 播放列表，Spotify 歌单请在电脑上下载。'; $('lookupBtn').disabled = false; return; }
     $('lookupStatus').textContent = '正在读取播放列表…';
     try { await openBatchPanel(lookupValue); $('lookupStatus').textContent = ''; }
     catch (error) { $('lookupStatus').textContent = friendlyMessage ? friendlyMessage(error.message) : error.message; }

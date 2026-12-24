@@ -10,7 +10,7 @@ import org.junit.Test;
 
 public class BatchQueueTest {
     private static BatchQueue.Song song(int number) {
-        return new BatchQueue.Song(String.format("video-%05d", number), "T" + number, "A");
+        return new BatchQueue.Song("youtube", String.format("video-%05d", number), "T" + number, "A", 100);
     }
 
     private static BatchQueue queue(int count) {
@@ -22,11 +22,11 @@ public class BatchQueueTest {
     @Test public void oneBadSongDoesNotStopTheRest() {
         BatchQueue batch = queue(3);
         assertEquals("A - T0", batch.next().label());
-        batch.succeeded();
+        batch.succeeded(0);
         batch.next();
         batch.failed("Video unavailable");
         batch.next();
-        batch.succeeded();
+        batch.succeeded(0);
         assertNull(batch.next());
         assertFalse(batch.startRetry());
         batch.finish(false);
@@ -42,7 +42,7 @@ public class BatchQueueTest {
         batch.failed("ERROR: HTTP Error 403: Forbidden");
         assertEquals("not finished yet", 0, batch.done());
         batch.next();
-        batch.succeeded();
+        batch.succeeded(0);
         assertNull(batch.next());
         assertTrue(batch.startRetry());
         assertEquals("T0", batch.next().title);
@@ -51,6 +51,19 @@ public class BatchQueueTest {
         assertFalse("only one retry", batch.startRetry());
         assertEquals(1, batch.failures().size());
         assertEquals(2, batch.done());
+    }
+
+    @Test public void spotifySongsHaveTheirOwnIdsAndWrongLengthsAreRemembered() {
+        String id = "1pAbqGUiV6lQwofu1m31b3";
+        BatchQueue.Song song = new BatchQueue.Song("spotify", id, "T", "A", 166);
+        assertThrows(IllegalArgumentException.class, () -> new BatchQueue.Song("youtube", id, "T", "A", 0));
+        assertThrows(IllegalArgumentException.class, () -> new BatchQueue.Song("spotify", "dQw4w9WgXcQ", "T", "A", 0));
+        BatchQueue batch = new BatchQueue("List", "Music", Collections.singletonList(song));
+        batch.next();
+        batch.succeeded(266);
+        assertEquals(1, batch.succeededCount());
+        assertEquals(266, batch.doubts().get(0).actual);
+        assertSame(song, batch.doubts().get(0).song);
     }
 
     @Test public void abortKeepsItsReason() {
@@ -65,7 +78,7 @@ public class BatchQueueTest {
 
     @Test public void rejectsForeignIdsAndWrongSizes() {
         for (String id : Arrays.asList("", "short", "abc/../defg", "https://x.y")) {
-            assertThrows(IllegalArgumentException.class, () -> new BatchQueue.Song(id, "t", "a"));
+            assertThrows(IllegalArgumentException.class, () -> new BatchQueue.Song("youtube", id, "t", "a", 0));
         }
         assertThrows(IllegalArgumentException.class, () -> new BatchQueue("", "", Collections.emptyList()));
         assertThrows(IllegalArgumentException.class, () -> queue(201));

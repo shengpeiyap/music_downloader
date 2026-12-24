@@ -13,21 +13,27 @@ import java.util.regex.Pattern;
 final class BatchQueue {
     static final int MAX_SONGS = 200;
     private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
+    private static final Pattern SPOTIFY_ID = Pattern.compile("[A-Za-z0-9]{22}");
     private static final Pattern THROTTLED = Pattern.compile("HTTP Error (403|429)", Pattern.CASE_INSENSITIVE);
 
     static final class Song {
         final String id;
         final String title;
         final String artist;
+        final boolean spotify;
+        final int duration;
 
-        Song(String id, String title, String artist) {
-            // The id becomes part of a download address, so take nothing but a real video id.
-            if (id == null || !VIDEO_ID.matcher(id).matches()) throw new IllegalArgumentException("播放列表里有无效的曲目。");
+        Song(String source, String id, String title, String artist, int duration) {
+            spotify = "spotify".equals(source);
+            this.duration = duration;
+            // The id becomes part of a web address, so take nothing but a real id.
+            if (id == null || !(spotify ? SPOTIFY_ID : VIDEO_ID).matcher(id).matches()) throw new IllegalArgumentException("播放列表里有无效的曲目。");
             this.id = id;
             this.title = title == null ? "" : title;
             this.artist = artist == null ? "" : artist;
         }
 
+        /** Only for songs of a YouTube list; a Spotify song has to be found first. */
         String url() { return "https://www.youtube.com/watch?v=" + id; }
         String label() { return artist.isEmpty() ? title : artist + " - " + title; }
     }
@@ -38,12 +44,20 @@ final class BatchQueue {
         Failure(Song song, String error) { this.song = song; this.error = error; }
     }
 
+    /** A saved song whose length suggests that it is another version. */
+    static final class Doubt {
+        final Song song;
+        final int actual;
+        Doubt(Song song, int actual) { this.song = song; this.actual = actual; }
+    }
+
     final String title;
     final String folder;
     final int total;
     private final ArrayDeque<Song> waiting;
     private final List<Song> retry = new ArrayList<>();
     private final List<Failure> failed = new ArrayList<>();
+    private final List<Doubt> doubtful = new ArrayList<>();
     private Song current;
     private int succeeded;
     private boolean retrying;
@@ -61,7 +75,12 @@ final class BatchQueue {
     /** The next song, or null when this round is over. */
     synchronized Song next() { return current = waiting.poll(); }
 
-    synchronized void succeeded() { succeeded++; current = null; }
+    /** @param suspiciousDuration the length when it does not fit the song, else 0 */
+    synchronized void succeeded(int suspiciousDuration) {
+        succeeded++;
+        if (suspiciousDuration > 0) doubtful.add(new Doubt(current, suspiciousDuration));
+        current = null;
+    }
 
     synchronized void failed(String message) {
         String text = message == null || message.trim().isEmpty() ? "下载失败" : message.trim();
@@ -93,5 +112,6 @@ final class BatchQueue {
     synchronized int succeededCount() { return succeeded; }
     synchronized int done() { return succeeded + failed.size(); }
     synchronized String currentLabel() { return current == null ? "" : current.label(); }
+    synchronized List<Doubt> doubts() { return Collections.unmodifiableList(new ArrayList<>(doubtful)); }
     synchronized List<Failure> failures() { return Collections.unmodifiableList(new ArrayList<>(failed)); }
 }

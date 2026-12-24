@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -58,9 +59,46 @@ class PlaylistTests(unittest.TestCase):
         self.assertEqual(seen["url"], "https://www.youtube.com/playlist?list=PL1234567890")
         self.assertEqual(seen["playlistend"], 200)
 
-    def test_spotify_lists_are_refused_with_a_reason(self):
-        with self.assertRaisesRegex(ValueError, "Spotify"):
-            musicdesk_downloader.list_playlist("https://open.spotify.com/album/" + "a" * 22)
+    ALBUM = "https://open.spotify.com/album/" + "a" * 22
+
+    @staticmethod
+    def embed_page(count):
+        track = {"uri": "spotify:track:" + "b" * 22, "title": "Song", "subtitle": "Tyler, The Creator,\u00a0Other", "duration": 166400}
+        episode = {"uri": "spotify:episode:" + "c" * 22, "title": "Talk", "subtitle": "Host", "duration": 1000}
+        data = {"props": {"pageProps": {"state": {"data": {"entity": {"name": "List", "trackList": [track] * (count - 1) + [episode]}}}}}}
+        return ('<html><script id="__NEXT_DATA__" type="application/json">' + json.dumps(data) + "</script></html>").encode()
+
+    def test_reads_a_spotify_list_from_its_embed_page(self):
+        with patch.object(musicdesk_downloader, "urlopen", return_value=io.BytesIO(self.embed_page(3))) as opened:
+            result = json.loads(musicdesk_downloader.list_playlist(self.ALBUM + "?si=x"))
+        self.assertEqual(opened.call_args.args[0].full_url, "https://open.spotify.com/embed/album/" + "a" * 22)
+        self.assertEqual((result["title"], len(result["entries"]), result["maybe_more"]), ("List", 2, False))
+        entry = result["entries"][0]
+        self.assertEqual((entry["artist"], entry["title"], entry["duration"], entry["source"]), ("Tyler, The Creator", "Song", 166, "spotify"))
+        with patch.object(musicdesk_downloader, "urlopen", return_value=io.BytesIO(self.embed_page(100))):
+            self.assertTrue(json.loads(musicdesk_downloader.list_playlist(self.ALBUM))["maybe_more"])
+
+    def test_a_changed_or_private_spotify_page_gives_a_readable_reason(self):
+        for page, reason in ((b"<html></html>", "改版"),
+                             (b'<script id="__NEXT_DATA__">{"props":{"pageProps":{"status":404}}}</script>', "私有")):
+            with patch.object(musicdesk_downloader, "urlopen", return_value=io.BytesIO(page)), \
+                 self.assertRaisesRegex((RuntimeError, ValueError), reason):
+                musicdesk_downloader.list_playlist(self.ALBUM)
+
+    def test_a_spotify_song_keeps_the_name_from_its_list(self):
+        info = {"title": "PAINTER", "track": "PAINTER (feat. うぐ)"}
+        listed = json.dumps({"title": "PAINTER (feat. ugu)", "expected_duration": 178})
+        self.assertEqual(musicdesk_downloader._combine_metadata(info, listed)[0]["track"], "PAINTER (feat. ugu)")
+        # Without a list, YouTube's clean track name is still better than a video title.
+        self.assertEqual(musicdesk_downloader._combine_metadata(info, '{"title": "MV"}')[0]["track"], "PAINTER (feat. うぐ)")
+
+    def test_finds_the_upload_with_the_right_length_and_survives_a_missing_cover(self):
+        results = [{"id": "wrongsong00", "title": "You're The Only One", "duration": 266},
+                   {"id": "rightsong00", "title": "BIGWAVE - only you", "duration": 167}]
+        with patch.object(musicdesk_downloader, "_run_with_client_fallbacks", return_value=results), \
+             patch.object(musicdesk_downloader, "_json_request", side_effect=OSError):
+            found = json.loads(musicdesk_downloader.find_spotify_song("b" * 22, "only you", "Mikazuki BIGWAVE", 166))
+        self.assertEqual(found, {"source": "https://www.youtube.com/watch?v=rightsong00", "thumbnail": ""})
 
 
 class ClientFallbackTests(unittest.TestCase):
