@@ -1757,6 +1757,42 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn("serveCachedAudio(request)", activity)
         self.assertIn("is-translation", html)
 
+    def test_native_equalizer_uses_the_bands_of_the_page(self):
+        page = Path("web/equalizer.js").read_text(encoding="utf-8")
+        native = Path("android/app/src/main/java/com/musicdesk/android/NativeEqualizer.java").read_text(encoding="utf-8")
+        bands = re.findall(r"\[(\d+), '", page.split("EQ_BANDS = [", 1)[1].split("];", 1)[0])
+        centres = re.search(r"CENTRES = \{([^}]*)\}", native).group(1).replace(" ", "").split(",")
+        self.assertEqual(bands, centres)
+        edges = [float(value) for value in re.search(r"EDGES = \{([^}]*)\}", native).group(1).split(",")]
+        for index, edge in enumerate(edges):
+            self.assertGreater(edge, float(centres[index]))
+            if index + 1 < len(centres):
+                self.assertLess(edge, float(centres[index + 1]))
+
+    def test_interruption_rules_match_between_page_and_player(self):
+        page = Path("index.html").read_text(encoding="utf-8")
+        rules = Path("android/app/src/main/java/com/musicdesk/android/Interruptions.java").read_text(encoding="utf-8")
+        acts = set(re.search(r"enum Act \{([^}]*)\}", rules).group(1).lower().replace(" ", "").split(","))
+        for select, first in (("ringingRule", "play"), ("othersRule", "pause")):
+            values = re.findall(r'value="(\w+)"', page.split(f'<select id="{select}"', 1)[1].split("</select>", 1)[0])
+            self.assertEqual(set(values), acts)
+            self.assertEqual(values[0], first)
+        # The release does not play natively yet and must not ask for a permission it has no use for.
+        self.assertNotIn("READ_PHONE_STATE", Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8"))
+        self.assertIn("READ_PHONE_STATE", Path("android/app/src/debug/AndroidManifest.xml").read_text(encoding="utf-8"))
+
+    def test_a_settings_order_does_not_stop_a_waiting_play_order(self):
+        service = Path("android/app/src/main/java/com/musicdesk/android/MusicPlaybackService.java").read_text(encoding="utf-8")
+        orders = service.split("if (!obey(", 1)[1].split("} else if", 1)[0]
+        self.assertIn("stopSelf(startId);", orders)
+        self.assertNotIn("stopSelf();", orders)
+
+    def test_unsaved_edits_keep_the_android_page_open(self):
+        editor = Path("web/editor.js").read_text(encoding="utf-8")
+        self.assertIn("if (!error) keepPageFor('tags', false);", editor)
+        activity = Path("android/app/src/main/java/com/musicdesk/android/MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn("boolean needed = pageNeeded || waitingForResult", activity)
+
 
 class SmartPaddingCropTests(unittest.TestCase):
     def test_crops_uniform_padding_from_all_sides(self):

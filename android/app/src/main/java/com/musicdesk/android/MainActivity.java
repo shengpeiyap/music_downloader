@@ -14,6 +14,8 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Looper;
+import android.os.Handler;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
@@ -34,6 +36,7 @@ import com.arthenica.ffmpegkit.ReturnCode;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.util.concurrent.ExecutorService;
@@ -64,6 +67,7 @@ public final class MainActivity extends Activity {
     private static final int CONVERT_OUTPUT_REQUEST = 4107;
     private static final int NATIVE_DOWNLOAD_REQUEST = 4108;
     static final int BATCH_FOLDER_REQUEST = 4109;
+    static final int CALL_PERMISSION_REQUEST = 4110;
 
     WebView webView;
     private ValueCallback<Uri[]> fileSelectionCallback;
@@ -82,9 +86,21 @@ public final class MainActivity extends Activity {
     private final Map<String, JSONObject> cachedTracks = new HashMap<>();
     final Map<String, Uri> selectedDocumentUris = new HashMap<>();
     private boolean mediaReceiverRegistered;
+    /** Long enough to look something up in another app without the page having to load again. */
+    private static final long CLOSE_PAGE_AFTER_MS = 20_000L;
+    private final Handler closePageHandler = new Handler(Looper.getMainLooper());
+    private boolean waitingForResult;
     volatile boolean playbackActive;
+    /** The music comes from the player's own process, so this screen may go without ending it. */
+    volatile boolean musicNeedsNoPage;
+    volatile boolean pageNeeded;
+    private static int openScreens;
     private final BroadcastReceiver mediaCommandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (MusicPlaybackService.ACTION_STATE.equals(intent.getAction())) {
+                showPlaybackState(intent.getStringExtra(MusicPlaybackService.EXTRA_STATE));
+                return;
+            }
             String command = intent.getStringExtra(MusicPlaybackService.EXTRA_COMMAND);
             if (webView != null && command != null) {
                 long position = intent.getLongExtra(MusicPlaybackService.EXTRA_POSITION, -1);
@@ -96,6 +112,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        openScreens++;
+        musicNeedsNoPage = PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
         getWindow().setStatusBarColor(Color.rgb(12, 15, 13));
         getWindow().setNavigationBarColor(Color.rgb(12, 15, 13));
 
@@ -171,10 +189,53 @@ public final class MainActivity extends Activity {
         if (savedInstanceState == null) DownloadService.tracker(this).offerAgain();
         setContentView(webView);
         IntentFilter mediaFilter = new IntentFilter(MusicPlaybackService.ACTION_MEDIA_COMMAND);
+        mediaFilter.addAction(MusicPlaybackService.ACTION_STATE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaCommandReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(mediaCommandReceiver, mediaFilter);
         mediaReceiverRegistered = true;
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void showPlaybackState(String state) {
+        if (state == null || state.isEmpty()) return;
+        try { playbackActive = new JSONObject(state).optBoolean("playing"); }
+        catch (JSONException broken) { return; }
+        musicNeedsNoPage = true;
+        if (webView != null) webView.evaluateJavascript(
+                "window.onNativePlaybackState && window.onNativePlaybackState(" + state + ")", null);
+    }
+
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        super.startActivityForResult(intent, requestCode, options);
+        if (requestCode >= 0) waitingForResult = true;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        closePageHandler.removeCallbacksAndMessages(null);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (PlaybackStore.enabled(this)) closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
+    }
+
+    /** Music plays on in its own process; the page and its renderer would only take up memory. */
+    private void closePageIfUnneeded() {
+        // A picker on top still needs this screen for its answer, and a download its process.
+        boolean needed = pageNeeded || waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE;
+        if (playbackActive && musicNeedsNoPage && !needed) finish();
+        else closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == CALL_PERMISSION_REQUEST && webView != null) webView.evaluateJavascript(
+                "window.onAndroidCallPermission && window.onAndroidCallPermission()", null);
     }
 
     @Override
@@ -192,6 +253,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        waitingForResult = false;
         if (requestCode == DOWNLOAD_DESTINATION_REQUEST) {
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 notifyDownloadReady("已取消保存文件。");
@@ -839,6 +901,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        closePageHandler.removeCallbacksAndMessages(null);
+        openScreens--;
         folderExecutor.shutdownNow();
         audioExecutor.shutdownNow();
         artworkExecutor.shutdownNow();
@@ -866,12 +930,18 @@ public final class MainActivity extends Activity {
             webView.destroy();
             webView = null;
         }
-        stopService(new Intent(this, MusicPlaybackService.class));
+        if (!musicNeedsNoPage) stopService(new Intent(this, MusicPlaybackService.class));
         if (mediaReceiverRegistered) {
             try { unregisterReceiver(mediaCommandReceiver); } catch (IllegalArgumentException ignored) { }
             mediaReceiverRegistered = false;
         }
         super.onDestroy();
+        // The WebView library and its renderer stay in memory for as long as this process lives.
+        if (musicNeedsNoPage && isFinishing() && DownloadService.tracker(this).phase() == DownloadTracker.Phase.IDLE) {
+            closePageHandler.postDelayed(() -> {
+                if (openScreens == 0) android.os.Process.killProcess(android.os.Process.myPid());
+            }, 1000);
+        }
     }
 
     @Override

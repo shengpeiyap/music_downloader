@@ -128,7 +128,13 @@ function persistAndroidPlayback(force = false) {
 }
 
 function tryRestoreSavedPlayback() {
-  const state = pendingSavedPlayback;
+  let state = pendingSavedPlayback;
+  let native = null;
+  if (state && nativePlayer && localTracks.length) {
+    // The player went on while the page was closed, so it knows better than the page's own notes.
+    try { native = JSON.parse(AndroidMusic.nativePlaybackState() || 'null'); } catch (_) {}
+    if (native) state = {...state, uri: native.uri, mode: native.mode};
+  }
   if (!state || restoringSavedPlayback) return;
   const idx = state.uri ? localTracks.findIndex(track => localTrackKey(track) === state.uri) : -1;
   const savedQueue = Array.isArray(state.queue) ? state.queue : [];
@@ -146,7 +152,7 @@ function tryRestoreSavedPlayback() {
   updatePlaybackOrder(idx >= 0 ? localTracks[idx] : playbackQueue[0]);
   pendingSavedPlayback = null;
   if (idx >= 0) {
-    const saved = {uri: state.uri, position: Number(state.position) || 0, wasPlaying: !!state.wasPlaying};
+    const saved = {uri: state.uri, position: Number(state.position) || 0, wasPlaying: !!state.wasPlaying, native};
     if (localTracks[idx].contentUri && window.AndroidMusic) window.pendingAudioResume = saved;
     else window.pendingLocalAudioResume = saved;
     playLocalTrack(idx, true);
@@ -591,6 +597,7 @@ window.onAndroidAudioReady = (idx, contentUri, fileUri, error, artworkData) => {
     updateMiniPlayer();
     renderLocalPlaylist($('searchLocal').value);
   }
+  if (nativePlayer && nativePlayer.active) return;
   const player = $('localAudioPlayer');
   setPlayerSource(player, fileUri);
   const resume = window.pendingAudioResume && window.pendingAudioResume.uri === contentUri ? window.pendingAudioResume : null;
@@ -784,7 +791,8 @@ function updatePlaylistTrackItem(idx) {
 
 $('searchLocal').addEventListener('input', (e) => { renderLocalPlaylist(e.target.value); persistAndroidPlayback(true); });
 
-function playLocalTrack(idx, keepQueue = false) {
+// alreadyPlaying: the Android player moved on by itself, the page only has to show the song.
+function playLocalTrack(idx, keepQueue = false, alreadyPlaying = false) {
   if (idx < 0 || idx >= localTracks.length) return;
   if (!playbackQueue.includes(localTracks[idx])) {
     const visible = displayedTrackIndices.map(index => localTracks[index]).filter(Boolean);
@@ -800,7 +808,7 @@ function playLocalTrack(idx, keepQueue = false) {
     AndroidMusic.releaseAudio(previousTrack.contentUri);
     previousTrack.androidCachedUrl = null;
   }
-  player.pause();
+  if (!nativePlayer || !nativePlayer.active) player.pause();
   currentTrackIdx = idx;
   const track = localTracks[idx];
 
@@ -816,8 +824,15 @@ function playLocalTrack(idx, keepQueue = false) {
   if (track.contentUri && window.AndroidMusic) {
     $('androidScopeNote').textContent = '正在从文件夹读取音频…';
     $('androidScopeNote').style.display = 'block';
-    AndroidMusic.loadAudio(track.contentUri, idx);
+    if (nativePlayer && !alreadyPlaying) {
+      const resume = window.pendingAudioResume && window.pendingAudioResume.uri === track.contentUri ? window.pendingAudioResume : null;
+      window.pendingAudioResume = null;
+      if (resume) nativePlayer.restore(track.contentUri, resume.native || {position: resume.position, playing: false});
+      else nativePlayer.start(track.contentUri);
+    }
+    AndroidMusic.loadAudio(track.contentUri, idx);  // with native playback only for cover and lyrics
   } else {
+    if (nativePlayer) nativePlayer.release();
     if (track.streamUrl) setPlayerSource(player, track.streamUrl);
     else {
       track.objectUrl = URL.createObjectURL(track.file);
@@ -845,7 +860,7 @@ function playLocalTrack(idx, keepQueue = false) {
   renderQueue();
   renderLocalLyrics(track.lrc);
   syncPlayerControls();
-  if (document.body.classList.contains('android-app')) showAndroidLocalTab('player');
+  if (document.body.classList.contains('android-app') && !alreadyPlaying) showAndroidLocalTab('player');
   persistAndroidPlayback(true);
 }
 
@@ -997,6 +1012,10 @@ window.syncDiscordPresence = async function(force = false) {
 
 function syncAndroidMediaSession(force = false) {
   if (!window.AndroidMusic || typeof AndroidMusic.updatePlayback !== 'function') return;
+  if (nativePlayer && (nativePlayer.active || currentTrackIdx < 0)) {
+    if (force) nativePlayer.syncQueue();
+    return;  // the player shows its own notification
+  }
   const now = Date.now();
   if (!force && now - lastMediaSessionUpdate < 900) return;
   lastMediaSessionUpdate = now;
@@ -1093,6 +1112,7 @@ function renderQueue() {
   }).join('') || '<div style="color:var(--muted);text-align:center;padding:30px">' + ui('播放列表为空') + '</div>';
   // Queue rows load embedded covers lazily, like library rows, as they scroll into view.
   observeLibraryArtwork($('queueList'));
+  if (nativePlayer) nativePlayer.syncQueue();
 }
 
 
