@@ -1,0 +1,256 @@
+<!doctype html>
+<!-- Static mockup for docs/android-native-ui.md. Not part of the app: nothing loads or packages it. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MusicDesk 手机原生界面示意图</title>
+<style>
+/* Colours are the ones of web/styles.css. */
+:root{color-scheme:dark;--bg:#0c0f0d;--panel:#151a17;--raised:#202321;--line:#29332c;--muted:#9ba89e;--green:#b8f36b;--on-green:#17200f;--text:#f3f6f1;--bar:#101512}
+*{box-sizing:border-box}
+body{margin:0;background:#050706;color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei","Noto Sans SC",sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0}
+svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.solid{fill:currentColor;stroke:none}
+header.page{max-width:1240px;margin:0 auto;padding:32px 24px 8px}
+header.page h1{margin:0 0 8px;font-size:24px}
+header.page p{margin:0;color:var(--muted);max-width:70ch}
+.board{max-width:1240px;margin:0 auto;padding:24px;display:grid;grid-template-columns:repeat(auto-fill,360px);gap:40px 28px;justify-content:center}
+figure{margin:0;width:360px}
+figcaption{margin:0 4px 12px}
+figcaption b{display:block;font-size:16px}
+figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
+/* 360 x 780: a common phone size in dp. */
+.phone{position:relative;width:360px;height:780px;overflow:hidden;border-radius:28px;outline:1px solid #38433b;background:radial-gradient(ellipse at 80% 0%,#21301d 0,transparent 34%),var(--bg);display:flex;flex-direction:column}
+.status{flex:none;height:32px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted)}
+.status i{width:20px;height:10px;border:1px solid currentColor;border-radius:3px}
+.grow{flex:1;min-height:0;overflow:hidden}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.top{flex:none;height:56px;padding:0 4px 0 16px;display:flex;align-items:center}
+.top h2{flex:1;margin:0;font-size:24px;line-height:1.2}
+.icon{width:48px;height:48px;display:flex;align-items:center;justify-content:center;flex:none}
+.search{flex:none;height:48px;margin:0 16px;padding:0 14px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--muted)}
+.search svg{width:20px;height:20px}
+.chips{flex:none;display:flex;gap:8px;padding:4px 16px;overflow:hidden}
+.chips button{height:48px;display:flex;align-items:center}
+.chips span{padding:6px 13px;border-radius:10px;background:#232c25;color:var(--muted);font-size:14px;white-space:nowrap}
+.chips .on span{background:var(--green);color:var(--on-green);font-weight:700}
+.summary{flex:none;height:48px;padding:0 8px 0 16px;display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px}
+.summary button{height:48px;padding:0 8px;display:flex;align-items:center;gap:6px;color:var(--green);font-weight:600}
+.summary svg{width:18px;height:18px}
+.row{height:64px;padding:0 4px 0 16px;display:flex;align-items:center;gap:12px}
+.row.now{background:#182413}
+.row.now strong{color:var(--green)}
+.row div.t{flex:1;min-width:0}
+.row strong,.row small{display:block}
+.row strong{font-size:16px;font-weight:600;line-height:1.35}
+.row small{color:var(--muted);font-size:14px;line-height:1.35}
+.row .icon{color:var(--muted)}
+
+/* Neutral placeholder art: a note on a flat tint. */
+.art{flex:none;width:48px;height:48px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#29332c;color:#7f8f84}
+.art.b{background:#2b3034}.art.c{background:#33302a}.art.d{background:#2a3331}
+.art.big{width:296px;height:296px;border-radius:16px}
+.art.big svg{width:96px;height:96px;stroke-width:1.2}
+
+.mini{flex:none;height:64px;margin:0 8px 8px;padding:0 4px 0 8px;display:flex;align-items:center;gap:10px;position:relative;overflow:hidden;border:1px solid #39413b;border-radius:14px;background:var(--raised)}
+.mini .t{flex:1;min-width:0}
+.mini strong,.mini small{display:block;line-height:1.35}
+.mini strong{font-size:15px}.mini small{font-size:13px;color:var(--muted)}
+.mini u{position:absolute;left:0;bottom:0;height:2px;width:38%;background:var(--green)}
+.nav{flex:none;height:72px;display:flex;border-top:1px solid var(--line);background:var(--bar)}
+.nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;color:var(--muted)}
+.nav svg{width:56px;height:30px;padding:3px 0;border-radius:15px}
+.nav .on{color:var(--green)}
+.nav .on svg{background:#b8f36b29}
+.gesture{flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:var(--bar)}
+.gesture::after{content:"";width:108px;height:4px;border-radius:2px;background:#5c675f}
+.plain .gesture,.gesture.clear{background:transparent}
+
+.tabs{flex:none;height:56px;padding:0 4px;display:flex;align-items:center;justify-content:space-between}
+.tabs div{display:flex}
+.tabs div button{height:48px;padding:0 16px;color:var(--muted);font-weight:600;display:flex;align-items:center}
+.tabs .on{color:var(--green)}
+.tabs .on span{box-shadow:0 2px 0 var(--green)}
+.song{flex:1;min-height:0;padding:56px 32px 0;display:flex;flex-direction:column}
+.name{display:flex;align-items:flex-start;gap:4px;margin:20px -12px 0 0}
+.name>div{flex:1;min-width:0}
+.name h3{margin:0;font-size:22px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.name p{margin:4px 0 0;color:var(--muted)}
+.liked{color:var(--green)}
+.controls{flex:none;padding:0 20px 20px}
+.seek{height:48px;display:flex;align-items:center}
+.seek::before{content:"";flex:38;height:4px;border-radius:2px;background:var(--green)}
+.seek i{width:16px;height:16px;border-radius:50%;background:var(--green)}
+.seek::after{content:"";flex:62;height:4px;border-radius:2px;background:#3a463f}
+.times{display:flex;justify-content:space-between;margin-top:-10px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.keys{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.keys .icon{width:56px;height:56px}
+.keys .icon svg{width:28px;height:28px}
+.keys .play{width:72px;height:72px;border-radius:50%;background:var(--green);color:var(--on-green)}
+.keys .play svg{width:34px;height:34px}
+
+.lyrics{flex:1;min-height:0;overflow:hidden;padding:0 16px}
+.lyrics p{margin:0;min-height:48px;padding:9px 12px;color:var(--muted);font-size:18px;line-height:1.45}
+.lyrics p em{display:block;font-style:normal;font-size:15px}
+.lyrics p.on{color:var(--green);font-size:22px;font-weight:700}
+.lyrics p.on em{font-size:16px;font-weight:500;color:#d5e6bf}
+.nowline{flex:none;height:56px;padding:0 28px;display:flex;align-items:center;gap:12px}
+.nowline .art{width:40px;height:40px}
+.nowline strong,.nowline small{display:block;line-height:1.35}
+.nowline small{color:var(--muted);font-size:14px}
+
+.shade{position:absolute;inset:0;background:#0009;display:flex;align-items:flex-end}
+.sheet{width:100%;height:632px;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--raised);border-top:1px solid #3a403b}
+.grab{flex:none;height:24px;display:flex;align-items:center;justify-content:center}
+.grab::after{content:"";width:42px;height:5px;border-radius:3px;background:#626963}
+.sheet h3{margin:0;font-size:20px;flex:1}
+.sheet .head{flex:none;height:52px;padding:0 8px 0 16px;display:flex;align-items:center}
+.sheet .text{height:48px;padding:0 12px;color:var(--green);font-weight:600}
+.sheet .row.now{background:#26351c}
+
+.empty{flex:1;padding:0 32px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.empty .art{width:96px;height:96px;border-radius:24px}
+.empty .art svg{width:44px;height:44px}
+.empty h3{margin:20px 0 6px;font-size:20px}
+.empty p{margin:0 0 24px;color:var(--muted)}
+.primary{height:52px;padding:0 24px;border-radius:12px;background:var(--green);color:var(--on-green);font-weight:700}
+.quiet{height:48px;margin-top:8px;padding:0 16px;color:var(--green);font-weight:600}
+@media(max-width:420px){.board{grid-template-columns:360px;padding:16px 0}header.page{padding:20px 16px 0}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="note" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.500" cy="16" r="2.500"/></symbol>
+<symbol id="more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.700"/><circle cx="12" cy="12" r="1.700"/><circle cx="12" cy="19" r="1.700"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4.500v15l12.500-7.500z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M5 5v14l10.500-7zM17 5h2.500v14H17z"/></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="M19 5v14L8.500 12zM4.500 5H7v14H4.500z"/></symbol>
+<symbol id="repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></symbol>
+<symbol id="queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h10M17.500 13.500v6l4.500-3z"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="heart" viewBox="0 0 24 24"><path d="M12 20.500S3.500 15.500 3.500 9.300A4.600 4.600 0 0 1 12 6.800a4.600 4.600 0 0 1 8.500 2.500c0 6.200-8.500 11.200-8.500 11.200z"/></symbol>
+<symbol id="t-lib" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.500v7l6-3.500z"/></symbol>
+<symbol id="t-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></symbol>
+<symbol id="t-edit" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="t-set" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/></symbol>
+</defs></svg>
+
+<header class="page">
+<h1>MusicDesk 手机原生界面示意图</h1>
+<p>静态示意图，按钮不能点。尺寸为 360 × 780，歌名、歌手和歌词都是虚构的，封面是占位图。说明见 docs/android-native-ui.md。</p>
+</header>
+
+<main class="board">
+
+<figure>
+<figcaption><b>1 曲库</b><span>打开 App 看到的第一屏。底部是迷你播放器和导航。</span></figcaption>
+<div class="phone" id="library">
+<div class="status"><span>9:41</span><i></i></div>
+<div class="top"><h2>曲库</h2><button class="icon" aria-label="添加音乐"><svg><use href="#plus"/></svg></button></div>
+<div class="search"><svg><use href="#find"/></svg>搜索歌名、歌手、专辑</div>
+<div class="chips"><button class="on"><span>歌曲</span></button><button><span>歌手</span></button><button><span>专辑</span></button><button><span>文件夹</span></button><button><span>收藏</span></button></div>
+<div class="summary"><span>286 首</span><button><svg class="solid"><use href="#play"/></svg>播放全部</button></div>
+<div class="grow">
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">半夜的便利店</strong><small class="cut">纸飞机乐队 · 路灯</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row now"><div class="art"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">海边的第七个夏天</strong><small class="cut">林小满 · 潮汐日记</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art c"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">如果明天下雨我们就把整座城市的伞都借给云朵（现场完整版）</strong><small class="cut">纸飞机乐队 feat. 很长很长名字的合作歌手与弦乐团 · 雨季</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art d"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">山谷来信</strong><small class="cut">北窗 · 未知专辑</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">夜航 2</strong><small class="cut">北窗 · 夜航</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">夜航 10</strong><small class="cut">北窗 · 夜航</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+</div>
+<div class="mini"><div class="art"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">海边的第七个夏天</strong><small class="cut">林小满</small></div><button class="icon" aria-label="暂停"><svg class="solid"><use href="#pause"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button><u></u></div>
+<div class="nav"><button class="on"><svg><use href="#t-lib"/></svg>播放</button><button><svg><use href="#t-down"/></svg>下载</button><button><svg><use href="#t-edit"/></svg>编辑</button><button><svg><use href="#t-set"/></svg>设置</button></div>
+<div class="gesture"></div>
+</div>
+</figure>
+
+<figure>
+<figcaption><b>2 正在播放</b><span>点迷你播放器打开；向下箭头或返回键收起。</span></figcaption>
+<div class="phone" id="player">
+<div class="status"><span>9:41</span><i></i></div>
+<div class="tabs"><button class="icon" aria-label="收起"><svg><use href="#down"/></svg></button><div><button class="on"><span>歌曲</span></button><button><span>歌词</span></button></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="song"><div class="art big"><svg><use href="#note"/></svg></div>
+<div class="name"><div><h3>海边的第七个夏天</h3><p class="cut">林小满 · 潮汐日记</p></div><button class="icon liked" aria-label="取消收藏"><svg style="fill:currentColor"><use href="#heart"/></svg></button></div></div>
+<div class="controls"><div class="seek"><i></i></div><div class="times"><span>1:32</span><span>4:03</span></div>
+<div class="keys"><button class="icon" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="暂停"><svg class="solid"><use href="#pause"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
+<div class="gesture clear"></div>
+</div>
+</figure>
+
+<figure>
+<figcaption><b>3 正在播放：长歌名</b><span>歌名最多两行，歌手一行，超出用省略号；按钮位置不变。</span></figcaption>
+<div class="phone" id="player-long">
+<div class="status"><span>9:41</span><i></i></div>
+<div class="tabs"><button class="icon" aria-label="收起"><svg><use href="#down"/></svg></button><div><button class="on"><span>歌曲</span></button><button><span>歌词</span></button></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="song"><div class="art big c"><svg><use href="#note"/></svg></div>
+<div class="name"><div><h3>如果明天下雨我们就把整座城市的伞都借给云朵（现场完整版）</h3><p class="cut">纸飞机乐队 feat. 很长很长名字的合作歌手与弦乐团 · 雨季</p></div><button class="icon" aria-label="收藏歌曲"><svg><use href="#heart"/></svg></button></div></div>
+<div class="controls"><div class="seek"><i></i></div><div class="times"><span>2:41</span><span>7:05</span></div>
+<div class="keys"><button class="icon" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="播放"><svg class="solid"><use href="#play"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
+<div class="gesture clear"></div>
+</div>
+</figure>
+
+<figure>
+<figcaption><b>4 歌词（双语）</b><span>当前句放大变色，译文在下面一行；点一句就跳到那里。</span></figcaption>
+<div class="phone" id="lyrics">
+<div class="status"><span>9:41</span><i></i></div>
+<div class="tabs"><button class="icon" aria-label="收起"><svg><use href="#down"/></svg></button><div><button><span>歌曲</span></button><button class="on"><span>歌词</span></button></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="nowline"><div class="art"><svg><use href="#note"/></svg></div><div style="min-width:0"><strong class="cut">海边的第七个夏天</strong><small class="cut">林小满</small></div></div>
+<div class="lyrics">
+<p>The ferry leaves at half past nine<em>渡船在九点半离开</em></p>
+<p>I left my watch beside the door<em>我把手表留在门边</em></p>
+<p class="on">Seven summers by the water<em>在水边的第七个夏天</em></p>
+<p>And the tide still knows my name<em>潮水还记得我的名字</em></p>
+<p>Paper boats along the harbour<em>港口漂着一排纸船</em></p>
+<p>None of them will sail the same<em>没有哪一只走同样的路</em></p>
+</div>
+<div class="controls"><div class="seek"><i></i></div><div class="times"><span>1:32</span><span>4:03</span></div>
+<div class="keys"><button class="icon" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="暂停"><svg class="solid"><use href="#pause"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
+<div class="gesture clear"></div>
+</div>
+</figure>
+
+<figure>
+<figcaption><b>5 播放队列</b><span>从底部弹出，向下拖或返回键关闭。按实际播放顺序排列。</span></figcaption>
+<div class="phone" id="queue-screen">
+<div class="status"><span>9:41</span><i></i></div>
+<div class="tabs"><button class="icon" aria-label="收起"><svg><use href="#down"/></svg></button><div><button class="on"><span>歌曲</span></button><button><span>歌词</span></button></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="song"><div class="art big"><svg><use href="#note"/></svg></div></div>
+<div class="shade"><div class="sheet">
+<div class="grab"></div>
+<div class="head"><h3>播放队列（24 首）</h3><button class="text">清空</button></div>
+<div class="grow">
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">半夜的便利店</strong><small class="cut">纸飞机乐队</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row now"><div class="art"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">海边的第七个夏天</strong><small class="cut">正在播放 · 林小满</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art c"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">如果明天下雨我们就把整座城市的伞都借给云朵（现场完整版）</strong><small class="cut">纸飞机乐队 feat. 很长很长名字的合作歌手与弦乐团</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art d"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">山谷来信</strong><small class="cut">北窗</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">夜航 2</strong><small class="cut">北窗</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">夜航 10</strong><small class="cut">北窗</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art c"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">旧收音机</strong><small class="cut">午后三点</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+<div class="row"><div class="art d"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">云的背面</strong><small class="cut">午后三点</small></div><button class="icon" aria-label="更多操作"><svg class="solid"><use href="#more"/></svg></button></div>
+</div>
+<div class="gesture clear"></div>
+</div></div>
+</div>
+</figure>
+
+<figure>
+<figcaption><b>6 空曲库</b><span>第一次打开。没有歌时不显示搜索、分类和迷你播放器。</span></figcaption>
+<div class="phone" id="empty">
+<div class="status"><span>9:41</span><i></i></div>
+<div class="top"><h2>曲库</h2></div>
+<div class="empty"><div class="art"><svg><use href="#note"/></svg></div><h3>还没有音乐</h3><p>选择手机里放音乐的文件夹，MusicDesk 只读取你选的文件夹。</p><button class="primary">选择音乐文件夹</button><button class="quiet">去下载歌曲</button></div>
+<div class="nav"><button class="on"><svg><use href="#t-lib"/></svg>播放</button><button><svg><use href="#t-down"/></svg>下载</button><button><svg><use href="#t-edit"/></svg>编辑</button><button><svg><use href="#t-set"/></svg>设置</button></div>
+<div class="gesture"></div>
+</div>
+</figure>
+
+</main>
+</body>
+</html>
