@@ -41,4 +41,22 @@ function setup(names, current, paused) {
   gone(['a']);
   assert.deepEqual([state().tracks, state().current, player.loads], [['b'], null, 1]);
 }
-console.log('android library checks passed');
+
+
+{ // Songs of the phone's folders are hidden for good; everything else only leaves the list.
+  const track = {contentUri: 'uri', title: 'Song'};
+  const run = (bridge, item, answer) => {
+    const calls = [], note = {textContent: ''}, keys = new Set(), window = {};
+    const AndroidMusic = bridge ? {hideSong: uri => { calls.push(`hide ${uri}`); return answer; }} : undefined;
+    if (AndroidMusic) window.AndroidMusic = AndroidMusic;
+    new Function('window', 'AndroidMusic', 'localTracks', '$', 'ui', 'showAndroidNotice', 'hiddenTrackKeys', 'refreshAndroidHiddenSongs', 'removeLocalTrack',
+      `${code.match(/^function canHideTrack.*$/m)[0]}\n${pick('function hideOrRemoveTrack(')}\nhideOrRemoveTrack(0);`)(
+      window, AndroidMusic, [item], () => note, text => text, () => {}, keys, () => {}, () => calls.push('remove'));
+    return {calls, note: note.textContent, keys: [...keys]};
+  };
+  assert.deepEqual(run(true, track, 'true'), {calls: ['hide uri', 'remove'], note: '已隐藏“Song”。可以在“设置 → 曲库与权限”里恢复。', keys: ['uri']});
+  assert.deepEqual(run(true, track, 'false').calls, ['hide uri'], 'a song stays when hiding could not be saved');
+  assert.deepEqual(run(true, {title: 'picked file'}, 'true').calls, ['remove']);
+  assert.deepEqual(run(false, track).calls, ['remove']);
+}
+console.log('hidden song checks passed');

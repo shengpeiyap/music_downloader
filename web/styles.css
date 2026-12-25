@@ -17,6 +17,9 @@ main{max-width:1000px;margin:auto;padding:40px 24px 80px}
 .settings-row button{flex:none;margin:0;padding:7px 10px;font-size:12px}
 .settings-folder-actions{display:flex;flex:none;gap:6px}
 .settings-folder-list{margin:8px 0}
+.hidden-songs-list{max-height:40vh;overflow-y:auto}
+.hidden-song-name{min-width:0}
+.hidden-song-name strong,.hidden-song-name div{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .settings-about{color:var(--muted);font-size:13px}
 .settings-about a{color:var(--green)}
 body.android-app .android-only-tab{display:block!important}

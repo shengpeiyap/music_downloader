@@ -452,6 +452,15 @@
       <p class="hint">MusicDesk 仅访问你选择的文件夹。撤销授权后，下次启动将不再自动载入该文件夹；当前已载入的曲目会保留到本次使用结束。</p>
       <button id="addAndroidFolderBtn" type="button">添加音乐文件夹</button>
       <div id="androidSettingsFolders" class="settings-folder-list"><p class="status">正在读取已授权文件夹…</p></div>
+      <details id="androidHiddenSongs" class="acc" hidden>
+        <summary id="hiddenSongsSummary">已隐藏的歌曲</summary>
+        <div class="acc-body">
+          <p class="settings-about">文件还在手机里，只是不在曲库显示。文件不在时，恢复后也不会出现。</p>
+          <button id="restoreAllSongsBtn" type="button" class="lrc-btn">全部恢复</button>
+          <div id="hiddenSongsList" class="hidden-songs-list"></div>
+          <p id="hiddenSongsStatus" class="status" aria-live="polite"></p>
+        </div>
+      </details>
       <div class="settings-row"><div><strong>通知权限</strong><div id="notificationPermissionStatus" class="settings-about">正在检查…</div></div><button id="manageNotificationBtn" type="button">管理</button></div>
       <div class="settings-row"><div><strong>系统应用权限</strong><div class="settings-about">在 Android 系统设置中查看和管理</div></div><button id="manageAppPermissionsBtn" class="lrc-btn" type="button">打开系统设置</button></div>
     </section>

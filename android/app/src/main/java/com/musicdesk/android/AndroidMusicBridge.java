@@ -244,6 +244,27 @@ final class AndroidMusicBridge {
         return "true";
     }
 
+    /** Keeps a song out of the library for good, until it is restored; the file itself is not touched. */
+    @JavascriptInterface
+    public String hideSong(String uri) { return String.valueOf(LibraryStore.get(host).hide(uri)); }
+
+    @JavascriptInterface
+    public String getHiddenSongs() { return LibraryStore.get(host).hidden().toString(); }
+
+    /** The restored songs come back through onAndroidFolderPicked, like newly found ones. */
+    @JavascriptInterface
+    public String restoreHiddenSongs(String urisJson) {
+        List<String> uris = new ArrayList<>();
+        try {
+            JSONArray values = new JSONArray(urisJson);
+            for (int i = 0; i < values.length(); i++) uris.add(values.getString(i));
+        } catch (org.json.JSONException invalid) { return "false"; }
+        JSONArray songs = LibraryStore.get(host).unhide(uris);
+        if (songs == null) return "false";
+        if (songs.length() > 0) host.publishTrackChunks(songs, true);
+        return "true";
+    }
+
     @JavascriptInterface
     public void checkForUpdates() {
         host.updateExecutor.execute(() -> {
