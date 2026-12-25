@@ -568,6 +568,34 @@ window.onAndroidFolderPicked = (raw, isFinal = true, wasCapped = false) => {
   if (isFinal) tryRestoreSavedPlayback();
 };
 
+// The phone found that these files do not exist any more. A song that is just playing stays until the
+// app is opened again: the player still has its file, and the music must not stop because of a scan.
+window.onAndroidSongsGone = uris => {
+  const gone = new Set(uris);
+  const player = $('localAudioPlayer');
+  const current = localTracks[currentTrackIdx];
+  if (current && gone.has(current.contentUri)) {
+    if (!player.paused) gone.delete(current.contentUri);
+    else {
+      player.removeAttribute('src');
+      player.load();
+      showNoTrack();
+    }
+  }
+  const keep = track => !gone.has(track.contentUri);
+  if (localTracks.every(keep)) return;
+  const playing = localTracks[currentTrackIdx];
+  localTracks = localTracks.filter(keep);
+  playbackQueue = playbackQueue.filter(keep);
+  playbackOrder = playbackOrder.filter(keep);
+  currentTrackIdx = playing ? localTracks.indexOf(playing) : -1;
+  renderLocalPlaylist($('searchLocal').value);
+  renderQueue();
+  syncPlayerControls();
+  updateMiniPlayer();
+  persistAndroidPlayback(true);
+};
+
 // The Android app serves cached tracks from this https path with CORS headers. Requesting them
 // as CORS lets Web Audio (the equalizer) process them; file:// media would be silenced.
 const ANDROID_MEDIA_PREFIX = 'https://appassets.androidplatform.net/musicdesk-audio/';
@@ -864,6 +892,15 @@ function playLocalTrack(idx, keepQueue = false, alreadyPlaying = false) {
   persistAndroidPlayback(true);
 }
 
+function showNoTrack() {
+  currentTrackIdx = -1;
+  $('nowTitle').textContent = '未选择歌曲';
+  $('nowArtist').textContent = '本地音乐离线播放器';
+  $('nowCover').src = DEFAULT_COVER;
+  parsedLocalLyrics = [];
+  renderPlainLyrics($('localLrcContainer'), '', '歌词准备就绪');
+}
+
 function removeLocalTrack(idx) {
   if (idx < 0 || idx >= localTracks.length) return;
   const wasCurrent = idx === currentTrackIdx;
@@ -879,13 +916,7 @@ function removeLocalTrack(idx) {
     player.load();
     currentTrackIdx = -1;
     if (localTracks.length) playLocalTrack(Math.min(idx, localTracks.length - 1));
-    else {
-      $('nowTitle').textContent = '未选择歌曲';
-      $('nowArtist').textContent = '本地音乐离线播放器';
-      $('nowCover').src = DEFAULT_COVER;
-      parsedLocalLyrics = [];
-      renderPlainLyrics($('localLrcContainer'), '', '歌词准备就绪');
-    }
+    else showNoTrack();
   } else if (idx < currentTrackIdx) {
     currentTrackIdx--;
   }

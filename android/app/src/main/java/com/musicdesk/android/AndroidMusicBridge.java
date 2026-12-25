@@ -5,7 +5,6 @@ import android.content.Intent;
 import java.util.List;
 import java.util.ArrayList;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -23,7 +22,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.UUID;
-import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -220,21 +218,15 @@ final class AndroidMusicBridge {
     @JavascriptInterface
     public String getSavedFolders() {
         JSONArray folders = new JSONArray();
-        SharedPreferences preferences = host.getSharedPreferences(MainActivity.PREFS_NAME, host.MODE_PRIVATE);
-        Set<String> saved = new HashSet<>(preferences.getStringSet(MainActivity.PREF_SAVED_FOLDERS, new HashSet<>()));
-        Set<String> granted = new HashSet<>();
-        for (android.content.UriPermission permission : host.getContentResolver().getPersistedUriPermissions()) {
-            if (permission.isReadPermission()) granted.add(permission.getUri().toString());
-        }
-        for (String value : saved) {
-            Uri tree = Uri.parse(value);
-            String documentId = DocumentsContract.getTreeDocumentId(tree);
+        LibraryStore library = LibraryStore.get(host);
+        for (String value : library.savedFolders()) {
+            String documentId = DocumentsContract.getTreeDocumentId(Uri.parse(value));
             String path = documentId == null ? "" : documentId.replaceFirst("^[^:]+:", "");
             JSONObject item = new JSONObject();
             try {
                 item.put("uri", value);
                 item.put("name", path.isEmpty() ? documentId : path);
-                item.put("authorized", granted.contains(value));
+                item.put("authorized", library.isReadable(value));
                 folders.put(item);
             } catch (org.json.JSONException ignored) { }
         }
@@ -242,35 +234,13 @@ final class AndroidMusicBridge {
     }
 
     @JavascriptInterface
-    public String removeSavedFolder(String value) {
-        SharedPreferences preferences = host.getSharedPreferences(MainActivity.PREFS_NAME, host.MODE_PRIVATE);
-        Set<String> saved = new HashSet<>(preferences.getStringSet(MainActivity.PREF_SAVED_FOLDERS, new HashSet<>()));
-        if (!saved.remove(value)) return "false";
-        preferences.edit().putStringSet(MainActivity.PREF_SAVED_FOLDERS, saved).apply();
-        Uri tree = Uri.parse(value);
-        for (android.content.UriPermission permission : host.getContentResolver().getPersistedUriPermissions()) {
-            if (permission.getUri().equals(tree)) {
-                int flags = (permission.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
-                        | (permission.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
-                try { if (flags != 0) host.getContentResolver().releasePersistableUriPermission(tree, flags); }
-                catch (SecurityException ignored) { }
-            }
-        }
-        return "true";
-    }
+    public String removeSavedFolder(String value) { return String.valueOf(LibraryStore.get(host).forgetFolder(value)); }
 
     @JavascriptInterface
     public String rescanSavedFolder(String value) {
-        Set<String> saved = new HashSet<>(host.getSharedPreferences(MainActivity.PREFS_NAME, host.MODE_PRIVATE)
-                .getStringSet(MainActivity.PREF_SAVED_FOLDERS, new HashSet<>()));
-        if (!saved.contains(value)) return "false";
-        Uri tree = Uri.parse(value);
-        boolean authorized = false;
-        for (android.content.UriPermission permission : host.getContentResolver().getPersistedUriPermissions()) {
-            if (permission.getUri().equals(tree) && permission.isReadPermission()) authorized = true;
-        }
-        if (!authorized) return "false";
-        host.scanFolderAsync(tree);
+        LibraryStore library = LibraryStore.get(host);
+        if (!library.savedFolders().contains(value) || !library.isReadable(value)) return "false";
+        host.scanFolderAsync(Uri.parse(value));
         return "true";
     }
 
@@ -330,24 +300,24 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public void restoreFolders() {
-        SharedPreferences preferences = host.getSharedPreferences(MainActivity.PREFS_NAME, host.MODE_PRIVATE);
-        Set<String> saved = new HashSet<>(preferences.getStringSet(MainActivity.PREF_SAVED_FOLDERS, new HashSet<>()));
+        LibraryStore library = LibraryStore.get(host);
+        Set<String> saved = library.savedFolders();
         if (saved.isEmpty()) return;
         host.runOnUiThread(() -> {
             if (host.webView != null) host.webView.evaluateJavascript(
                     "document.getElementById('androidScopeNote').textContent='正在恢复上次的曲库…';document.getElementById('androidScopeNote').style.display='block'", null);
         });
         host.folderExecutor.execute(() -> {
-            JSONArray cached = host.readTrackCache();
+            JSONArray cached = library.restore();
             if (cached.length() > 0) host.runOnUiThread(() -> host.publishTrackChunks(cached, true));
             JSONArray refreshed = new JSONArray();
             for (String value : saved) {
-                JSONArray fresh = host.scanTree(Uri.parse(value));
-                host.mergeCachedTracks(fresh);
-                host.saveTrackCache();
-                for (int i = 0; i < fresh.length(); i++) refreshed.put(fresh.optJSONObject(i));
+                LibraryStore.Changes changes = library.scan(Uri.parse(value));
+                host.publishGoneSongs(changes.gone);
+                for (int i = 0; i < changes.songs.length(); i++) refreshed.put(changes.songs.optJSONObject(i));
             }
-            if (refreshed.length() > 0) host.runOnUiThread(() -> host.publishTrackChunks(refreshed, true));
+            // With nothing to show at all, the page still has to learn that the search is over.
+            if (refreshed.length() > 0 || cached.length() == 0) host.runOnUiThread(() -> host.publishTrackChunks(refreshed, true));
         });
     }
 
