@@ -22,10 +22,10 @@
 | 步骤 | 内容 | 状态 |
 |---|---|---|
 | 3a | JS 接口移到 `AndroidMusicBridge.java`，持有 `MainActivity host` 引用 | 已完成 |
-| 3b | 按领域拆成几组协作类：曲库与文件访问、下载与保存、标签与歌词、播放 | 待做 |
-| 3c | 把不依赖 Android API 的纯逻辑抽出来，补 JUnit 测试（参照 `LocalMediaRoutesTest`） | 待做 |
+| 3b | 按领域拆成几组协作类：曲库与文件访问、下载与保存、标签与歌词、播放 | 曲库已完成（`LibraryStore`），其余待做 |
+| 3c | 把不依赖 Android API 的纯逻辑抽出来，补 JUnit 测试（参照 `LocalMediaRoutesTest`） | 曲库已完成（`LibraryScan`、`LibraryIndex`），其余待做 |
 
-- 3b 要连 `MainActivity` 里相关的顶层私有方法一起挪：曲库扫描、保存到文档等由 `onActivityResult` 和 `AndroidMusicBridge` 共用。完成后 `MainActivity` 只负责 WebView 生命周期和接线。
+- 3b 要连 `MainActivity` 里相关的顶层私有方法一起挪：保存到文档等由 `onActivityResult` 和 `AndroidMusicBridge` 共用。完成后 `MainActivity` 只负责 WebView 生命周期和接线。
 - 3c 不要强行拆。`AndroidMusicBridge` 的方法几乎都直接调用 `ContentResolver`、`FFmpegKit`、Chaquopy 等 API，能抽成纯函数的不多。
 - 被别的类调用的字段和方法放宽到包内可见即可，不要改成 `public`。
 - 用脚本提取原文、只给外层引用加前缀，不要逐行手改；漏改的地方编译时会报错。
@@ -38,4 +38,4 @@
 ## 不打算做的
 
 - 不改用前端框架或打包工具（React、Vite 等）。现有页面不需要，还会让 Android 资源和便携版变复杂。
-- 不改用 Kotlin / Jetpack Compose 重写 Android 界面。网页一份两用是本项目的核心设计。
+- 不引入 Kotlin / Jetpack Compose。手机的播放部分会逐步改成原生界面，但用 Java 和系统自带控件；下载和编辑继续用网页。原因、步骤和重新评估的条件见 `docs/android-native-ui.md`。
