@@ -18,6 +18,7 @@ python -m unittest discover -s android/app/src/test/python -v
 node tests/test_android_search_fallback.js
 node tests/test_android_processing_route.js
 node tests/test_android_ui_gates.js
+node tests/test_android_library.js
 node tests/test_library_sort.js
 node tests/test_native_player.js
 node tests/test_friendly_message.js

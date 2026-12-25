@@ -29,7 +29,9 @@
 
 ## 2. 架构与目录
 
-**核心设计：一份网页，两个外壳。** 电脑和手机显示的是同一个 `index.html`。页面用 `window.AndroidMusic` 是否存在来判断运行环境：
+**现在：一份网页，两个外壳。** 电脑和手机显示的是同一个 `index.html`。**已决定的方向**：手机的播放部分（曲库、播放器、队列、歌词）逐步改成安卓原生界面，用 Java 和系统自带控件，不加依赖；电脑端以及手机的下载、编辑继续用网页。步骤和已定事项见 `docs/android-native-ui.md`。
+
+页面用 `window.AndroidMusic` 是否存在来判断运行环境：
 
 - **电脑 / 浏览器**：页面通过 `fetch('/api/...')` 调用本地 Python 服务。
 - **Android**：页面调用 `AndroidMusic.xxx(...)`（Java 的 `@JavascriptInterface`），Java 做完后回调 `window.onAndroidXxx(...)`。
@@ -74,8 +76,11 @@ musicdesk_core/       # ★ 桌面与 Android 共用、不依赖平台的逻辑
 android/app/src/main/
   assets/             # index.html 等的副本（由 tools/sync_android_assets.py 同步，勿手改）
   java/com/musicdesk/android/
-    MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存、曲库扫描；接线 AndroidMusicBridge
-    AndroidMusicBridge.java  # window.AndroidMusic 的全部 50 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存；接线 AndroidMusicBridge
+    AndroidMusicBridge.java  # window.AndroidMusic 的全部 53 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    LibraryStore.java     # 音乐文件夹、曲库缓存和已隐藏的歌曲；整个进程共用一份
+    LibraryScan.java      # 扫描一个文件夹并判断哪些歌已删除；不依赖 Android，可用 JUnit 测试
+    LibraryIndex.java     # 曲库里的歌和隐藏规则；不依赖 Android，可用 JUnit 测试
     DownloadService.java  # 前台下载服务：下载、转码、写标签、通知与取消（见 §3.15）
     DownloadTracker.java  # 下载状态与待保存的成品；不依赖 Android，可用 JUnit 测试
     BatchQueue.java       # 播放列表下载的队列和进度；不依赖 Android，可用 JUnit 测试
@@ -103,6 +108,8 @@ test_app.py           # 桌面与跨端测试（含对页面、Java 源码的结
 tests/                # Node 回归测试（i18n、Android 界面门控等）和批量队列测试
 android/app/src/test/ # Android 的 Python 测试与 Java 单元测试
 docs/design-notes.md  # 各项约定背后的原因、实测数据和踩过的坑
+docs/android-native-ui.md  # 手机原生界面的设计、已定事项和分步计划
+docs/mockups/         # 界面示意图，不打包
 docs/architecture-plan.md  # 拆分大文件的约束和剩余步骤
 docs/release-notes/   # 各版本发行说明
 .github/workflows/    # ci.yml：每个 PR 跑全部测试；release.yml：打包、签名、核对证书、起草 Release
@@ -217,6 +224,12 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 手机上遇到 403 要用同一个客户端重新取链接再试，不要换客户端：手机没有 JS 运行时，其他客户端只会报 403、DRM 或没有格式，还会盖住真正的原因。
 - 先启动 Python 的可能是桥接，也可能是服务，一律通过 `NativeTools.downloader()`。
 
+### 3.16 手机曲库
+
+- “没扫描到”不等于“已删除”。权限失效、读取失败、还在加载、扫描中断或超过 5000 首时，都不能从曲库移除歌曲；判断集中在 `LibraryScan`。
+- “从曲库隐藏”只记在 App 里，不动文件，可以在设置里恢复。真正删除文件是另一个功能（见 `docs/android-native-ui.md`），必须先确认并写明歌名。
+- 曲库文件 `musicdesk-library-index.json` 的格式要能读旧版本。歌曲属于哪个文件夹由地址开头判断，不另存字段。
+
 ---
 
 ## 4. 验证
@@ -228,7 +241,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 9 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 10 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

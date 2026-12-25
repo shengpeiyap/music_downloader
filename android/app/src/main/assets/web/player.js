@@ -36,6 +36,7 @@ let androidNoticeTimer = null;
 let androidView = 'library';
 let androidContentView = 'song';
 let pendingSavedPlayback = null;
+const hiddenTrackKeys = new Set();  // hidden during this visit; a scan that began earlier may still deliver them
 let restoringSavedPlayback = false;
 let lastSavedPlaybackBucket = -1;
 let lastMediaSessionUpdate = 0;
@@ -540,7 +541,7 @@ window.onAndroidFolderPicked = (raw, isFinal = true, wasCapped = false) => {
   let records = [];
   try { records = JSON.parse(raw); } catch (_) {}
   const known = new Set(localTracks.map(localTrackKey));
-  const added = records.filter(record => record && record.uri && !known.has(record.uri)).map(record => ({
+  const added = records.filter(record => record && record.uri && !known.has(record.uri) && !hiddenTrackKeys.has(record.uri)).map(record => ({
     file: null, contentUri: record.uri, title: record.title || record.name || ui('未知标题'),
     artist: record.artist || ui('未知歌手'), album: record.album || ui('未知专辑'),
     cover: null, lrc: '', folderPath: record.folderPath || '已导入文件夹',
@@ -566,6 +567,34 @@ window.onAndroidFolderPicked = (raw, isFinal = true, wasCapped = false) => {
   renderLocalPlaylist($('searchLocal').value);
   syncPlayerControls();
   if (isFinal) tryRestoreSavedPlayback();
+};
+
+// The phone found that these files do not exist any more. A song that is just playing stays until the
+// app is opened again: the player still has its file, and the music must not stop because of a scan.
+window.onAndroidSongsGone = uris => {
+  const gone = new Set(uris);
+  const player = $('localAudioPlayer');
+  const current = localTracks[currentTrackIdx];
+  if (current && gone.has(current.contentUri)) {
+    if (!player.paused) gone.delete(current.contentUri);
+    else {
+      player.removeAttribute('src');
+      player.load();
+      showNoTrack();
+    }
+  }
+  const keep = track => !gone.has(track.contentUri);
+  if (localTracks.every(keep)) return;
+  const playing = localTracks[currentTrackIdx];
+  localTracks = localTracks.filter(keep);
+  playbackQueue = playbackQueue.filter(keep);
+  playbackOrder = playbackOrder.filter(keep);
+  currentTrackIdx = playing ? localTracks.indexOf(playing) : -1;
+  renderLocalPlaylist($('searchLocal').value);
+  renderQueue();
+  syncPlayerControls();
+  updateMiniPlayer();
+  persistAndroidPlayback(true);
 };
 
 // The Android app serves cached tracks from this https path with CORS headers. Requesting them
@@ -864,6 +893,15 @@ function playLocalTrack(idx, keepQueue = false, alreadyPlaying = false) {
   persistAndroidPlayback(true);
 }
 
+function showNoTrack() {
+  currentTrackIdx = -1;
+  $('nowTitle').textContent = '未选择歌曲';
+  $('nowArtist').textContent = '本地音乐离线播放器';
+  $('nowCover').src = DEFAULT_COVER;
+  parsedLocalLyrics = [];
+  renderPlainLyrics($('localLrcContainer'), '', '歌词准备就绪');
+}
+
 function removeLocalTrack(idx) {
   if (idx < 0 || idx >= localTracks.length) return;
   const wasCurrent = idx === currentTrackIdx;
@@ -879,13 +917,7 @@ function removeLocalTrack(idx) {
     player.load();
     currentTrackIdx = -1;
     if (localTracks.length) playLocalTrack(Math.min(idx, localTracks.length - 1));
-    else {
-      $('nowTitle').textContent = '未选择歌曲';
-      $('nowArtist').textContent = '本地音乐离线播放器';
-      $('nowCover').src = DEFAULT_COVER;
-      parsedLocalLyrics = [];
-      renderPlainLyrics($('localLrcContainer'), '', '歌词准备就绪');
-    }
+    else showNoTrack();
   } else if (idx < currentTrackIdx) {
     currentTrackIdx--;
   }
@@ -1123,9 +1155,26 @@ function openTrackMenu(index) {
   trackMenuIndex = index;
   trackMenuOpener = document.activeElement;
   $('trackMenuTitle').textContent = track.title;
+  // Only songs of the phone's music folders can be hidden for good. Elsewhere the list is all there is.
+  $('trackMenuRemove').textContent = ui(canHideTrack(track) ? '从曲库隐藏' : '从列表移除');
   $('trackMenuBackdrop').hidden = false;
   requestAnimationFrame(() => { $('trackMenuSheet').classList.add('open'); $('trackMenuCancel').focus(); });
   if (window.AndroidMusic) AndroidMusic.setQueueOpen(true);
+}
+function canHideTrack(track) { return !!(window.AndroidMusic && AndroidMusic.hideSong && track.contentUri); }
+function hideOrRemoveTrack(index) {
+  const track = localTracks[index];
+  if (!track) return;
+  if (canHideTrack(track)) {
+    const hidden = AndroidMusic.hideSong(track.contentUri) === 'true';
+    $('androidScopeNote').textContent = ui(hidden
+      ? `已隐藏“${track.title}”。可以在“设置 → 曲库与权限”里恢复。` : '无法保存这次更改，歌曲没有隐藏。');
+    showAndroidNotice(4500);
+    if (!hidden) return;
+    hiddenTrackKeys.add(track.contentUri);
+    refreshAndroidHiddenSongs();
+  }
+  removeLocalTrack(index);
 }
 function closeTrackMenu() {
   $('trackMenuSheet').classList.remove('open');
@@ -1137,7 +1186,7 @@ function closeTrackMenu() {
 }
 $('trackMenuCancel').addEventListener('click', closeTrackMenu);
 $('trackMenuBackdrop').addEventListener('click', event => { if (event.target === $('trackMenuBackdrop')) closeTrackMenu(); });
-$('trackMenuRemove').addEventListener('click', () => { const index = trackMenuIndex; closeTrackMenu(); if (index >= 0) removeLocalTrack(index); });
+$('trackMenuRemove').addEventListener('click', () => { const index = trackMenuIndex; closeTrackMenu(); if (index >= 0) hideOrRemoveTrack(index); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('trackMenuBackdrop').hidden) closeTrackMenu(); });
 function openPlayAllChoice() {
   $('playAllBackdrop').hidden = false;

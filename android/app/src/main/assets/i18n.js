@@ -2,7 +2,9 @@
   'use strict';
 
   const translations = {
-    '从列表移除': 'Remove from list',
+    '从列表移除': 'Remove from list', '从曲库隐藏': 'Hide from library', '已隐藏的歌曲': 'Hidden songs', '全部恢复': 'Restore all', '恢复': 'Restore',
+    '文件还在手机里，只是不在曲库显示。文件不在时，恢复后也不会出现。': 'The files are still on the phone; the library just does not show them. A song whose file is gone stays away even after restoring it.',
+    '无法保存这次更改，歌曲没有隐藏。': 'The change could not be saved; the song is not hidden.', '无法保存这次更改，请重试。': 'The change could not be saved. Please try again.',
     '取消': 'Cancel',
     '收起，回到曲库': 'Collapse and return to library',
     '收起': 'Collapse',
@@ -472,7 +474,7 @@
     '没有“电话”权限，手机静音时认不出普通来电。可以在系统设置里允许；MusicDesk 不读取号码和通话记录。': 'Without the Phone permission, ordinary calls go unnoticed while the phone is muted. You can allow it in the system settings; MusicDesk does not read numbers or the call log.',
   });
   const reverse = new Map(Object.entries(translations).map(([zh, en]) => [en, zh]));
-  const protectedSelectors = 'script,style,textarea,input,select,[contenteditable="true"],#lrcContainer,#localLrcContainer,#customLyricsPreview,.track-list,.queue-sheet,.result-info,#nowTitle,#nowArtist,#miniTitle,#miniArtist,#title,#artist';
+  const protectedSelectors = 'script,style,textarea,input,select,[contenteditable="true"],#lrcContainer,#localLrcContainer,#customLyricsPreview,.track-list,.queue-sheet,#hiddenSongsList,.result-info,#nowTitle,#nowArtist,#miniTitle,#miniArtist,#title,#artist';
   const mobileNames = {
     online: { zh: '在线解析与下载', en: 'Online' },
     custom: { zh: '自定义封装与标签编辑', en: 'Custom' },
@@ -497,6 +499,9 @@
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],
       [/^已保存电脑地址 (\S+?)；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。$/, 'Saved computer address $1. After the connection is verified, these tasks run on the computer. Using this phone for now.',
        /^Saved computer address (\S+?)\. After the connection is verified, these tasks run on the computer\. Using this phone for now\.$/, '已保存电脑地址 $1；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。'],
+      [/^已隐藏“(.*)”。可以在“设置 → 曲库与权限”里恢复。$/, 'Hidden: “$1”. You can restore it in Settings → Library & Permissions.',
+       /^Hidden: “(.*)”\. You can restore it in Settings → Library & Permissions\.$/, '已隐藏“$1”。可以在“设置 → 曲库与权限”里恢复。'],
+      [/^已隐藏的歌曲（(\d+) 首）$/, 'Hidden songs ($1)', /^Hidden songs \((\d+)\)$/, '已隐藏的歌曲（$1 首）'],
       [/^共 (\d+) 首，逐首保存为 MP3$/, '$1 tracks, saved one by one as MP3'],
       [/^保存到“(.*)”$/, 'Saving to “$1”'],
       [/^完成：成功 (\d+) 首，失败 (\d+) 首。已保存到“(.*)”。$/, 'Done: $1 succeeded, $2 failed. Saved to “$3”.'],

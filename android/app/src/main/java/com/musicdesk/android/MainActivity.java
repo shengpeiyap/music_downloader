@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.media.MediaMetadataRetriever;
@@ -50,9 +49,6 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.UUID;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -61,7 +57,6 @@ public final class MainActivity extends Activity {
     static final int FOLDER_CHOOSER_REQUEST = 4103;
     static final int DOWNLOAD_DESTINATION_REQUEST = 4104;
     static final String PREFS_NAME = "musicdesk-library";
-    static final String PREF_SAVED_FOLDERS = "saved-folder-uris";
     static final int NOTIFICATION_PERMISSION_REQUEST = 4105;
     private static final int CUSTOM_OUTPUT_REQUEST = 4106;
     private static final int CONVERT_OUTPUT_REQUEST = 4107;
@@ -83,7 +78,6 @@ public final class MainActivity extends Activity {
     final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
     final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     final ExecutorService nativeDownloadExecutor = Executors.newSingleThreadExecutor();
-    private final Map<String, JSONObject> cachedTracks = new HashMap<>();
     final Map<String, Uri> selectedDocumentUris = new HashMap<>();
     private boolean mediaReceiverRegistered;
     /** Long enough to look something up in another app without the page having to load again. */
@@ -343,9 +337,7 @@ public final class MainActivity extends Activity {
                 if (webView != null) webView.evaluateJavascript(
                         "document.getElementById('androidScopeNote').textContent='正在扫描文件夹中的音频…';document.getElementById('androidScopeNote').style.display='block'", null);
                 try {
-                    getContentResolver().takePersistableUriPermission(tree,
-                            data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
-                    rememberFolder(tree);
+                    LibraryStore.get(this).rememberFolder(tree, data.getFlags());
                 } catch (SecurityException ignored) {
                     // The current picker session still grants access even if persistence is unavailable.
                 }
@@ -576,23 +568,19 @@ public final class MainActivity extends Activity {
         }
     }
 
-    JSONArray scanTree(Uri tree) {
-        JSONArray results = new JSONArray();
-        try {
-            String rootId = DocumentsContract.getTreeDocumentId(tree);
-            scanDocumentTree(tree, rootId, results, 0, "");
-        } catch (RuntimeException ignored) {
-            // Return an empty array so the page can show a useful empty-library state.
-        }
-        return results;
-    }
-
     void scanFolderAsync(Uri tree) {
         folderExecutor.execute(() -> {
-            JSONArray tracks = scanTree(tree);
-            mergeCachedTracks(tracks);
-            saveTrackCache();
-            publishTrackChunks(tracks, true);
+            LibraryStore.Changes changes = LibraryStore.get(this).scan(tree);
+            publishGoneSongs(changes.gone);
+            publishTrackChunks(changes.songs, true);
+        });
+    }
+
+    /** Songs whose files do not exist any more leave the page's library too. */
+    void publishGoneSongs(JSONArray uris) {
+        if (uris.length() == 0) return;
+        runOnUiThread(() -> {
+            if (webView != null) webView.evaluateJavascript("window.onAndroidSongsGone && window.onAndroidSongsGone(" + uris + ")", null);
         });
     }
 
@@ -610,129 +598,12 @@ public final class MainActivity extends Activity {
                 for (int index = start; index < end; index++) batch.put(tracks.optJSONObject(index));
                 String payload = JSONObject.quote(batch.toString());
                 boolean finished = finalChunk && end == total;
-                boolean capped = total >= 5000;
+                boolean capped = total >= LibraryScan.MAX_SONGS;
                 String script = "window.onAndroidFolderPicked && window.onAndroidFolderPicked(" + payload + "," + finished + "," + capped + ")";
                 runOnUiThread(() -> {
                     if (webView != null) webView.evaluateJavascript(script, null);
                 });
             }
-    }
-
-    private File trackCacheFile() { return new File(getFilesDir(), "musicdesk-library-index.json"); }
-
-    JSONArray readTrackCache() {
-        File file = trackCacheFile();
-        if (!file.isFile()) return new JSONArray();
-        try (InputStream input = new java.io.FileInputStream(file); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            JSONArray records = new JSONArray(output.toString("UTF-8"));
-            cachedTracks.clear();
-            for (int i = 0; i < records.length(); i++) {
-                JSONObject record = records.optJSONObject(i);
-                if (record != null && record.optString("uri", "").length() > 0) cachedTracks.put(record.optString("uri"), record);
-            }
-            return records;
-        } catch (Exception ignored) {
-            return new JSONArray();
-        }
-    }
-
-    void mergeCachedTracks(JSONArray records) {
-        for (int i = 0; i < records.length(); i++) {
-            JSONObject record = records.optJSONObject(i);
-            if (record != null && record.optString("uri", "").length() > 0) cachedTracks.put(record.optString("uri"), record);
-        }
-    }
-
-    void saveTrackCache() {
-        JSONArray records = new JSONArray();
-        for (JSONObject record : cachedTracks.values()) records.put(record);
-        File destination = trackCacheFile();
-        File temporary = new File(destination.getParentFile(), destination.getName() + ".tmp");
-        try (FileOutputStream output = new FileOutputStream(temporary)) {
-            output.write(records.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            output.getFD().sync();
-            if (!temporary.renameTo(destination)) {
-                try (FileOutputStream retry = new FileOutputStream(destination)) { retry.write(records.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
-                temporary.delete();
-            }
-        } catch (IOException ignored) { temporary.delete(); }
-    }
-
-    private void rememberFolder(Uri tree) {
-        SharedPreferences preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        Set<String> saved = new HashSet<>(preferences.getStringSet(PREF_SAVED_FOLDERS, new HashSet<>()));
-        saved.add(tree.toString());
-        preferences.edit().putStringSet(PREF_SAVED_FOLDERS, saved).apply();
-    }
-
-    private void scanDocumentTree(Uri tree, String parentId, JSONArray results, int depth, String folderPath) {
-        if (depth > 32 || results.length() >= 5000) return;
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
-        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED};
-        try (Cursor cursor = getContentResolver().query(children, columns, null, null, null)) {
-            if (cursor == null) return;
-            while (cursor.moveToNext() && results.length() < 5000) {
-                String id = cursor.getString(0);
-                String name = cursor.getString(1);
-                String mime = cursor.getString(2);
-                long modified = cursor.getColumnCount() > 3 && !cursor.isNull(3) ? cursor.getLong(3) : 0L;
-                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    String childPath = folderPath.isEmpty() ? name : folderPath + "/" + name;
-                    scanDocumentTree(tree, id, results, depth + 1, childPath);
-                } else if (isAudio(name, mime)) {
-                    Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
-                    JSONObject cached = cachedTracks.get(fileUri.toString());
-                    if (cached != null && cached.optLong("modified", -1L) == modified
-                            && name.equals(cached.optString("name"))) {
-                        results.put(cached);
-                        continue;
-                    }
-                    JSONObject track = new JSONObject();
-                    try {
-                        track.put("uri", fileUri.toString());
-                        track.put("name", name);
-                        track.put("folderPath", folderPath);
-                        track.put("modified", modified);
-                        track.put("title", name.replaceFirst("(?i)\\.[^.]+$", ""));
-                        track.put("artist", "未知歌手");
-                        track.put("album", "未知专辑");
-                        MediaMetadataRetriever metadata = new MediaMetadataRetriever();
-                        try {
-                            metadata.setDataSource(this, fileUri);
-                            String title = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
-                            String artist = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
-                            String album = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
-                            if (title != null && !title.trim().isEmpty()) track.put("title", title);
-                            if (artist != null && !artist.trim().isEmpty()) track.put("artist", artist);
-                            if (album != null && !album.trim().isEmpty()) track.put("album", album);
-                        } catch (RuntimeException ignored) {
-                            // File-name metadata remains usable when a provider cannot parse tags.
-                        } finally {
-                            try {
-                                metadata.release();
-                            } catch (IOException ignored) {
-                                // Releasing provider metadata must not interrupt folder scanning.
-                            }
-                        }
-                        results.put(track);
-                    } catch (org.json.JSONException ignored) {
-                        // Skip malformed provider entries.
-                    }
-                }
-            }
-        } catch (RuntimeException ignored) {
-            // Some document providers deny individual subdirectories; continue elsewhere.
-        }
-    }
-
-    private boolean isAudio(String name, String mime) {
-        if (mime != null && mime.startsWith("audio/")) return true;
-        return name != null && name.matches("(?i).+\\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$");
     }
 
     String safeDownloadFilename(String filename) { return NativeTools.safeFilename(filename); }
