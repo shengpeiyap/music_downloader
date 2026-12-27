@@ -44,7 +44,7 @@ public final class MusicPlaybackService extends Service {
     private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_RELOAD_EQUALIZER,
             ACTION_RELOAD_INTERRUPTIONS,
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
-    private static final long GIVE_UP_AFTER_PAUSE_MS = 10 * 60_000L;
+    private static final long REST_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
     public static final String ACTION_UPDATE = "com.musicdesk.android.UPDATE_PLAYBACK";
     public static final String ACTION_MEDIA_COMMAND = "com.musicdesk.android.MEDIA_COMMAND";
@@ -71,6 +71,8 @@ public final class MusicPlaybackService extends Service {
     private boolean playing;
     private String mode = "sequential";
     private NativePlayback nativePlayback;
+    /** Paused for long: the player is released, but the media session still takes the headset's buttons. */
+    private boolean resting;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable rememberRegularly = new Runnable() {
         @Override public void run() {
@@ -108,18 +110,62 @@ public final class MusicPlaybackService extends Service {
                 break;
             default:
                 stopNative();
+                resting = false;
                 PlaybackStore.stateFile(this).delete();
                 return false;
         }
-        return nativePlayback != null;
+        return nativePlayback != null || resting;
     }
 
     private boolean open(PlaybackQueue queue, long time) {
         if (queue == null) return nativePlayback != null;
         stopNative();
+        resting = false;
         nativePlayback = new NativePlayback(this, queue, time, this::showNative);
         showNative();
         handler.postDelayed(rememberRegularly, REMEMBER_EVERY_MS);
+        return true;
+    }
+
+    /** The player may have moved on since the page wrote the queue, so its own last state decides. */
+    private boolean openWhereItStopped() {
+        PlaybackQueue queue = readQueue();
+        JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (queue == null || state == null) return false;
+        double seconds = 0;
+        if (queue.resumeAt(state.optString("uri"), state.optString("mode"))) {
+            seconds = state.optDouble("position", 0);
+            // After the last song, "play" means from its beginning and not its last moment.
+            double length = state.optDouble("duration", 0);
+            if (length > 0 && seconds > length - 1) seconds = 0;
+        }
+        return open(queue, (long) (seconds * 1000));
+    }
+
+    /**
+     * Android ended the process to get memory, even though it was showing its notification, and has now
+     * started the service again. Music that was playing a moment ago goes on; otherwise wait for "play".
+     */
+    private boolean comeBack() {
+        PlaybackQueue queue = PlaybackStore.enabled(this) ? readQueue() : null;
+        JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (queue == null || state == null || !queue.resumeAt(state.optString("uri"), state.optString("mode"))) return false;
+        PlaybackQueue.Track track = queue.current();
+        title = track.title;
+        artist = track.artist;
+        album = track.album;
+        mode = queue.mode();
+        position = (long) (state.optDouble("position", 0) * 1000);
+        duration = (long) (state.optDouble("duration", 0) * 1000);
+        resting = true;
+        updateSession();
+        try { showForeground(); }  // before the music: newer Android gives the sound only to visible services
+        catch (IllegalStateException notAllowedNow) { return false; }
+        nativeUri = track.uri;
+        loadArtwork(track.uri);
+        try {
+            if (new JSONObject(PlaybackStore.lastState(this)).optBoolean("playing")) openWhereItStopped();
+        } catch (JSONException impossible) { /* stay paused */ }
         return true;
     }
 
@@ -145,12 +191,23 @@ public final class MusicPlaybackService extends Service {
         playing = false;
     }
 
-    private final Runnable giveUp = () -> {
+    /**
+     * Frees the decoder and the equalizer. The service stays: without a media session the headset could
+     * not start the music again, because some phones then hand its buttons to a player of their own.
+     */
+    private final Runnable rest = () -> {
         remember();
         stopNative();
+        resting = true;
+    };
+
+    private void end() {
+        remember();
+        stopNative();
+        resting = false;
         stopForeground(true);
         stopSelf();
-    };
+    }
 
     private void showNative() {
         if (nativePlayback == null) return;  // called back while it is still being created
@@ -168,8 +225,8 @@ public final class MusicPlaybackService extends Service {
             artwork = "";
             loadArtwork(track.uri);
         }
-        handler.removeCallbacks(giveUp);
-        if (!playing && !nativePlayback.isInterrupted()) handler.postDelayed(giveUp, GIVE_UP_AFTER_PAUSE_MS);
+        handler.removeCallbacks(rest);
+        if (!playing && !nativePlayback.isInterrupted()) handler.postDelayed(rest, REST_AFTER_PAUSE_MS);
         sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName()).putExtra(EXTRA_STATE, remember()));
         updateSession();
         showForeground();
@@ -194,7 +251,7 @@ public final class MusicPlaybackService extends Service {
             }
             String cover = found;
             handler.post(() -> {
-                if (nativePlayback == null || !uri.equals(nativeUri) || cover.isEmpty()) return;
+                if (nativePlayback == null && !resting || !uri.equals(nativeUri) || cover.isEmpty()) return;
                 artwork = cover;
                 updateSession();
                 showForeground();
@@ -224,7 +281,7 @@ public final class MusicPlaybackService extends Service {
 
     @Override public void onTaskRemoved(Intent rootIntent) {
         // Swiping the app away while the music is paused means that the user is done.
-        if (nativePlayback != null && !nativePlayback.isPlaying() && !nativePlayback.isInterrupted()) giveUp.run();
+        if (resting || nativePlayback != null && !nativePlayback.isPlaying() && !nativePlayback.isInterrupted()) end();
     }
 
     @Override public void onCreate() {
@@ -251,7 +308,11 @@ public final class MusicPlaybackService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null) return START_NOT_STICKY;
+        if (intent == null) {
+            if (comeBack()) return START_STICKY;
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         String action = intent.getAction();
         if (ACTION_STOP.equals(action)) {
             stopForeground(true);
@@ -366,6 +427,11 @@ public final class MusicPlaybackService extends Service {
     }
 
     private void sendCommand(String command) {
+        if (resting) {
+            if ("pause".equals(command) || "toggle_mode".equals(command)) return;
+            if (!openWhereItStopped()) { end(); return; }
+            if ("play".equals(command)) return;  // opening starts the music
+        }
         if (nativePlayback != null) {
             switch (command) {
                 case "play": nativePlayback.play(); break;

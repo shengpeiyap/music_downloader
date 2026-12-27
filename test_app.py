@@ -1787,6 +1787,15 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn("stopSelf(startId);", orders)
         self.assertNotIn("stopSelf();", orders)
 
+    def test_a_long_pause_keeps_the_media_session_for_the_headset(self):
+        service = Path("android/app/src/main/java/com/musicdesk/android/MusicPlaybackService.java").read_text(encoding="utf-8")
+        rest = service.split("Runnable rest = () -> {", 1)[1].split("};", 1)[0]
+        self.assertIn("stopNative();", rest)
+        self.assertNotIn("stopSelf", rest)
+        self.assertNotIn("stopForeground", rest)
+        # Settings and queue orders must not end a service that only waits for "play".
+        self.assertIn("return nativePlayback != null || resting;", service)
+
     def test_unsaved_edits_keep_the_android_page_open(self):
         editor = Path("web/editor.js").read_text(encoding="utf-8")
         self.assertIn("if (!error) keepPageFor('tags', false);", editor)
