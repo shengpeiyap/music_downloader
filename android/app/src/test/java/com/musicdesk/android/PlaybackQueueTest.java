@@ -48,6 +48,31 @@ public class PlaybackQueueTest {
         assertEquals("sequential", queue.mode());
     }
 
+    @Test public void resumesAtTheSongAndModeOfTheEarlierPlayer() {
+        PlaybackQueue queue = queue(5, 0, "sequential");
+        assertTrue(queue.resumeAt("uri3", "repeat-all"));
+        assertEquals("T3", queue.current().title);
+        assertEquals("repeat-all", queue.mode());
+        assertTrue(queue.next(true));
+        assertEquals("T4", queue.current().title);
+    }
+
+    @Test public void resumingKeepsAnOrderThatIsAlreadyShuffled() {
+        PlaybackQueue queue = queue(50, 0, "shuffle");
+        assertTrue(queue.resumeAt("uri3", "shuffle"));
+        assertTrue(queue.next(true));
+        assertEquals("T4", queue.current().title);
+    }
+
+    @Test public void resumingAnUnknownSongChangesNothing() {
+        PlaybackQueue queue = queue(3, 1, "repeat-one");
+        assertFalse(queue.resumeAt("gone", "shuffle"));
+        assertEquals("T1", queue.current().title);
+        assertEquals("repeat-one", queue.mode());
+        assertTrue(queue.resumeAt("uri2", ""));
+        assertEquals("repeat-one", queue.mode());
+    }
+
     @Test public void rejectsAMissingSongAndAnUnknownMode() {
         assertThrows(IllegalArgumentException.class, () -> new PlaybackQueue(Collections.emptyList(), 0, "shuffle"));
         assertThrows(IllegalArgumentException.class, () -> queue(2, -1, "shuffle"));

@@ -1787,6 +1787,18 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn("stopSelf(startId);", orders)
         self.assertNotIn("stopSelf();", orders)
 
+    def test_headset_can_start_the_music_after_the_player_has_ended(self):
+        debug = Path("android/app/src/debug/AndroidManifest.xml").read_text(encoding="utf-8")
+        receiver = debug.split("MediaButtonReceiver", 1)[1].split("</receiver>", 1)[0]
+        self.assertIn('android:process=":player"', receiver)
+        self.assertIn("android.intent.action.MEDIA_BUTTON", receiver)
+        # Moves to the main manifest together with native playback.
+        self.assertNotIn("MediaButtonReceiver", Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8"))
+        service = Path("android/app/src/main/java/com/musicdesk/android/MusicPlaybackService.java").read_text(encoding="utf-8")
+        resume = service.split("case ACTION_RESUME:", 1)[1].split("case ", 1)[0]
+        self.assertLess(resume.index("showForeground();"), resume.index("openWhereItStopped()"))
+        self.assertIn("answerButtonsAfterTheEnd();", service.split("private boolean open(", 1)[1].split("\n    }", 1)[0])
+
     def test_unsaved_edits_keep_the_android_page_open(self):
         editor = Path("web/editor.js").read_text(encoding="utf-8")
         self.assertIn("if (!error) keepPageFor('tags', false);", editor)

@@ -51,6 +51,11 @@ final class PlaybackStore {
         } catch (JSONException impossible) { return ""; }
     }
 
+    /** Whether there is music to go on with; stopping it for good deletes the state. */
+    static boolean canResume(Context context) {
+        return enabled(context) && read(stateFile(context)) != null && read(queueFile(context)) != null;
+    }
+
     static JSONObject read(AtomicFile file) {
         try { return new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8)); }
         catch (IOException | JSONException missing) { return null; }

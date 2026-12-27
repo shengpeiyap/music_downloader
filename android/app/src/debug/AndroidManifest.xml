@@ -6,5 +6,8 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <application>
         <service android:name="com.musicdesk.android.MusicPlaybackService" android:process=":player" />
+        <receiver android:name="com.musicdesk.android.MediaButtonReceiver" android:process=":player" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

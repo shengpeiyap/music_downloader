@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
@@ -37,13 +38,15 @@ public final class MusicPlaybackService extends Service {
     static final String ACTION_NATIVE_PLAY = "com.musicdesk.android.NATIVE_PLAY";
     static final String ACTION_NATIVE_PAUSE = "com.musicdesk.android.NATIVE_PAUSE";
     static final String ACTION_NATIVE_SEEK = "com.musicdesk.android.NATIVE_SEEK";
+    /** From a headset button while no player was running. */
+    static final String ACTION_RESUME = "com.musicdesk.android.RESUME";
     static final String ACTION_NATIVE_STOP = "com.musicdesk.android.NATIVE_STOP";
     /** Sent to the page whenever something changes; the state is JSON in EXTRA_STATE. */
     static final String ACTION_STATE = "com.musicdesk.android.PLAYBACK_STATE";
     static final String EXTRA_STATE = "state";
     private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_RELOAD_EQUALIZER,
             ACTION_RELOAD_INTERRUPTIONS,
-            ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
+            ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP, ACTION_RESUME);
     private static final long GIVE_UP_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
     public static final String ACTION_UPDATE = "com.musicdesk.android.UPDATE_PLAYBACK";
@@ -87,6 +90,12 @@ public final class MusicPlaybackService extends Service {
                 if (nativePlayback == null) return open(readQueue(), time);
                 nativePlayback.play();
                 return true;
+            case ACTION_RESUME:
+                // First of all: Android ends an app whose service was started this way and shows nothing.
+                showForeground();
+                if (nativePlayback == null) return openWhereItStopped();
+                nativePlayback.play();
+                return true;
             case ACTION_NATIVE_PAUSE:
                 if (nativePlayback != null) nativePlayback.pause();
                 break;
@@ -118,9 +127,33 @@ public final class MusicPlaybackService extends Service {
         if (queue == null) return nativePlayback != null;
         stopNative();
         nativePlayback = new NativePlayback(this, queue, time, this::showNative);
+        answerButtonsAfterTheEnd();
         showNative();
         handler.postDelayed(rememberRegularly, REMEMBER_EVERY_MS);
         return true;
+    }
+
+    /** The player may have moved on since the page wrote the queue, so its own last state decides. */
+    private boolean openWhereItStopped() {
+        PlaybackQueue queue = readQueue();
+        JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (queue == null || state == null) return false;
+        double seconds = 0;
+        if (queue.resumeAt(state.optString("uri"), state.optString("mode"))) {
+            seconds = state.optDouble("position", 0);
+            // After the last song, "play" means from its beginning and not its last moment.
+            double length = state.optDouble("duration", 0);
+            if (length > 0 && seconds > length - 1) seconds = 0;
+        }
+        return open(queue, (long) (seconds * 1000));
+    }
+
+    /** Android remembers the receiver when the session is gone, and sends it the headset's buttons. */
+    private void answerButtonsAfterTheEnd() {
+        ComponentName receiver = new ComponentName(this, MediaButtonReceiver.class);
+        if (Build.VERSION.SDK_INT >= 31) mediaSession.setMediaButtonBroadcastReceiver(receiver);
+        else mediaSession.setMediaButtonReceiver(PendingIntent.getBroadcast(this, 0,
+                new Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(receiver), PendingIntent.FLAG_UPDATE_CURRENT));
     }
 
     private PlaybackQueue readQueue() {
