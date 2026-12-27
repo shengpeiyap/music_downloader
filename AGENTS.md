@@ -85,7 +85,6 @@ android/app/src/main/
     NativeTools.java      # 桥接和服务共用的 Python / FFmpeg 工具
     LocalMediaRoutes.java # 缓存音频的 https 地址与 Range 解析（见 §3.4）
     MusicPlaybackService.java  # 前台播放通知与媒体按键；原生播放（测试中，仅调试版可开启）
-    MediaButtonReceiver.java   # 播放进程已退出时，接收耳机的播放键并从原处继续
     NativePlayback.java   # 用安卓自带播放器播放队列，不需要网页
     NativeEqualizer.java  # 原生播放的五段均衡器和限幅器；频段要和 web/equalizer.js 的 EQ_BANDS 一致
     Interruptions.java    # 来电、通话和其他声音打断时怎么处理；不依赖 Android，可用 JUnit 测试

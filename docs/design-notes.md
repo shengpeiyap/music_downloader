@@ -54,13 +54,14 @@ YouTube 会不定期更换播放器。旧版 yt-dlp（及配套的 `yt-dlp-ejs`�
 
 ## 手机原生播放：暂停很久后用耳机继续
 
-暂停满 10 分钟，播放进程会自己退出，把内存还给手机。退出后媒体会话也没了，耳机的播放键没有人接，
-试用时表现为：锁屏用无线耳机暂停，过一阵子再按就没有反应。
+以前暂停满 10 分钟，播放进程就退出。试用时表现为：锁屏用无线耳机暂停，过一阵子再按播放没有反应。
 
-- 播放时用 `setMediaButtonBroadcastReceiver`（安卓 12 以前用 `setMediaButtonReceiver`）登记
-  `MediaButtonReceiver`。会话消失后，安卓仍记得它，会把按键发过去，并允许它从后台启动前台服务。
-- 只处理播放类按键。有些耳机摘下时会发“暂停”，不能因此开始放歌。
-- 用 `startForegroundService` 启动后必须马上显示通知，否则安卓会结束 App，所以 `ACTION_RESUME` 先显示通知再读文件。
+- **退出后收不到按键。** 安卓原版会记住最后一个 `MediaButtonReceiver`，会话消失后把按键发给它。
+  荣耀 X9a（安卓 13）上两种登记方式（`setMediaButtonBroadcastReceiver`、`setMediaButtonReceiver`）都试过，
+  系统始终只记住自带的 `com.hihonor.hnmusicplayer`，按键会去启动它。所以不能依赖接收器。
+- **现在改为待命。** 暂停满 10 分钟只释放解码器和均衡器，服务、通知和媒体会话留着。划掉 App 才真正退出。
+- **前台服务也会被结束。** 2026-12-26 系统记录过一次 `iAwareR[LowMem](fg-service)`。安卓随后用空 intent
+  重启服务，`comeBack()` 会恢复：15 秒内还在播放的接着放，否则回到待命。
 - 歌曲和位置以播放进程最后写下的状态为准：网页关闭后，队列文件里的序号可能还停在旧的那首。
 
 ## 手机原生播放：被其他声音打断
