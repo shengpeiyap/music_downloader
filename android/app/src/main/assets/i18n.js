@@ -443,6 +443,7 @@
       'No downloadable tracks were found (the Spotify playlist/album may be private or empty).',
   });
   Object.assign(translations, {
+    '没有找到歌词，音频已正常保存。': 'No lyrics were found. The audio was saved normally.',
     '显示歌词译文（双语歌词）': 'Show lyric translations (bilingual lyrics)',
     '添加译文（可选）': 'Add translation (optional)',
     '每行一句译文，按顺序对应带时间戳的歌词；点击后会在每句歌词下插入同一时间戳的译文行。': 'One translated line per row, matched in order to the timestamped lyrics. Each translation is inserted under its line with the same timestamp.',
@@ -493,6 +494,7 @@
       if (trimmed.includes(source)) return value.replace(trimmed, trimmed.replace(source, target));
     }
     const patterns = [
+      [/^歌词来源：(LRCLIB|YouTube Music)$/, 'Lyrics from $1'],
       [/^已连接电脑服务：(\S+?)。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。$/, 'Connected to computer service: $1. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone.',
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],
       [/^已保存电脑地址 (\S+?)；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。$/, 'Saved computer address $1. After the connection is verified, these tasks run on the computer. Using this phone for now.',

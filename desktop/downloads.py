@@ -4,6 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 import subprocess
 
+SOURCE_INFO_NAME = 'musicdesk_source.jsonl'
+
+
 class DownloadsService:
     """Desktop download and media export operations."""
 
@@ -126,7 +129,7 @@ class DownloadsService:
             except Exception:
                 cover_path.write_bytes(b'')
             try:
-                lyrics = self.services.fetch_lrc_lyrics(title, artist) or ''
+                lyrics = self.services.find_lyrics_for_audio(downloaded_file, title, artist, _source)['lyrics']
             except Exception:
                 lyrics = ''
             meta = {'title': title, 'artist': artist, 'album': '', 'albumartist': artist, 'year': ''}
@@ -143,6 +146,15 @@ class DownloadsService:
             return round(mutagen.File(path).info.length)
         except Exception:
             return 0
+
+    def read_source_info(self, path: str | Path) -> dict:
+        """Title and channel of the video this file came from; empty for SpotDL and local files."""
+        try:
+            lines = (self.services.Path(path).parent / SOURCE_INFO_NAME).read_text(encoding='utf-8').splitlines()
+            info = self.services.json.loads(lines[-1])
+            return info if isinstance(info, dict) else {}
+        except (OSError, ValueError, IndexError):
+            return {}
 
     def build_download_query(self, url: str, title: str, artist: str, keyword_search: bool) -> str:
         url = (url or '').strip()
@@ -285,7 +297,7 @@ class DownloadsService:
                 search_query = 'music'
             target_url = (duration and self.find_youtube_match(search_query, clean_title, duration)) or f'ytsearch1:{search_query}'
             print(f'[yt-dlp 引擎] 检索关键词: {search_query}')
-        cmd = self.services.find_executable('yt-dlp') + self.services.get_ytdlp_js_runtime_args() + ['-x', '--audio-format', 'mp3', '--no-playlist', '--print', 'after_move:filepath', '--print', 'webpage_url', '-o', str(base_dir / 'ytdlp_%(id)s.%(ext)s'), '--', target_url]
+        cmd = self.services.find_executable('yt-dlp') + self.services.get_ytdlp_js_runtime_args() + ['-x', '--audio-format', 'mp3', '--no-playlist', '--print', 'after_move:filepath', '--print', 'webpage_url', '--print-to-file', 'after_move:%(.{title,channel,uploader})j', str(base_dir / SOURCE_INFO_NAME), '-o', str(base_dir / 'ytdlp_%(id)s.%(ext)s'), '--', target_url]
         print(f'[MusicDesk 调度] 尝试 [yt-dlp] 抓取音频...')
         self.services.sys.stdout.flush()
         proc = self.services.subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=300)
@@ -373,7 +385,7 @@ class DownloadsService:
             raise throttled
         raise ValueError('所有配置的下载引擎均无法匹配或提取该歌曲。')
 
-    def process_and_export_media(self, source_path: str | Path, meta_info: dict, cover_path: str | Path, export_format: str, output_dir: str | Path, *, cleanup_source: bool=True, bitrate: str='192', lyrics_text: str='', track_num: str='', genre: str='', composer: str='', disc_num: str='') -> Path:
+    def process_and_export_media(self, source_path: str | Path, meta_info: dict, cover_path: str | Path, export_format: str, output_dir: str | Path, *, cleanup_source: bool=True, bitrate: str='192', lyrics_text: str | None=None, track_num: str='', genre: str='', composer: str='', disc_num: str='') -> Path:
         source = self.services.Path(source_path)
         cover = self.services.Path(cover_path)
         fmt = str(export_format).strip().lower().lstrip('.')
@@ -404,7 +416,9 @@ class DownloadsService:
             if proc.returncode or not staged.is_file():
                 detail = proc.stderr.decode('utf-8', errors='replace').strip() if proc.stderr else ''
                 raise ValueError('FFmpeg 处理音频失败' + (f'：{detail[-500:]}' if detail else ''))
-            lyrics_text = self.services.normalize_lyrics(lyrics_text or self.services.fetch_lrc_lyrics(title, artist), str(meta_info.get('lyrics_format') or 'auto'))
+            if lyrics_text is None:  # an empty text means the caller already looked and found nothing
+                lyrics_text = self.services.fetch_lrc_lyrics(title, artist)
+            lyrics_text = self.services.normalize_lyrics(lyrics_text, str(meta_info.get('lyrics_format') or 'auto'))
             try:
                 from mutagen.id3 import APIC, TALB, TCOM, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, TPOS, USLT
                 if fmt == 'mp3':

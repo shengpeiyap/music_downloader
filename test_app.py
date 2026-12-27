@@ -2,6 +2,7 @@ import os
 import re
 import unittest
 import json
+import os
 import sys
 import io
 import subprocess
@@ -865,12 +866,17 @@ class LocalTagMetadataTests(unittest.TestCase):
             match = re.match(r"\s*([\w./-]+\.(?:py|js|html|java|bat|png))\b", line)
             if match:
                 named.add(match.group(1))
+        # Walk the tree once and skip the folders that hold no source: they are many times larger.
+        by_name = {}
+        for folder, folders, files in os.walk(root):
+            folders[:] = [f for f in folders if f not in {".venv", ".git", ".claude", "build", "dist", "node_modules"}]
+            for file in files:
+                by_name.setdefault(file, []).append((Path(folder) / file).relative_to(root).as_posix())
         for name in sorted(named):
             if name.startswith("releases/") or "<" in name or "X.Y.Z" in name:
                 continue  # local-only signing material and placeholders
             candidates = [name] + [full + name[len(short):] for short, full in prefixes.items() if name.startswith(short)]
-            candidates += [p.relative_to(root).as_posix() for p in root.glob(f"**/{Path(name).name}")
-                           if ".venv" not in p.parts and "build" not in p.parts and "dist" not in p.parts]
+            candidates += by_name.get(Path(name).name, [])
             self.assertTrue(any((root / c).exists() for c in candidates), f"AGENTS.md names missing file {name}")
         # And the other way round: a new module must be added to the map.
         for pattern in ("desktop/*.py", "musicdesk_core/*.py", "web/*"):
@@ -1301,6 +1307,154 @@ class LyricsLookupTests(unittest.TestCase):
         open_url.assert_not_called()
 
 
+class LyricsSourcesTests(unittest.TestCase):
+    """LRCLIB is asked first; YouTube Music only fills what it cannot answer well."""
+
+    def setUp(self):
+        import app
+        self.app = app
+        self.lrclib, self.asked = [], []
+        self.videos, self.lines, self.watch = [], {}, {}
+        self.client = SimpleNamespace(
+            search=lambda query, **_: self.videos,
+            get_watch_playlist=lambda videoId, limit: {"lyrics": self.watch.get(videoId, "")},
+            get_lyrics=lambda browse_id, timestamps: self.lines[browse_id])
+        for target, value in (("app._lyrics_service._ytmusic", self.client),
+                              ("app._lyrics_service._lrclib_json", self.answer),
+                              ("musicdesk_core.lyrics_lookup.RETRY_PAUSE_SECONDS", 0)):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        silence = redirect_stdout(StringIO())
+        silence.__enter__()
+        self.addCleanup(silence.__exit__, None, None, None)
+
+    def answer(self, url):
+        self.asked.append(url)
+        if isinstance(self.lrclib, Exception):
+            raise self.lrclib
+        if "/api/get?" in url:
+            raise app_http_error(404)
+        return self.lrclib
+
+    def entry(self, text="line", artist="Artist", duration=200, synced=True):
+        lyrics = {"syncedLyrics": f"[00:01.00]{text}"} if synced else {"plainLyrics": text}
+        return {"trackName": "Song", "artistName": artist, "duration": duration, **lyrics}
+
+    def youtube(self, text="from youtube", artist="Artist", duration=200, video="aaaaaaaaaaa", timed=True):
+        self.videos.append({"videoId": video, "title": "Song", "artists": [{"name": artist}], "duration_seconds": duration})
+        self.watch[video] = "MPLY" + video
+        self.lines["MPLY" + video] = {"hasTimestamps": timed, "lyrics": [
+            SimpleNamespace(text="\u266a", start_time=0), SimpleNamespace(text=text, start_time=61_239)] if timed else text}
+
+    def test_a_good_lrclib_result_does_not_ask_youtube_music(self):
+        self.lrclib = [self.entry()]
+        self.client.search = MagicMock(side_effect=AssertionError)
+        self.assertEqual(self.app.find_lyrics("Song", "Artist", duration=200)["provider"], "LRCLIB")
+
+    def test_youtube_music_fills_a_gap_with_timestamps(self):
+        self.youtube()
+        found = self.app.find_lyrics("Song", "Artist", duration=201)
+        self.assertEqual(found["provider"], "YouTube Music")
+        self.assertEqual(found["lyrics"], "[00:00.00]\n[01:01.23]from youtube")
+
+    def test_youtube_music_result_of_another_length_or_artist_is_not_used(self):
+        self.youtube(duration=260)
+        self.assertEqual(self.app.find_lyrics("Song", "Artist", duration=200)["lyrics"], "")
+        self.videos.clear()
+        self.youtube(artist="Somebody Else")
+        self.assertEqual(self.app.find_lyrics("Song", "Artist")["lyrics"], "")
+
+    def test_lyrics_in_the_wrong_language_are_not_taken_from_youtube_music(self):
+        self.youtube(text="english words")
+        self.assertEqual(self.app.find_lyrics("Song", "Artist", duration=200, source_title="Artist「曲」")["lyrics"], "")
+
+    def test_the_downloaded_video_itself_is_tried_first(self):
+        self.youtube()
+        self.watch["bbbbbbbbbbb"] = "MPLYexact"
+        self.lines["MPLYexact"] = {"hasTimestamps": True, "lyrics": [SimpleNamespace(text="exact", start_time=1000)]}
+        found = self.app.find_lyrics("Song", "Artist", duration=200, source_url="https://www.youtube.com/watch?v=bbbbbbbbbbb")
+        self.assertEqual(found["lyrics"], "[00:01.00]exact")
+
+    def test_simplified_and_traditional_titles_match_only_with_the_same_length(self):
+        self.youtube(text="歌詞", artist="草東沒有派對", duration=237)
+        self.videos[0]["title"] = "大風吹"
+        self.assertEqual(self.app.find_lyrics("大风吹", "草东没有派对", duration=237)["provider"], "YouTube Music")
+        self.assertEqual(self.app.find_lyrics("大风吹", "草东没有派对", duration=250)["lyrics"], "")
+        self.assertEqual(self.app.find_lyrics("大海边", "草东没有派对", duration=237)["lyrics"], "")
+
+    def test_plain_lrclib_lyrics_are_replaced_only_by_synced_ones(self):
+        self.lrclib = [self.entry("plain", synced=False)]
+        self.youtube(timed=False)
+        self.assertEqual(self.app.find_lyrics("Song", "Artist", duration=200)["lyrics"], "plain")
+        self.videos.clear()
+        self.youtube()
+        self.assertEqual(self.app.find_lyrics("Song", "Artist", duration=200)["provider"], "YouTube Music")
+
+    def test_another_artists_song_needs_the_same_length(self):
+        self.lrclib = [self.entry(artist="Somebody Else")]
+        self.assertEqual(self.app.find_lyrics("Song", "Artist")["lyrics"], "")
+        self.assertEqual(self.app.find_lyrics("Song", "Artist", duration=260)["lyrics"], "")
+        self.assertIn("line", self.app.find_lyrics("Song", "Artist", duration=201)["lyrics"])
+
+    def test_a_youtube_music_failure_keeps_what_lrclib_had(self):
+        self.lrclib = [self.entry("plain", synced=False)]
+        self.client.search = MagicMock(side_effect=KeyError("layout changed"))
+        self.assertEqual(self.app.find_lyrics("Song", "Artist", duration=200)["lyrics"], "plain")
+
+    def test_a_temporary_failure_is_retried_and_reported_apart_from_no_lyrics(self):
+        from musicdesk_core.lyrics_lookup import LyricsUnavailable
+        self.lrclib = app_http_error(503)
+        with self.assertRaises(LyricsUnavailable):
+            self.app.find_lyrics("Song", "Artist")
+        self.assertEqual(self.asked[0], self.asked[1])
+        self.assertEqual(self.app.fetch_lrc_lyrics("Song", "Artist"), "")
+        self.asked.clear()
+        self.lrclib = app_http_error(404)
+        with self.assertRaises(LyricsUnavailable):
+            self.app.find_lyrics("Song", "Artist")
+        self.assertEqual(len(self.asked), len(set(self.asked)))  # a definite answer is not asked twice
+
+    def test_lyrics_for_a_download_use_the_videos_own_title_and_length(self):
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory) / "ytdlp_x.mp3"
+            audio.write_bytes(b"audio")
+            (Path(directory) / "musicdesk_source.jsonl").write_text(
+                '{"title": "old"}\n{"title": "Artist「曲」", "channel": "Artist Official"}\n', encoding="utf-8")
+            with patch("app._lyrics_service.find_lyrics", return_value={}) as find, \
+                 patch("app.audio_seconds", return_value=226):
+                self.app.find_lyrics_for_audio(audio, "Song", "Artist", "https://youtu.be/x")
+        find.assert_called_once_with("Song", "Artist", duration=226, source_title="Artist「曲」",
+                                     source_artist="Artist Official", source_url="https://youtu.be/x")
+
+    def test_the_clients_locale_change_does_not_leak(self):
+        import locale
+        before = locale.setlocale(locale.LC_ALL)
+        with patch("app._lyrics_service._ytmusic", None):
+            self.assertTrue(self.app._lyrics_service._youtube_music_client())
+        self.assertEqual(locale.setlocale(locale.LC_ALL), before)
+
+    def test_logging_never_fails_on_an_old_code_page(self):
+        import io
+        output = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with patch("sys.stdout", output):
+            self.app.tolerate_unprintable_output()
+            print("歌词")
+            output.flush()
+        self.assertIn(b"\\u6b4c", output.buffer.getvalue())
+
+    def test_portable_build_and_requirements_include_the_library(self):
+        root = Path(__file__).parent
+        self.assertIn("ytmusicapi", (root / "requirements.txt").read_text(encoding="utf-8"))
+        build = (root / "build_windows.bat").read_text(encoding="utf-8").split("--name yt-dlp")[0]
+        self.assertIn("--collect-all ytmusicapi", build)
+
+
+def app_http_error(code):
+    import urllib.error
+    return urllib.error.HTTPError("https://lrclib.net", code, "", {}, None)
+
+
 class FetchMediaStreamTests(unittest.TestCase):
     def test_source_tools_use_modules_instead_of_path_bound_launchers(self):
         with patch("app.sys.executable", r"C:\Project\.venv\Scripts\python.exe"), \
@@ -1418,7 +1572,7 @@ class FetchMediaStreamTests(unittest.TestCase):
             with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
                  patch("app.crop_yt_padding_smart", return_value=b"cover"), \
                  patch("app.fetch_thumbnail", return_value=b"cover"), \
-                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.find_lyrics_for_audio", return_value={"lyrics": "", "synced_lyrics": "", "provider": ""}), \
                  patch("app.process_and_export_media", return_value=result_file):
                 app.process_batch_track(track, {"format": "mp3", "bitrate": "192"}, Path(directory))
         self.assertEqual(fetch.call_args.args[0], "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
@@ -1456,7 +1610,7 @@ class FetchMediaStreamTests(unittest.TestCase):
             track = {"id": "4cOdK2wGLETKBW3PvgPWqT", "title": "Song", "artist": "Artist",
                      "duration": 200, "thumbnail": "", "source": "spotify"}
             with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
-                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.find_lyrics_for_audio", return_value={"lyrics": "", "synced_lyrics": "", "provider": ""}), \
                  patch("app.process_and_export_media", return_value=result_file):
                 app.process_batch_track(track, {"format": "mp3", "bitrate": "192"}, Path(directory))
         self.assertEqual(fetch.call_args.kwargs["duration"], 200)
@@ -1472,7 +1626,7 @@ class FetchMediaStreamTests(unittest.TestCase):
             with patch("app.fetch_media_stream", return_value=(result_file, "")) as fetch, \
                  patch("app.crop_yt_padding_smart", return_value=b"cover"), \
                  patch("app.fetch_thumbnail", return_value=b"cover"), \
-                 patch("app.fetch_lrc_lyrics", return_value=""), \
+                 patch("app.find_lyrics_for_audio", return_value={"lyrics": "", "synced_lyrics": "", "provider": ""}), \
                  patch("app.process_and_export_media", return_value=result_file):
                 app.process_batch_track(track, {"format": "mp3", "bitrate": "192", "preferred_engine": "ytdlp"}, Path(directory))
         self.assertEqual(fetch.call_args.args[3], "ytdlp")

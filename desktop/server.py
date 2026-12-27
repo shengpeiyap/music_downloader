@@ -302,10 +302,10 @@ def make_handler(services):
                     artist = req_data.get("artist", "")
                     if not isinstance(title, str) or not isinstance(artist, str):
                         raise ValueError("歌曲名和艺人必须是文本。")
-                    lrc = services.fetch_lrc_lyrics(title, artist)
-                    if not lrc:
-                        raise ValueError("未在公开歌词库中检索到对应的同步 LRC 歌词。")
-                    self.send_json(200, {"lyrics": lrc})
+                    found = services.find_lyrics(title, artist)
+                    if not found["lyrics"]:
+                        raise ValueError("公开歌词库中没有找到这首歌的歌词。")
+                    self.send_json(200, found)
                 except Exception as exc:
                     self.send_json(400, {"error": str(exc)})
                 return
@@ -510,7 +510,12 @@ def make_handler(services):
                         if album: f['album'] = album
                         if albumartist: f['albumartist'] = albumartist
                         if year and year.isdigit(): f['year'] = int(year)
-                        lyrics = services.normalize_lyrics(lyrics or services.fetch_lrc_lyrics(title, artist), lyrics_format)
+                        if not lyrics:
+                            try:
+                                lyrics = services.find_lyrics_for_audio(in_audio, title, artist)["lyrics"]
+                            except Exception:
+                                lyrics = ""  # optional: the export must not fail over it
+                        lyrics = services.normalize_lyrics(lyrics, lyrics_format)
                         if lyrics and trim_start > 0:
                             lyrics = services.shift_lrc_timestamps(lyrics, trim_start)
                         if lyrics: f['lyrics'] = lyrics
@@ -603,6 +608,16 @@ def make_handler(services):
                         else:
                             cover_p.write_bytes(b"")
                     
+                        lyric_text, lyric_source = str(req_data.get("lyrics") or ""), ""
+                        if not lyric_text or req_data.get("lookup_lyrics") is True:
+                            # Lyrics that came with the search result were matched by name only, so
+                            # look again now that the real audio is known.
+                            try:
+                                found = services.find_lyrics_for_audio(downloaded_file, title, artist, source_url)
+                                lyric_text, lyric_source = found["lyrics"], found["provider"]
+                            except Exception:
+                                pass  # optional: keep what the search result had, if anything
+
                         out_dir = services.Path(temp_dir) / "out"
                         final_mp3 = services.process_and_export_media(
                             source_path=downloaded_file,
@@ -611,7 +626,7 @@ def make_handler(services):
                             export_format=export_format,
                             output_dir=out_dir,
                             bitrate=bitrate,
-                            lyrics_text=str(req_data.get("lyrics") or ""),
+                            lyrics_text=lyric_text,
                             track_num=str(req_data.get("track_num") or ""),
                             disc_num=str(req_data.get("disc_num") or ""),
                             genre=str(req_data.get("genre") or ""),
@@ -619,7 +634,7 @@ def make_handler(services):
                         )
                     
                         if download_lrc:
-                            lyric_text = services.normalize_lyrics(str(req_data.get("lyrics") or "") or services.fetch_lrc_lyrics(title, artist), str(req_data.get("lyrics_format") or "auto"))
+                            lyric_text = services.normalize_lyrics(lyric_text, str(req_data.get("lyrics_format") or "auto"))
                             archive = out_dir / f"{final_mp3.stem}.zip"
                             with services.zipfile.ZipFile(archive, "w", compression=services.zipfile.ZIP_DEFLATED) as bundle:
                                 bundle.write(final_mp3, final_mp3.name)
@@ -636,9 +651,10 @@ def make_handler(services):
                     self.send_response(200)
                     self.send_header("Content-Type", "application/zip" if download_lrc else services.FORMATS[export_format])
                     self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + services.urllib.parse.quote(download_name))
-                    self.send_header("Access-Control-Expose-Headers", "X-Source-Url, X-Lyrics-Sidecar")
+                    self.send_header("Access-Control-Expose-Headers", "X-Source-Url, X-Lyrics-Sidecar, X-Lyrics-Source")
                     self.send_api_cors_headers()
                     self.send_header("X-Source-Url", services.urllib.parse.quote(source_url, safe="/:?=&_"))
+                    self.send_header("X-Lyrics-Source", lyric_source or ("search" if lyric_text else "none"))
                     if download_lrc:
                         self.send_header("X-Lyrics-Sidecar", "included" if lyric_text else "missing")
                     self.send_header("Content-Length", str(len(converted)))
