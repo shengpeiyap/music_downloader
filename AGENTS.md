@@ -22,7 +22,7 @@
 | 运行形态 | Windows 桌面（原生窗口）、浏览器、Android |
 | 桌面 | Python 3.10+ 本地 HTTP 服务 + pywebview 窗口，PyInstaller 打包为便携版 |
 | Android | Java + WebView，Chaquopy 内嵌 Python 3.14，ffmpeg-kit 转码；minSdk 24 / targetSdk 35 / compileSdk 36，仅 arm64-v8a |
-| 外部服务 | MusicBrainz、Cover Art Archive、LRCLIB、Spotify oEmbed、YouTube（yt-dlp） |
+| 外部服务 | MusicBrainz、Cover Art Archive、LRCLIB、YouTube Music 歌词（仅电脑端）、Spotify oEmbed、YouTube（yt-dlp） |
 | 界面语言 | 源码里是中文，英文由 `i18n.js` 翻译 |
 
 ---
@@ -56,7 +56,7 @@ app.py                # 桌面兼容入口：服务创建、CLI，以及对 desk
 desktop/              # 桌面服务适配层
   server.py           #   HTTP Handler 与 /api/* 路由；依赖由 app.py 注入
   metadata.py         #   MusicBrainz、Spotify、yt-dlp 元数据查询；app.py 导出兼容包装
-  lyrics.py           #   LRCLIB 查询与同步/纯文本歌词回退；app.py 导出兼容包装
+  lyrics.py           #   歌词查询：先 LRCLIB，再 YouTube Music；app.py 导出兼容包装
   downloads.py        #   yt-dlp / SpotDL、来源校验、播放列表与 ffmpeg 导出；app.py 导出兼容包装
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
   transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
@@ -67,6 +67,7 @@ yt_dlp_launcher.py    # yt-dlp.exe 的入口
 musicdesk_core/       # ★ 桌面与 Android 共用、不依赖平台的逻辑
   media.py            #   ffmpeg 参数、裁剪时间、导出文件名
   lyrics.py           #   歌词规范化、LRC 解析/平移、describe_embedded_lyrics（歌词存在哪些标签字段）
+  lyrics_lookup.py    #   在 LRCLIB 找与实际音频相符的歌词（歌名、歌手、时长、文字、重试）
   metadata.py         #   分享链接解析、「作者 - 标题」拆分、MusicBrainz 查询串
   matching.py         #   按时长从搜索结果里挑出正确的歌曲
   batch.py            #   播放列表解析、批量下载队列（并行、限流降速）与列表读取任务
@@ -150,6 +151,10 @@ WebView 把 `file://` 媒体视为跨域，接上 Web Audio（均衡器）后会
 MusicBrainz 常把日文歌名给成英文译名（アイドル → "Idol"），而英文版歌曲也叫 "Idol"，只按歌名查 LRCLIB 会拿到英文歌词。
 
 手机下载时，页面发 `lookup_lyrics: true`，由 Python 在**下载完成后**调用 `lookup_lyrics(title, artist, duration=…, source_title=视频原标题, source_artist=频道)`。排序依次看：文字系统是否一致（原标题含中日韩文字时优先同类歌词），时长是否在 ±3 秒内，是否带时间戳。**不要把歌词查询挪回下载之前。**
+
+电脑端用同一套规则（`musicdesk_core/lyrics_lookup.py`），由 `find_lyrics_for_audio()` 在下载后调用；检索时先拿到的歌词只按歌名找，仅在下载后查询失败时才沿用。只有歌名相同、歌手不同的歌词，必须时长相符才能用。
+
+电脑端在 LRCLIB 没有合适的同步歌词时改查 YouTube Music（`ytmusicapi`）。它不是正式接口，只能当后备，失败不能影响下载；`ytmusicapi` 要在需要时才 import，便携版主程序要带 `--collect-all ytmusicapi`。
 
 ### 3.6 读歌词要看隐藏字段
 

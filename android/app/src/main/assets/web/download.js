@@ -1,4 +1,11 @@
 // Online search, download settings, preview, candidates, and batch queue.
+// Which public library the shown or embedded lyrics came from; '' hides the line.
+function showLyricsSource(provider) {
+  const known = provider === 'LRCLIB' || provider === 'YouTube Music';
+  $('lyricsSource').textContent = known ? `歌词来源：${provider}` : provider === 'none' ? '没有找到歌词，音频已正常保存。' : '';
+  $('lyricsSource').hidden = !$('lyricsSource').textContent;
+}
+
 function androidLyricsStatusText(status) {
   if (status === 'synced') return '已嵌入同步 LRC 歌词';
   if (status === 'plain') return '已嵌入普通歌词（来源无时间戳）';
@@ -450,6 +457,7 @@ $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('look
   if (!isKeywordSearch) { candidateSearchId++; $('candidatesPanel').hidden = true; }
   $('lookupStatus').textContent = '正在读取…';
   $('sourceStatus').textContent = '';$('result').style.display = 'none';
+  showLyricsSource('');
   $('lyricsViewer').style.display = 'none';$('playerBox').style.display = 'none';
   $('youtubePreviewPanel').style.display = 'none';$('youtubePreviewFrame').replaceChildren();$('youtubePreviewFrame').style.display = 'none';
 
@@ -531,11 +539,13 @@ $('viewLrcBtn').addEventListener('click', async () => {
   const viewer = $('lyricsViewer');
   if (viewer.style.display === 'block') { viewer.style.display = 'none'; return; }
   viewer.style.display = 'block';
+  showLyricsSource('');
   $('lrcContainer').innerHTML = `<span class="ui-text">${escapeHTML(ui('正在检索并载入 LRC 歌词…'))}</span>`;
   try {
     if (shouldProcessOnAndroid()) {
       const result = await lookupLyricsOnAndroid(currentMetadata.title, currentMetadata.artist);
       renderLyricsView(result.lyrics || '');
+      showLyricsSource(result.provider);
       return;
     }
     const r = await requestMusicDeskApi('/api/lyrics_text', {
@@ -548,6 +558,7 @@ $('viewLrcBtn').addEventListener('click', async () => {
     const d = await r.json();
     if (!r.ok) throw Error(d.error || '未检索到歌词');
     renderLyricsView(d.lyrics || '');
+    showLyricsSource(d.provider);
   } catch (err) {
     $('lrcContainer').innerHTML = `<div class="ui-text" style="color:var(--muted);text-align:center;padding-top:80px">${escapeHTML(ui(friendlyMessage(err)))}${/没有找到.*歌词/.test(err.message || '') ? '<br><small>' + escapeHTML(ui('可以在“编辑”里手动粘贴歌词。')) + '</small>' : ''}</div>`;
   }
@@ -593,7 +604,8 @@ $('downloadBtn').addEventListener('click', async () => {
       showAndroidDownloadResult(result);
       return;
     }
-    const payload = { ...currentMetadata, ...downloadSettings, preferred_engine: preferredEngine };
+    // As on the phone: match the lyrics again once the computer has the real audio.
+    const payload = { ...currentMetadata, ...downloadSettings, preferred_engine: preferredEngine, lookup_lyrics: true };
     const r = await requestMusicDeskApi('/api/download', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -604,6 +616,7 @@ $('downloadBtn').addEventListener('click', async () => {
       throw Error(d.error || '下载失败');
     }
 
+    showLyricsSource(r.headers.get('X-Lyrics-Source') || '');
     const rawSourceUrl = r.headers.get('X-Source-Url');
     const lrcStatus = downloadSettings.download_lrc && r.headers.get('X-Lyrics-Sidecar') === 'missing' ? '压缩包里没有 LRC，因为未找到这首歌的歌词。' : '';
     let sourceUrl = '';

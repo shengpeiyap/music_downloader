@@ -6,7 +6,6 @@ import re
 import shutil
 import threading
 import time
-import unicodedata
 import urllib.parse
 from pathlib import Path
 from urllib.error import URLError
@@ -14,6 +13,7 @@ from urllib.request import Request, urlopen
 
 from musicdesk_core.batch import MAX_BATCH_TRACKS, clean_playlist_entry, clean_spotify_track_entry, parse_playlist_url
 from musicdesk_core.lyrics import describe_embedded_lyrics, normalize_lyrics, parse_lrc_timestamps as _parse_lrc_timestamps
+from musicdesk_core.lyrics_lookup import find_on_lrclib, normalize_name as _normalize_match
 from musicdesk_core.matching import choose_search_result, duration_is_off
 from musicdesk_core.metadata import build_musicbrainz_search_query, split_artist_title
 
@@ -433,11 +433,6 @@ def _musicbrainz_artist_credit(credit):
     return "".join(parts).strip()
 
 
-def _normalize_match(value: str):
-    folded = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return "".join(character for character in folded if character.isalnum())
-
-
 def search_musicbrainz(query: str) -> str:
     """Find title, artist, album, year, and cover directly from MusicBrainz."""
     artist, title = _split_metadata_query(query)
@@ -528,196 +523,12 @@ def search_candidates(query: str, limit: int = 8):
     return json.dumps({"candidates": candidates}, ensure_ascii=False)
 
 
-def _lyrics_normalize(value: str):
-    return _normalize_match(value)
-
-
-def _lyrics_title_variants(title: str):
-    """Produce likely recording titles from video-style yt-dlp titles."""
-    title = " ".join((title or "").split())
-    variants = []
-
-    def add(value):
-        value = " ".join((value or "").strip().split()).strip(" -–—:：|")
-        if value and _lyrics_normalize(value) not in {_lyrics_normalize(item) for item in variants}:
-            variants.append(value)
-
-    add(title)
-    for left, right in (("「", "」"), ("『", "』"), ("《", "》"), ("“", "”"), ('"', '"'), ("'", "'")):
-        start = title.find(left)
-        end = title.find(right, start + len(left)) if start >= 0 else -1
-        if start >= 0 and end > start + len(left):
-            add(title[start + len(left):end])
-
-    without_video_suffix = re.sub(
-        r"\s*(?:[-|｜:：]\s*)?(?:(?:official|オフィシャル)\s*)?(?:music\s*video|video|mv|audio|lyric(?:s)?(?:\s*video)?|ミュージックビデオ|公式(?:\s*動画)?)\s*$",
-        "",
-        title,
-        flags=re.IGNORECASE,
-    )
-    add(without_video_suffix)
-    return variants
-
-
-def _lyrics_artist_variants(artist: str):
-    artist = " ".join((artist or "").split()).strip()
-    if not artist or artist.casefold() in {"未知艺人", "unknown artist"}:
-        return []
-    variants = [artist]
-    for part in re.split(r"\s*[,;|]\s*", artist):
-        part = re.sub(r"\s*[-–—]\s*(?:topic|official channel)$", "", part, flags=re.IGNORECASE).strip()
-        if part and _lyrics_normalize(part) not in {_lyrics_normalize(item) for item in variants}:
-            variants.append(part)
-    return variants
-
-
-_CJK_TEXT = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
-
-
-def _has_cjk(value) -> bool:
-    return bool(_CJK_TEXT.search(str(value or "")))
-
-
-def _lyrics_text(item) -> str:
-    if not isinstance(item, dict):
-        return ""
-    return ((item.get("syncedLyrics") or "").strip() or (item.get("plainLyrics") or "").strip())
-
-
-def _lyrics_rank(item, duration: float, want_cjk: bool):
-    """Prefer lyrics in the recording's own script, then the audio's length, then synced lyrics.
-
-    A Japanese song often has an English version under the translated title (e.g. アイドル /
-    Idol). Both share artist and sometimes length, so the script of the original title is the
-    strongest hint that the lyrics belong to the audio that was actually downloaded.
-    """
-    lyrics = _lyrics_text(item)
-    try:
-        length = float(item.get("duration") or 0)
-    except (TypeError, ValueError):
-        length = 0
-    script_ok = not want_cjk or _has_cjk(lyrics)
-    close = bool(duration and length and abs(length - duration) <= 3)
-    return (
-        bool(lyrics),
-        script_ok,
-        close,
-        bool(item.get("syncedLyrics")),
-        bool(item.get("plainLyrics")),
-        bool(item.get("albumName")),
-    )
-
-
 def lookup_lyrics(title: str, artist: str = "", duration=0, source_title: str = "", source_artist: str = "") -> str:
-    """Look up synced or plain lyrics directly from LRCLIB without the PC API.
-
-    ``duration`` (seconds) and ``source_title``/``source_artist`` describe the audio that was
-    actually downloaded (e.g. the YouTube video), so a translated catalog title does not pull
-    the lyrics of a different-language version of the song.
-    """
-    title = (title or "").strip()
-    artist = (artist or "").strip()
-    source_title = (source_title or "").strip()
-    if not title and not source_title:
+    """Look up synced or plain lyrics directly from LRCLIB without the PC API."""
+    if not (title or "").strip() and not (source_title or "").strip():
         raise ValueError("请先读取歌曲信息。")
-    try:
-        duration = float(duration or 0)
-    except (TypeError, ValueError):
-        duration = 0
-    title_variants = _lyrics_title_variants(title) if title else []
-    for variant in _lyrics_title_variants(source_title):
-        if _lyrics_normalize(variant) not in {_lyrics_normalize(item) for item in title_variants}:
-            title_variants.append(variant)
-    reference_titles = {_lyrics_normalize(item) for item in title_variants}
-    artist_variants = [item for item in _lyrics_artist_variants(artist)
-                       if _lyrics_normalize(item) not in reference_titles]
-    for variant in _lyrics_artist_variants(source_artist):
-        if (_lyrics_normalize(variant) not in reference_titles
-                and _lyrics_normalize(variant) not in {_lyrics_normalize(item) for item in artist_variants}):
-            artist_variants.append(variant)
-    clean_artist = artist_variants[0] if artist_variants else ""
-    want_cjk = _has_cjk(title) or _has_cjk(source_title)
-    fallback = None
-
-    def lyrics_result(data):
-        synced = (data.get("syncedLyrics") or "").strip()
-        lyrics = _lyrics_text(data)
-        return json.dumps({"lyrics": lyrics, "synced_lyrics": synced, "provider": "LRCLIB"}, ensure_ascii=False)
-
-    def keep_best(data):
-        nonlocal fallback
-        if _lyrics_text(data) and (fallback is None
-                                   or _lyrics_rank(data, duration, want_cjk) > _lyrics_rank(fallback, duration, want_cjk)):
-            fallback = data
-
-    def good_enough(data):
-        rank = _lyrics_rank(data, duration, want_cjk)
-        return rank[0] and rank[1] and (not duration or rank[2] or not data.get("duration"))
-
-    # First retain the original exact lookup, then try a quoted/cleaned song
-    # title with the primary performer (e.g. a YouTube MV title and channel).
-    exact_pairs = []
-    if title_variants:
-        exact_pairs.append((title_variants[0], clean_artist))
-    primary_artist = artist_variants[1] if len(artist_variants) > 1 else clean_artist
-    exact_pairs.extend((variant, primary_artist) for variant in title_variants[1:])
-    for candidate_title, candidate_artist in list(dict.fromkeys(exact_pairs)):
-        params = {"track_name": candidate_title}
-        if candidate_artist:
-            params["artist_name"] = candidate_artist
-        if duration:
-            params["duration"] = str(int(round(duration)))
-        try:
-            data = _json_request("https://lrclib.net/api/get?" + urllib.parse.urlencode(params), timeout=8)
-        except Exception:
-            continue
-        if not isinstance(data, dict) or not _lyrics_text(data):
-            continue
-        if good_enough(data):
-            return lyrics_result(data)
-        keep_best(data)
-
-    search_pairs = [(clean_artist, title_variants[0])] if clean_artist and title_variants else []
-    search_pairs.extend((primary_artist, variant) for variant in title_variants[1:] if len(artist_variants) > 1)
-    search_pairs.extend(("", variant) for variant in title_variants)
-    search_queries = list(dict.fromkeys(
-        " ".join(part for part in pair if part).strip() for pair in search_pairs
-    ))
-    search_succeeded = False
-    search_error = None
-    for search_query in search_queries:
-        try:
-            results = _json_request(
-                "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": search_query}), timeout=8
-            )
-            search_succeeded = True
-        except Exception as error:
-            search_error = error
-            continue
-        if not isinstance(results, list):
-            continue
-        results = [item for item in results if isinstance(item, dict)]
-        candidates = [item for item in results if _lyrics_normalize(item.get("trackName")) in reference_titles]
-        if not candidates:
-            candidates = [item for item in results if any(
-                normalized and normalized in _lyrics_normalize(item.get("trackName"))
-                for normalized in reference_titles
-            )]
-        if clean_artist and candidates:
-            matched = [item for item in candidates if any(
-                _lyrics_normalize(name) in _lyrics_normalize(item.get("artistName")) for name in artist_variants
-            )]
-            if matched:
-                candidates = matched
-        for item in candidates:
-            keep_best(item)
-        if fallback is not None and good_enough(fallback):
-            break
-    if fallback is None and not search_succeeded and search_error:
-        raise ValueError("LRCLIB 暂时无法访问；请稍后重试或连接电脑服务。") from search_error
-    if fallback is None:
-        raise ValueError("公开歌词库中没有找到这首歌的歌词。")
-    return lyrics_result(fallback)
+    found = find_on_lrclib(lambda url: _json_request(url, timeout=8), title, artist, duration, source_title, source_artist)
+    return json.dumps({key: found[key] for key in ("lyrics", "synced_lyrics", "provider")}, ensure_ascii=False)
 
 
 _BOT_CHECK = re.compile(r"confirm you.{0,3}re not a bot|sign in to confirm|not a bot", re.I)
