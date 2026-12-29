@@ -468,7 +468,7 @@ body.desktop-app #lookup input{flex:1;min-width:0;min-height:52px;margin:0;font-
 body.desktop-app #lookup button{flex:none;min-width:96px;min-height:52px;margin:0}
 body.desktop-app #downloadHint{margin:10px 0 0}
 body.desktop-app .batch{width:auto;min-width:0}
-body.desktop-app .batch-head .hint{margin:0}
+body.desktop-app .batch-head .hint,body.desktop-app .batch-progress .hint{margin:0}
 body.desktop-app .batch-tools{align-items:center}
 body.desktop-app .batch-tools button{min-height:44px;margin:0;font-size:14px}
 body.desktop-app .batch-tools #batchStart{margin-left:auto}
@@ -479,6 +479,11 @@ body.desktop-app .download-options summary::after{content:'';flex:none;width:8px
 body.desktop-app .download-options[open] summary::after{transform:rotate(225deg)}
 body.desktop-app .download-options .summary-value{flex:1;text-align:right}
 body.desktop-app .download-settings-panel{position:static;max-height:none;padding:4px 0 20px;border:0;border-radius:0;background:transparent;transform:none;visibility:visible}
+body.desktop-app #playSavedBtn[hidden],body.desktop-app #batchOpenLibrary[hidden]{display:none}
+body.desktop-app #batchOpenLibrary{align-self:flex-start}
+body.desktop-app .save-folder{display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid var(--line)}
+body.desktop-app .save-folder-path{flex:1;min-width:0;overflow:hidden;color:var(--muted);font-size:14px;text-align:right;text-overflow:ellipsis;white-space:nowrap}
+body.desktop-app .save-folder button{flex:none;min-height:40px;margin:0;font-size:14px}
 body.desktop-app .download-settings-panel .chip-row{flex-wrap:wrap}
 body.desktop-app .download-settings-panel .chip{flex:none;padding:0 16px}
 body.desktop-app .download-settings-panel .chip-row+.setting-note{margin-top:8px}

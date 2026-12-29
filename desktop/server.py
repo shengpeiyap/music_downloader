@@ -140,6 +140,15 @@ def make_handler(services):
                 raise ValueError("JSON 请求必须是对象。")
             return value
 
+        def requested_library(self, req_data: dict):
+            """The native window's library when its page asks for it, or None to send the file back."""
+            if req_data.get("save_to_library") is not True:
+                return None
+            library = getattr(self.server, "_desktop_library", None)
+            if library is None or not services.is_loopback_address(self.client_address[0]):
+                raise ValueError("只有电脑的独立窗口可以直接存入曲库。")
+            return library
+
         def reject_invalid_request(self) -> bool:
             if not self.validate_request_origin():
                 self.send_json(403, {"error": "请求来源或 Host 无效。"})
@@ -360,12 +369,15 @@ def make_handler(services):
                         if entry and entry["id"] not in seen:
                             seen.add(entry["id"])
                             tracks.append(entry)
+                    library = self.requested_library(req_data)
                     if preferred_engine == "spotdl" and any(t["source"] == "spotify" for t in tracks):
                         parallel = min(parallel, services.batch_queue.MAX_PARALLEL_SPOTDL)
                     job = self.server.batch_manager.start(
                         tracks, {"format": export_format, "bitrate": bitrate, "download_lrc": download_lrc,
                                  "preferred_engine": preferred_engine, "parallel": parallel},
-                        services.process_batch_track)
+                        services.process_batch_track,
+                        dest_dir=library._save_folder.ready() if library else None,
+                        on_saved=library._announce_saved_song if library else None)
                     self.send_json(200, {"job_id": job.id, "total": len(tracks)})
                 except RuntimeError as exc:
                     self.send_json(409, {"error": str(exc)})
@@ -592,6 +604,8 @@ def make_handler(services):
                 
                     if not url:
                         raise ValueError("未获取到有效的歌曲分享链接。")
+                    library = self.requested_library(req_data)
+                    save_dir = library._save_folder.ready() if library else None
                 
                     print(f"\n[MusicDesk 下载请求] {artist} - {title}")
                     services.sys.stdout.flush()
@@ -640,6 +654,16 @@ def make_handler(services):
                     
                         if download_lrc:
                             lyric_text = services.normalize_lyrics(lyric_text, str(req_data.get("lyrics_format") or "auto"))
+                        if library:
+                            target = library._save_folder.save(save_dir, final_mp3, lyric_text if download_lrc else "")
+                            self.send_json(200, {
+                                "saved": library._library_record(target),
+                                "source_url": source_url,
+                                "lyrics_source": lyric_source or ("search" if lyric_text else "none"),
+                                "sidecar_missing": download_lrc and not lyric_text,
+                            })
+                            return
+                        if download_lrc:
                             archive = out_dir / f"{final_mp3.stem}.zip"
                             with services.zipfile.ZipFile(archive, "w", compression=services.zipfile.ZIP_DEFLATED) as bundle:
                                 bundle.write(final_mp3, final_mp3.name)

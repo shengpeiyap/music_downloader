@@ -12,6 +12,7 @@ from pathlib import Path
 
 from desktop.floating_lyrics import FloatingLyrics
 from desktop.page_settings import PageSettings
+from desktop.save_folder import SaveFolder
 
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".flac", ".wav", ".ogg"}
@@ -32,6 +33,8 @@ class DesktopMediaBridge:
             self.state_path.with_name("floating-lyrics.json"), self._send_floating_lyrics_command)
         self._page_settings = PageSettings(self.state_path.with_name("page-settings.json"))
         server._page_settings = self._page_settings  # Underscore again: the page can walk server too.
+        self._save_folder = SaveFolder(self.state_path.with_name("save-folder.json"))
+        server._desktop_library = self  # Lets the download routes save songs into the library.
         if not hasattr(server, "desktop_media_files"):
             server.desktop_media_files = {}
             server.desktop_media_lock = threading.Lock()
@@ -91,6 +94,32 @@ class DesktopMediaBridge:
             return True
         except OSError:
             return False
+
+    def load_save_folder(self):
+        return str(self._save_folder.path)
+
+    def choose_save_folder(self):
+        """Return {"folder": path}, plus "error" when the picked folder cannot be used."""
+        from webview import FileDialog
+
+        folders = self._window.create_file_dialog(FileDialog.FOLDER) or ()
+        error = ""
+        if folders:
+            try:
+                self._save_folder.choose(folders[0])
+            except (OSError, ValueError) as exc:
+                error = str(exc)
+        return {"folder": self.load_save_folder(), "error": error}
+
+    def find_saved_songs(self, entries):
+        return self._save_folder.find_saved(entries)
+
+    def _library_record(self, path: Path) -> dict:
+        return self._register_files([path], path.parent.parent)[0]
+
+    def _announce_saved_song(self, path: Path) -> None:
+        """Tell the page about one song of a list. The page need not ask, or still show that list."""
+        self._window.evaluate_js(f"window.onLibrarySongSaved({json.dumps(self._library_record(path))})")
 
     def save_page_settings(self, changes):
         return self._page_settings.update(changes)

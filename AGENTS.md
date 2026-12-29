@@ -65,6 +65,7 @@ desktop/              # 桌面服务适配层
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
   transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
   floating_lyrics.py  #   电脑版悬浮歌词窗口（WPF）与它的设置文件（见 §3.16）
+  save_folder.py     #   独立窗口的下载保存位置，默认 音乐/MusicDesk（见 §3.17）
   page_settings.py    #   保存桌面窗口里的网页设置（白名单）；由 web/desktop_settings.js 使用
   discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
@@ -242,6 +243,8 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 设计和后续步骤见 `docs/desktop-ui.md`。电脑和浏览器的页面有 `body.desktop-app`，手机有 `body.android-app`，两者不会同时出现。
 - 曲库还没读完时，列表空着不代表没有歌：先带 `is-loading`，读完由 `markLibraryReady()` 拿掉，才显示“先放些音乐进来”。
 - 下载页的电脑版布局在 `web/desktop_download.js`，同样只移动现有的选项。默认下载工具（界面写“自动”）就是 yt-dlp 优先，失败时后端再换 SpotDL。
+- 独立窗口下载的歌由 Python 直接存进保存文件夹（`desktop/save_folder.py`，默认 `音乐/MusicDesk`）并加入曲库；歌单逐首保存，不打包 ZIP，每存好一首就通知页面，页面不用轮询。浏览器和手机连电脑时仍把文件传回去。
+- 请求里的 `save_to_library` 只接受本机，而且必须开着独立窗口。
 - 播放按钮只有一套：`web/desktop_shell.js` 把播放器原有的按钮移进底部播放条，不要另做一套。
 - 只给电脑用的样式都要以 `body.desktop-app`、`.player-bar` 或 `.bar-` 开头，否则会改到手机界面；`tests/test_desktop_shell.js` 会检查。
 

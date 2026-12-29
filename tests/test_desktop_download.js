@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 const source = read('web', 'desktop_download.js');
 
-function start(desktop) {
+function start(desktop, native = false) {
   const elements = {};
   const make = name => ({
     name, children: [], attributes: {}, firstChild: {}, removed: false,
@@ -15,14 +15,21 @@ function start(desktop) {
     insertBefore(node) { this.children.push(node); },
     after(node) { this.next = node; },
     remove() { this.removed = true; },
+    addEventListener(type, fn) { this[type] = fn; },
     setAttribute(key, value) { this.attributes[key] = value; },
   });
   const $ = id => (elements[id] ||= make(id));
   const groups = {enginePriority: {}, downloadBitrate: {}};
   const document = {body: {classList: {contains: name => desktop && name === 'desktop-app'}}, createElement: make, querySelector: $};
-  let updates = 0;
-  new Function('document', '$', 'CHIP_GROUPS', 'updateOnlineDownloadLabel', source)(document, $, groups, () => { updates += 1; });
-  return {$, elements, groups, updates};
+  let updates = 0, marked = 0;
+  const api = {
+    load_save_folder: async () => 'D:/Music/MusicDesk',
+    choose_save_folder: async () => ({folder: 'E:/Songs', error: 'no access'}),
+  };
+  const window = native ? {musicDeskSavedSettings: {}, pywebview: {api}} : {};
+  new Function('document', '$', 'CHIP_GROUPS', 'updateOnlineDownloadLabel', 'window', 'markSavedSongs', source)(
+    document, $, groups, () => { updates += 1; }, window, () => { marked += 1; });
+  return {$, elements, groups, updates, marked: () => marked};
 }
 
 const phone = start(false);
@@ -55,4 +62,17 @@ const i18n = read('i18n.js');
 for (const [, text] of source.replace(/^\s*\/\/.*$/gm, '').matchAll(/'([^'\n]*[\u4e00-\u9fff][^'\n]*)'/g)) {
   assert.ok(i18n.includes(`'${text}':`), `missing English for: ${text}`);
 }
-console.log('desktop download page OK');
+// Only the native window knows where files go, so only there can the folder be changed.
+assert.equal($('.online-main').children.length, 1, 'no save folder in a browser');
+(async () => {
+  const native = start(true, true);
+  const [, row, problem] = native.$('.online-main').children;
+  await null; await null;
+  const [, folder, change] = row.children;
+  assert.equal(folder.textContent, 'D:/Music/MusicDesk');
+  await change.click();
+  assert.equal(folder.textContent, 'E:/Songs');
+  assert.equal(problem.textContent, 'no access');
+  assert.equal(native.marked(), 1, 'an open list is checked against the new folder');
+  console.log('desktop download page OK');
+})();

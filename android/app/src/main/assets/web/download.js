@@ -196,6 +196,24 @@ $('youtubePreviewBtn').addEventListener('click', () => {
   $('youtubePreviewFrame').replaceChildren(frame); $('youtubePreviewFrame').style.display = 'block';
 });
 
+// The native window saves songs itself, so they can join the library. Browsers and Android cannot.
+function savesToLibrary() {
+  return !window.AndroidMusic && !!(window.pywebview && window.pywebview.api && window.pywebview.api.load_save_folder);
+}
+// Python calls this for each finished song of a list, whatever page is showing by then.
+window.onLibrarySongSaved = record => addDesktopAudioRecords([record], false);
+let savedSongPath = '';
+function showSavedSong(result) {
+  addDesktopAudioRecords([result.saved], false);
+  savedSongPath = result.saved.path;
+  $('playSavedBtn').hidden = false;
+  showLyricsSource(result.lyrics_source);
+  $('lookupStatus').textContent = result.sidecar_missing ? '已加入曲库。没有找到歌词，所以没有保存 .lrc 文件。' : '已加入曲库。';
+}
+$('playSavedBtn').addEventListener('click', () => {
+  playLocalTrack(localTracks.findIndex(track => track.desktopPath === savedSongPath));
+});
+
 const PLAYLIST_URL_RE = /^https:\/\/(?:music\.|www\.)?youtube\.com\/playlist\?(?:[^#]*&)?list=[A-Za-z0-9_-]{10,64}/i;
 const SPOTIFY_PLAYLIST_URL_RE = /^https:\/\/(?:www\.)?(?:open\.)?spotify\.com\/(?:playlist|album)\/[A-Za-z0-9]{22}(?:[?#].*)?$/i;
 let batchEntries = [], batchJobId = '', batchTimer = null, listingTimer = null;
@@ -207,6 +225,7 @@ function resetBatchPanel() {
   batchEntries = [];
   $('batchPanel').style.display = 'none'; $('batchProgress').style.display = 'none'; $('batchStart').style.display = '';
   $('batchList').replaceChildren(); $('batchFailed').replaceChildren(); $('batchNotice').textContent = '';
+  $('batchOpenLibrary').hidden = true;
 }
 function formatBatchDuration(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
@@ -249,7 +268,8 @@ function showBatchEntries(data) {
   batchEntries = data.entries;
   $('batchTitle').textContent = data.title || '播放列表';
   $('batchCount').textContent = window.AndroidMusic
-    ? `共 ${data.entries.length} 首，逐首保存为 MP3` : `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
+    ? `共 ${data.entries.length} 首，逐首保存为 MP3`
+    : savesToLibrary() ? `共 ${data.entries.length} 首，逐首存入曲库` : `共 ${data.entries.length} 首，最后打包成一个 ZIP`;
   if (window.AndroidMusic) showBatchFolder();
   $('batchLimit').hidden = !data.maybe_more;
   $('batchSaved').textContent = '';
@@ -269,9 +289,11 @@ function showBatchEntries(data) {
 }
 // Songs that are in the save folder already are not selected; ticking one downloads it again.
 async function markSavedSongs() {
-  if (!window.AndroidMusic || !AndroidMusic.findSavedSongs || !batchEntries.length) return;
+  const onDesktop = savesToLibrary();
+  if (!(onDesktop || (window.AndroidMusic && AndroidMusic.findSavedSongs)) || !batchEntries.length) return;
   const entries = batchEntries;
-  const saved = new Set(await askAndroid('onAndroidSavedSongs', () => AndroidMusic.findSavedSongs(JSON.stringify(entries))));
+  const saved = new Set(onDesktop ? await window.pywebview.api.find_saved_songs(entries)
+    : await askAndroid('onAndroidSavedSongs', () => AndroidMusic.findSavedSongs(JSON.stringify(entries))));
   if (entries !== batchEntries) return;  // another list was opened meanwhile
   document.querySelectorAll('#batchList .batch-row').forEach((row, index) => {
     const box = row.querySelector('input'), was = row.classList.contains('saved');
@@ -290,12 +312,12 @@ async function startBatchDownload() {
   const settings = getDownloadSettings();
   $('batchStart').disabled = true;
   try {
-    const r = await requestMusicDeskApi('/api/batch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tracks, ...settings, preferred_engine: $('enginePriority').value, parallel: batchParallelSetting()})});
+    const r = await requestMusicDeskApi('/api/batch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tracks, ...settings, preferred_engine: $('enginePriority').value, parallel: batchParallelSetting(), save_to_library: savesToLibrary()})});
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '无法开始批量下载。');
     batchJobId = data.job_id; batchPollFailures = 0;
     $('batchStart').style.display = 'none'; $('batchProgress').style.display = 'flex';
-    $('batchCancel').disabled = false; $('batchFailed').replaceChildren();
+    $('batchCancel').disabled = false; $('batchFailed').replaceChildren(); $('batchOpenLibrary').hidden = true;
     pollBatch();
   } catch (error) {
     $('lookupStatus').textContent = error.message; $('batchStart').disabled = false;
@@ -357,7 +379,13 @@ async function pollBatch() {
       batchTimer = setTimeout(pollBatch, BATCH_POLL_MS); return;
     }
     $('batchCancel').disabled = true;
-    if (s.state === 'cancelled') { $('batchStatus').textContent = `已取消，已完成 ${s.succeeded} 首。`; }
+    if (s.saved) {
+      $('batchStatus').textContent = s.state === 'cancelled' ? `已取消，已有 ${s.succeeded} 首存入曲库。`
+        : s.succeeded ? `完成：${s.succeeded} 首已存入曲库，失败 ${s.failed.length} 首。` : '没有成功下载任何曲目。';
+      $('batchOpenLibrary').hidden = !s.succeeded;
+      markSavedSongs();
+    }
+    else if (s.state === 'cancelled') { $('batchStatus').textContent = `已取消，已完成 ${s.succeeded} 首。`; }
     else if (s.ready) {
       $('batchStatus').textContent = `完成：成功 ${s.succeeded} 首，失败 ${s.failed.length} 首。正在保存压缩包…`;
       // Let the browser stream it straight to disk; a blob would hold the whole ZIP in memory first.
@@ -375,6 +403,7 @@ async function pollBatch() {
 $('batchAll').addEventListener('click', () => { document.querySelectorAll('#batchList input').forEach(b => { b.checked = true; }); updateBatchSelection(); });
 $('batchNone').addEventListener('click', () => { document.querySelectorAll('#batchList input').forEach(b => { b.checked = false; }); updateBatchSelection(); });
 $('batchStart').addEventListener('click', startBatchDownload);
+$('batchOpenLibrary').addEventListener('click', () => switchTab('local'));
 $('batchFolderChange').addEventListener('click', async () => {
   try { await pickAndroidBatchFolder(); showBatchFolder(); await markSavedSongs(); } catch (_) {}   // keep the old folder when none was picked
 });
@@ -458,6 +487,7 @@ $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('look
   if (!isKeywordSearch) { candidateSearchId++; $('candidatesPanel').hidden = true; }
   $('lookupStatus').textContent = '正在读取…';
   $('sourceStatus').textContent = '';$('result').style.display = 'none';
+  $('playSavedBtn').hidden = true;
   showLyricsSource('');
   $('lyricsViewer').style.display = 'none';$('playerBox').style.display = 'none';
   $('youtubePreviewPanel').style.display = 'none';$('youtubePreviewFrame').replaceChildren();$('youtubePreviewFrame').style.display = 'none';
@@ -607,7 +637,7 @@ $('downloadBtn').addEventListener('click', async () => {
       return;
     }
     // As on the phone: match the lyrics again once the computer has the real audio.
-    const payload = { ...currentMetadata, ...downloadSettings, preferred_engine: preferredEngine, lookup_lyrics: true };
+    const payload = { ...currentMetadata, ...downloadSettings, preferred_engine: preferredEngine, lookup_lyrics: true, save_to_library: savesToLibrary() };
     const r = await requestMusicDeskApi('/api/download', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -618,15 +648,17 @@ $('downloadBtn').addEventListener('click', async () => {
       throw Error(d.error || '下载失败');
     }
 
-    showLyricsSource(r.headers.get('X-Lyrics-Source') || '');
-    const rawSourceUrl = r.headers.get('X-Source-Url');
+    const saved = payload.save_to_library ? await r.json() : null;
+    if (!saved) showLyricsSource(r.headers.get('X-Lyrics-Source') || '');
+    const rawSourceUrl = saved ? saved.source_url : r.headers.get('X-Source-Url');
     const lrcStatus = downloadSettings.download_lrc && r.headers.get('X-Lyrics-Sidecar') === 'missing' ? '压缩包里没有 LRC，因为未找到这首歌的歌词。' : '';
     let sourceUrl = '';
     try {
       const parsedSource = new URL(rawSourceUrl);
       if (['http:', 'https:'].includes(parsedSource.protocol)) sourceUrl = parsedSource.href;
     } catch (_) {}
-    if (window.AndroidMusic) {
+    if (saved) showSavedSong(saved);
+    else if (window.AndroidMusic) {
       const filename = await saveApiResponse(r, `${currentMetadata.artist} - ${currentMetadata.title}.${downloadSettings.download_lrc ? 'zip' : downloadSettings.format}`);
       $('lookupStatus').textContent = `下载完成，已保存到你选择的位置：${filename}${lrcStatus ? `；${lrcStatus}` : ''}`;
     } else if (!downloadSettings.download_lrc) {

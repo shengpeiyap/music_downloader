@@ -160,13 +160,17 @@ def move_into(folder: Path, source: Path) -> Path:
 
 
 class BatchJob:
-    def __init__(self, tracks: list[dict], options: dict):
+    def __init__(self, tracks: list[dict], options: dict, dest_dir: Path | None = None,
+                 on_saved: Callable[[Path], None] | None = None):
         self.id = uuid.uuid4().hex
         self.tracks = tracks
         self.options = options
         self.workdir = Path(tempfile.mkdtemp(prefix="musicdesk-batch-"))
         self.files_dir = self.workdir / "files"
         self.files_dir.mkdir()
+        # With dest_dir each song goes straight to its final place and stays there; no ZIP is made.
+        self.dest_dir = dest_dir
+        self.on_saved = on_saved
         self.state = "queued"          # queued | running | done | cancelled | error
         self.index = 0                 # tracks finished, successfully or not
         self.active: dict[object, str] = {}
@@ -189,6 +193,7 @@ class BatchJob:
                 "succeeded": self.succeeded, "active": list(self.active.values()), "failed": list(self.failed),
                 "doubtful": list(self.doubtful),
                 "slowed": self.slowed, "retrying": self.retrying, "ready": self.zip_path is not None,
+                "saved": self.dest_dir is not None,
             }
 
     def _process(self, track: dict, process_track) -> bool:
@@ -198,7 +203,12 @@ class BatchJob:
             self.active[key] = f"{track['artist']} - {track['title']}"
         error, throttled = "", False
         try:
-            process_track(track, self.options, self.files_dir)
+            saved = process_track(track, self.options, self.dest_dir or self.files_dir)
+            if self.on_saved:
+                try:
+                    self.on_saved(saved)
+                except Exception as exc:  # the song is safe on disk either way
+                    print(f"[MusicDesk] 歌曲已保存，但没有加入曲库：{exc}")
         except Exception as exc:  # one bad track must not stop the rest
             error = " ".join(str(exc).split())[:300] or "下载失败"
             throttled = isinstance(exc, ThrottledError)
@@ -299,7 +309,8 @@ class BatchManager:
         with self._lock:
             return next((j for j in self._jobs.values() if j.state in {"queued", "running"}), None)
 
-    def start(self, tracks: list[dict], options: dict, process_track) -> BatchJob:
+    def start(self, tracks: list[dict], options: dict, process_track, dest_dir: Path | None = None,
+              on_saved: Callable[[Path], None] | None = None) -> BatchJob:
         self.prune()
         if not tracks:
             raise ValueError("请至少选择一首歌曲。")
@@ -307,7 +318,7 @@ class BatchManager:
             raise ValueError(f"一次最多下载 {MAX_BATCH_TRACKS} 首。")
         if self.active():
             raise RuntimeError("已有批量任务正在进行，请等它完成或先取消。")
-        job = BatchJob(tracks, options)
+        job = BatchJob(tracks, options, dest_dir, on_saved)
         with self._lock:
             self._jobs[job.id] = job
         threading.Thread(target=job.run, args=(process_track,), daemon=True).start()

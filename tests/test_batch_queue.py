@@ -211,6 +211,21 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(sorted(z.namelist()), ["same (1).mp3", "same.mp3"])
         job.cleanup()
 
+    def test_saved_songs_survive_a_page_that_does_not_answer(self):
+        def process(t, opts, dest):
+            f = dest / f"{t['title']}.mp3"
+            f.write_bytes(b"x")
+            return f
+        def announce(path):
+            raise RuntimeError("window closed")
+        with tempfile.TemporaryDirectory() as folder:
+            job = batch.BatchManager().start([track(0), track(1)], {}, process, dest_dir=Path(folder), on_saved=announce)
+            wait(job)
+            snap = job.snapshot()
+            self.assertEqual((snap["succeeded"], snap["failed"], snap["ready"], snap["saved"]), (2, [], False, True))
+            job.cleanup()
+            self.assertEqual(len(list(Path(folder).iterdir())), 2)
+
     def test_single_active_job_and_cancel(self):
         gate = threading.Event()
         def slow(t, o, d):
