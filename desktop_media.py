@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from desktop.floating_lyrics import FloatingLyrics
+from desktop.page_settings import PageSettings
 
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".flac", ".wav", ".ogg"}
@@ -29,6 +30,8 @@ class DesktopMediaBridge:
         # Underscore: pywebview exposes every public attribute to the page.
         self._floating_lyrics = FloatingLyrics(
             self.state_path.with_name("floating-lyrics.json"), self._send_floating_lyrics_command)
+        self._page_settings = PageSettings(self.state_path.with_name("page-settings.json"))
+        server._page_settings = self._page_settings  # Underscore again: the page can walk server too.
         if not hasattr(server, "desktop_media_files"):
             server.desktop_media_files = {}
             server.desktop_media_lock = threading.Lock()
@@ -88,6 +91,9 @@ class DesktopMediaBridge:
             return True
         except OSError:
             return False
+
+    def save_page_settings(self, changes):
+        return self._page_settings.update(changes)
 
     def load_floating_lyrics(self):
         """Settings for the page, or None where the window cannot exist."""
