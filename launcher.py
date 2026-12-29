@@ -190,7 +190,7 @@ def main() -> None:
         enable_file_downloads(webview)
         desktop_api = DesktopMediaBridge(server)
         window = create_native_window(webview, url, desktop_api)
-        desktop_api.window = window
+        desktop_api._window = window
         webview.start(debug=False, func=None)
     except Exception as e:
         body = (

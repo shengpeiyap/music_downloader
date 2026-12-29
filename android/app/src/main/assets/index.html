@@ -352,6 +352,10 @@
             <input id="playbackSeek" type="range" min="0" max="1000" step="0.1" value="0" aria-label="播放进度" disabled>
             <span id="durationLabel">0:00</span>
           </div>
+          <div id="floatingLyricsBar" class="floating-lyrics-bar" hidden>
+            <button id="floatingLyricsBtn" type="button" aria-pressed="false">悬浮歌词</button>
+            <button id="floatingLyricsLockBtn" class="ui-text" type="button" hidden>锁定歌词</button>
+          </div>
         </div>
 
         <!-- 本地歌词同步视窗 -->
@@ -379,6 +383,18 @@
         <select id="languageSelect" class="language-select" aria-label="选择语言" title="选择语言"><option value="zh">简体中文</option><option value="en">English</option></select></div>
       <div class="settings-row"><label for="bilingualLyricsToggle">显示歌词译文（双语歌词）</label><input id="bilingualLyricsToggle" class="switch" type="checkbox" role="switch" checked></div>
       <div class="settings-row"><span>使用指南与快捷键</span><button id="helpBtn" class="lrc-btn" type="button" aria-label="帮助与快捷键" title="帮助与快捷键">查看</button></div>
+    </section>
+    <section id="floatingLyricsCard" class="card settings-card" hidden>
+      <h2>悬浮歌词</h2>
+      <div class="settings-row"><label for="floatingLyricsToggle">在其他窗口上面显示歌词</label><input id="floatingLyricsToggle" class="switch" type="checkbox" role="switch"></div>
+      <div class="settings-row"><label for="floatingLyricsMode">显示内容</label>
+        <select id="floatingLyricsMode" class="language-select"><option value="translation">当前句和翻译</option><option value="next">当前句和下一句</option><option value="single">只有当前句</option></select></div>
+      <div class="settings-row"><label for="floatingLyricsSize">字号</label><input id="floatingLyricsSize" type="range" min="20" max="48"></div>
+      <div class="settings-row"><label for="floatingLyricsColor">文字颜色</label>
+        <select id="floatingLyricsColor" class="language-select"><option value="#b8f36b">绿色</option><option value="#ffffff">白色</option><option value="#ffd666">黄色</option><option value="#8fd3ff">蓝色</option></select></div>
+      <div class="settings-row"><label for="floatingLyricsBack">底色深浅</label><input id="floatingLyricsBack" type="range" min="0" max="90"></div>
+      <p class="settings-about">拖动歌词可以移动，点一下会出现按钮。锁定后点击会穿过歌词，要在播放器里解锁。暂停时自动隐藏。</p>
+      <p id="floatingLyricsStatus" class="status ui-text" aria-live="polite"></p>
     </section>
     <section id="eqCard" class="card settings-card">
       <h2>音效</h2>
@@ -519,6 +535,7 @@
 <script src="web/editor.js"></script>
 <script src="web/native_player.js"></script>
 <script src="web/player.js"></script>
+<script src="web/floating_lyrics.js"></script>
 
 <script src="web/equalizer.js"></script>
 </body></html>

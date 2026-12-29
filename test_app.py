@@ -1,6 +1,7 @@
 import os
 import re
 import unittest
+import unittest.mock
 import json
 import os
 import sys
@@ -16,6 +17,7 @@ from unittest.mock import MagicMock, patch
 from PIL import Image
 
 from app import Handler, MUSICDESK_API_CAPABILITIES, MUSICDESK_API_VERSION, acquire_custom_audio_source, build_audio_trim_args, build_conversion_args, build_download_query, create_musicdesk_server, crop_yt_padding_smart, fetch_lrc_lyrics, fetch_media_stream, fetch_spotify_embed_html, fetch_spotify_oembed, fetch_with_ytdlp, fetch_youtube_rich_metadata, find_executable, find_ffmpeg, get_ytdlp_js_runtime_args, is_api_authorized, is_loopback_address, load_music_tag, lookup_metadata, lookup_metadata_by_keyword, lookup_musicbrainz_metadata, make_tag_export_filename, multipart_fields, multipart_text, normalize_lyrics, parse_lrc_timestamps, parse_metadata_search_query, parse_share_url, process_and_export_media, read_music_metadata, search_ytdlp_metadata, shift_lrc_timestamps, validate_download_source, validate_thumbnail_url
+from desktop import floating_lyrics
 from desktop_media import DesktopMediaBridge
 from desktop import discord_presence
 import tempfile
@@ -377,6 +379,62 @@ class DesktopLauncherTests(unittest.TestCase):
             self.assertEqual(bridge.load_playback_state(), state)
             restored = bridge.restore_audio_files()
             self.assertEqual([item["path"] for item in restored], [str(audio.resolve())])
+
+    def test_desktop_bridge_exposes_only_methods_to_the_page(self):
+        # pywebview walks every public attribute; a public window sent it into endless recursion
+        # and the page never got its API.
+        with tempfile.TemporaryDirectory() as directory:
+            bridge = DesktopMediaBridge(SimpleNamespace(), Path(directory) / "state.json")
+            public = [name for name in vars(bridge) if not name.startswith("_")]
+            self.assertNotIn("window", public)
+            self.assertNotIn("floating_lyrics", public)
+            bridge._window = SimpleNamespace(evaluate_js=unittest.mock.Mock())
+            bridge._send_floating_lyrics_command("next")
+            bridge._window.evaluate_js.assert_called_once_with('window.onFloatingLyricsCommand("next")')
+        self.assertIn("desktop_api._window = window", (Path(__file__).parent / "launcher.py").read_text(encoding="utf-8"))
+
+    def test_floating_lyrics_settings_reject_bad_values(self):
+        clean = floating_lyrics.clean_settings
+        self.assertEqual(clean("nonsense"), floating_lyrics.DEFAULTS)
+        bad = {"enabled": 1, "mode": "x", "color": "red; }", "size": True, "back": "9", "x": float("nan"), "y": 1e9, "extra": 1}
+        self.assertEqual(clean(bad), floating_lyrics.DEFAULTS)
+        good = clean({"enabled": True, "size": 999, "back": -5, "color": "#FFFFFF", "mode": "next", "x": -300, "y": 40})
+        self.assertEqual((good["size"], good["back"], good["color"], good["mode"], good["x"]), (48, 0, "#FFFFFF", "next", -300))
+
+    def test_floating_lyrics_stay_reachable_on_screen(self):
+        screen = (0, 0, 1920, 1080)
+        self.assertEqual(floating_lyrics.keep_on_screen(960, 900, 1000, 100, screen), (460, 900))
+        self.assertEqual(floating_lyrics.keep_on_screen(960, 1070, 1000, 150, screen), (460, 930))
+        self.assertEqual(floating_lyrics.keep_on_screen(5000, -500, 1000, 100, screen), (1340, 0))
+
+    def test_floating_lyrics_window_opens_only_when_needed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sub" / "floating.json"
+            lyrics = floating_lyrics.FloatingLyrics(path, lambda command: None)
+            window = unittest.mock.Mock()
+            with patch.object(lyrics, "_open", return_value=window) as opened:
+                lyrics.show("line", "")
+                opened.assert_not_called()
+                lyrics.update({"enabled": True})
+                opened.assert_not_called()
+                lyrics.show("a" * 9000, None, {"next": "Next"})
+                lyrics.show("b", "c")
+                opened.assert_called_once()
+                self.assertEqual(len(window.show.call_args_list[0].args[0][0]), 500)
+                self.assertEqual(window.show.call_args.args[0], ("b", "c"))
+                self.assertEqual(window.show.call_args.args[1]["next"], "Next")
+                lyrics._moved(400, 200)
+                lyrics.update({"enabled": False})
+                window.close.assert_called_once()
+            again = floating_lyrics.FloatingLyrics(path, lambda command: None)
+            self.assertEqual((again.settings["enabled"], again.settings["x"]), (False, 400.0))
+
+    def test_floating_lyrics_failure_is_reported_not_raised(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bridge = DesktopMediaBridge(SimpleNamespace(), Path(directory) / "state.json")
+            bridge.update_floating_lyrics({"enabled": True})
+            with patch.object(bridge._floating_lyrics, "_open", side_effect=RuntimeError("no WPF")):
+                self.assertEqual(bridge.show_floating_lyrics("a", "b"), "no WPF")
 
     def test_desktop_media_route_supports_audio_range_requests(self):
         with tempfile.TemporaryDirectory() as directory:
