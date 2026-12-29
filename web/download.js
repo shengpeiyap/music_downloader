@@ -409,7 +409,8 @@ function renderCandidates(selectedId) {
     row.addEventListener('click', () => pickCandidate(candidate));
     list.appendChild(row);
   });
-  $('candidatesSummary').textContent = `其他匹配结果（${lastCandidates.length}）`;
+  $('candidatesSummary').textContent = document.body.classList.contains('desktop-app')
+    ? `不是这首？看其他结果（${lastCandidates.length}）` : `其他匹配结果（${lastCandidates.length}）`;
   panel.hidden = false;
 }
 function pickCandidate(candidate) {
@@ -587,7 +588,8 @@ $('downloadBtn').addEventListener('click', async () => {
   const needsDesktopProcessing = downloadSettings.format !== 'mp3' || downloadSettings.bitrate !== '192' || downloadSettings.download_lrc;
   $('lookupStatus').textContent = useAndroidYtDlp
     ? '正在使用手机内置 yt-dlp 下载并转换为 MP3…'
-    : `正在按优先级 (${preferredEngine}) 下载音频并自动内嵌 LRC 歌词，请稍候...`;
+    : window.AndroidMusic ? `正在按优先级 (${preferredEngine}) 下载音频并自动内嵌 LRC 歌词，请稍候...`
+    : '正在下载，完成后会自动补上封面和歌词…';
   $('sourceStatus').textContent = '';
 
   try {

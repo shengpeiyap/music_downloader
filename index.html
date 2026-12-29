@@ -56,7 +56,7 @@
     <div class="online-layout">
     <div class="online-main">
     <div class="grid">
-      <section class="card"><h2>曲目信息搜索</h2><p class="hint">粘贴 Spotify / YouTube 分享链接，或搜索“作者 - 标题”及单独标题</p>
+      <section class="card"><h2>曲目信息搜索</h2><p id="downloadHint" class="hint">粘贴 Spotify / YouTube 分享链接，或搜索“作者 - 标题”及单独标题</p>
         <form id="lookup"><label for="share">分享链接或关键词</label><input id="share" type="text" placeholder="Spotify 链接，或 作者 - 标题 / 标题" required><button id="lookupBtn">读取 / 搜索曲目信息</button></form>
 
         <div class="result" id="result">
@@ -459,11 +459,11 @@
       <div class="settings-row"><label for="aiLyricsToggle">启用 AI 歌词转写（实验性）</label><input id="aiLyricsToggle" class="switch" type="checkbox" role="switch"></div>
       <p class="settings-about">对本地音频转写出歌词，当公开歌词库查不到时可以试试。首次使用会在电脑上联网下载约 500MB 的语音识别模型，之后离线可用；转写时间可能明显长于歌曲本身时长，视电脑性能而定；识别结果仅供参考，请人工核对后再保存。仅桌面端可用，手机需先连接电脑。</p>
     </section>
-    <section class="card settings-card web-setting">
+    <section class="card settings-card web-setting" id="batchParallelCard">
       <h2>批量下载</h2>
-      <div class="settings-row"><label for="batchParallelSelect">同时下载数量</label>
+      <div class="settings-row" id="batchParallelRow"><label for="batchParallelSelect">同时下载数量</label>
         <select id="batchParallelSelect" class="language-select ui-text"><option value="1">1 首（默认，最稳）</option><option value="2">2 首</option><option value="3">3 首（最快）</option></select></div>
-      <p class="settings-about">数量越高越快，但更占网络和性能，也更容易被 YouTube 限制。遇到限流会自动降为 1 首，并在最后重试受影响的歌曲。SpotDL 最多同时 2 首。对下一次批量下载生效。</p>
+      <p class="settings-about" id="batchParallelNote">数量越高越快，但更占网络和性能，也更容易被 YouTube 限制。遇到限流会自动降为 1 首，并在最后重试受影响的歌曲。SpotDL 最多同时 2 首。对下一次批量下载生效。</p>
     </section>
     <section class="card settings-card web-setting">
       <h2>手机配对</h2>
@@ -558,6 +558,7 @@
 <script src="web/player.js"></script>
 <script src="web/floating_lyrics.js"></script>
 <script src="web/desktop_shell.js"></script>
+<script src="web/desktop_download.js"></script>
 
 <script src="web/equalizer.js"></script>
 </body></html>
