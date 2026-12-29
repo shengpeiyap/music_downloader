@@ -54,8 +54,21 @@ final class PlaybackQueue {
         return true;
     }
 
-    void toggleMode() {
-        mode = MODES.get((MODES.indexOf(mode) + 1) % MODES.size());
+    void toggleMode() { changeMode(MODES.get((MODES.indexOf(mode) + 1) % MODES.size())); }
+
+    private void changeMode(String changed) {
+        mode = changed;
         if (mode.equals("shuffle")) Collections.shuffle(tracks.subList(index + 1, tracks.size()));
+    }
+
+    /** Go to the song and mode of an earlier player. Returns false when the song is not in the queue. */
+    boolean resumeAt(String uri, String lastMode) {
+        for (int i = 0; i < tracks.size(); i++) {
+            if (!tracks.get(i).uri.equals(uri)) continue;
+            index = i;
+            if (MODES.contains(lastMode) && !lastMode.equals(mode)) changeMode(lastMode);
+            return true;
+        }
+        return false;
     }
 }

@@ -120,6 +120,10 @@ img[src$="default_song_img.png"]{background:#f3f6f1;padding:12px}
 .player-quick-actions{display:flex;justify-content:space-around;width:100%;max-width:460px;margin:0 0 12px}
 .player-quick-actions button{margin:0;background:transparent;color:var(--muted);font-size:20px;padding:8px}
 .player-quick-actions button.active{color:var(--green)}
+.floating-lyrics-bar{display:flex;justify-content:center;gap:8px;margin-top:12px}
+.floating-lyrics-bar[hidden]{display:none}
+.floating-lyrics-bar button{margin:0;padding:8px 14px;border:1px solid #37433a;background:#29332c;color:var(--text);font-size:13px}
+.floating-lyrics-bar button.active{border-color:var(--green);color:var(--green)}
 .playback-mode-button{background:transparent!important;color:var(--green)!important;font-size:12px!important;width:auto!important;border-radius:8px!important;padding:8px 10px!important}
 .playback-mode-button svg{display:block;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .android-mini-player{display:none}

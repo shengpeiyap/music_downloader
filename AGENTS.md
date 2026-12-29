@@ -22,7 +22,7 @@
 | 运行形态 | Windows 桌面（原生窗口）、浏览器、Android |
 | 桌面 | Python 3.10+ 本地 HTTP 服务 + pywebview 窗口，PyInstaller 打包为便携版 |
 | Android | Java + WebView，Chaquopy 内嵌 Python 3.14，ffmpeg-kit 转码；minSdk 24 / targetSdk 35 / compileSdk 36，仅 arm64-v8a |
-| 外部服务 | MusicBrainz、Cover Art Archive、LRCLIB、Spotify oEmbed、YouTube（yt-dlp） |
+| 外部服务 | MusicBrainz、Cover Art Archive、LRCLIB、YouTube Music 歌词（仅电脑端）、Spotify oEmbed、YouTube（yt-dlp） |
 | 界面语言 | 源码里是中文，英文由 `i18n.js` 翻译 |
 
 ---
@@ -48,6 +48,7 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   editor.js           #   本地转换、标签编辑、歌词工具与封装
   native_player.js    #   Android 原生播放的遥控层：沿用 <audio> 元件，把操作转给播放进程（在 player.js 之前加载）
   player.js           #   曲库、播放队列、播放器与恢复逻辑
+  floating_lyrics.js  #   电脑版悬浮歌词：算出当前句，交给 Python 显示（在 player.js 之后加载）
   settings.js         #   Android 配对、设置页逻辑、双语歌词设置与首次使用引导
 i18n.js               # 中英翻译：静态文案表 + 动态消息的正则 patterns
 library_sort.js       # 曲库排序（页面渲染曲库时直接调用 window.sortLibraryTracks）
@@ -58,10 +59,11 @@ app.py                # 桌面兼容入口：服务创建、CLI，以及对 desk
 desktop/              # 桌面服务适配层
   server.py           #   HTTP Handler 与 /api/* 路由；依赖由 app.py 注入
   metadata.py         #   MusicBrainz、Spotify、yt-dlp 元数据查询；app.py 导出兼容包装
-  lyrics.py           #   LRCLIB 查询与同步/纯文本歌词回退；app.py 导出兼容包装
+  lyrics.py           #   歌词查询：先 LRCLIB，再 YouTube Music；app.py 导出兼容包装
   downloads.py        #   yt-dlp / SpotDL、来源校验、播放列表与 ffmpeg 导出；app.py 导出兼容包装
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
   transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
+  floating_lyrics.py  #   电脑版悬浮歌词窗口（WPF）与它的设置文件（见 §3.16）
   discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
 spotdl_launcher.py    # spotdl.exe 的入口，兼做 Spotify 列表快速读取（见 §3.11）
@@ -69,6 +71,7 @@ yt_dlp_launcher.py    # yt-dlp.exe 的入口
 musicdesk_core/       # ★ 桌面与 Android 共用、不依赖平台的逻辑
   media.py            #   ffmpeg 参数、裁剪时间、导出文件名
   lyrics.py           #   歌词规范化、LRC 解析/平移、describe_embedded_lyrics（歌词存在哪些标签字段）
+  lyrics_lookup.py    #   在 LRCLIB 找与实际音频相符的歌词（歌名、歌手、时长、文字、重试）
   metadata.py         #   分享链接解析、「作者 - 标题」拆分、MusicBrainz 查询串
   matching.py         #   按时长从搜索结果里挑出正确的歌曲
   batch.py            #   播放列表解析、批量下载队列（并行、限流降速）与列表读取任务
@@ -158,6 +161,10 @@ MusicBrainz 常把日文歌名给成英文译名（アイドル → "Idol"），
 
 手机下载时，页面发 `lookup_lyrics: true`，由 Python 在**下载完成后**调用 `lookup_lyrics(title, artist, duration=…, source_title=视频原标题, source_artist=频道)`。排序依次看：文字系统是否一致（原标题含中日韩文字时优先同类歌词），时长是否在 ±3 秒内，是否带时间戳。**不要把歌词查询挪回下载之前。**
 
+电脑端用同一套规则（`musicdesk_core/lyrics_lookup.py`），由 `find_lyrics_for_audio()` 在下载后调用；检索时先拿到的歌词只按歌名找，仅在下载后查询失败时才沿用。只有歌名相同、歌手不同的歌词，必须时长相符才能用。
+
+电脑端在 LRCLIB 没有合适的同步歌词时改查 YouTube Music（`ytmusicapi`）。它不是正式接口，只能当后备，失败不能影响下载；`ytmusicapi` 要在需要时才 import，便携版主程序要带 `--collect-all ytmusicapi`。
+
 ### 3.6 读歌词要看隐藏字段
 
 mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedded_lyrics()`，列出字段用 `describe_embedded_lyrics()`。编辑页的格式提示（如「内嵌歌词：ID3 USLT + ID3 SYLT · 带时间戳」）依赖后者。
@@ -224,7 +231,14 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 手机上遇到 403 要用同一个客户端重新取链接再试，不要换客户端：手机没有 JS 运行时，其他客户端只会报 403、DRM 或没有格式，还会盖住真正的原因。
 - 先启动 Python 的可能是桥接，也可能是服务，一律通过 `NativeTools.downloader()`。
 
-### 3.16 手机曲库
+### 3.16 桌面窗口与悬浮歌词
+
+- `DesktopMediaBridge` 上不给页面用的属性一律以下划线开头。pywebview 会遍历所有公开属性，公开的窗口对象曾让它陷入递归，页面一直拿不到接口。
+- 桌面窗口每次用随机端口，网页存储不保留。要记住的设置由 Python 存到 `%LOCALAPPDATA%/MusicDesk/`。
+- 悬浮歌词用 WPF 画：第二个 pywebview 窗口的背景不会透明。WPF 只在显示时才加载，事件处理都要经过 `_guarded()`，漏出的异常会让整个程序退出。
+- 只有桌面窗口（`launcher.py`、便携版）有悬浮歌词；`start.bat` 用浏览器打开，没有。
+
+### 3.17 手机曲库
 
 - “没扫描到”不等于“已删除”。权限失效、读取失败、还在加载、扫描中断或超过 5000 首时，都不能从曲库移除歌曲；判断集中在 `LibraryScan`。
 - “从曲库隐藏”只记在 App 里，不动文件，可以在设置里恢复。真正删除文件是另一个功能（见 `docs/android-native-ui.md`），必须先确认并写明歌名。
@@ -241,7 +255,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 10 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 11 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

@@ -445,6 +445,7 @@
       'No downloadable tracks were found (the Spotify playlist/album may be private or empty).',
   });
   Object.assign(translations, {
+    '没有找到歌词，音频已正常保存。': 'No lyrics were found. The audio was saved normally.',
     '显示歌词译文（双语歌词）': 'Show lyric translations (bilingual lyrics)',
     '添加译文（可选）': 'Add translation (optional)',
     '每行一句译文，按顺序对应带时间戳的歌词；点击后会在每句歌词下插入同一时间戳的译文行。': 'One translated line per row, matched in order to the timestamped lyrics. Each translation is inserted under its line with the same timestamp.',
@@ -452,6 +453,28 @@
     '合并译文到歌词': 'Merge translation into lyrics',
     '请先在上面填入带时间戳的 LRC 歌词。': 'Enter timestamped LRC lyrics above first.',
     '请先填入译文。': 'Enter the translation first.',
+  });
+  Object.assign(translations, {
+    '悬浮歌词': 'Floating lyrics',
+    '锁定歌词': 'Lock lyrics',
+    '解锁歌词': 'Unlock lyrics',
+    '关闭悬浮歌词': 'Close floating lyrics',
+    '在其他窗口上面显示歌词': 'Show lyrics above other windows',
+    '显示内容': 'Show',
+    '当前句和翻译': 'Current line and translation',
+    '当前句和下一句': 'Current and next line',
+    '只有当前句': 'Current line only',
+    '字号': 'Text size',
+    '文字颜色': 'Text colour',
+    '绿色': 'Green',
+    '白色': 'White',
+    '黄色': 'Yellow',
+    '蓝色': 'Blue',
+    '底色深浅': 'Background darkness',
+    '拖动歌词可以移动，点一下会出现按钮。锁定后点击会穿过歌词，要在播放器里解锁。暂停时自动隐藏。':
+      'Drag the lyrics to move them; click them for buttons. When locked, clicks pass through and you unlock them in the player. They hide while music is paused.',
+    '悬浮歌词目前只支持 Windows。': 'Floating lyrics are only available on Windows.',
+    '悬浮歌词窗口没有响应。': 'The floating lyrics window did not respond.',
   });
   Object.assign(translations, {
     '音效': 'Sound effects',
@@ -495,6 +518,8 @@
       if (trimmed.includes(source)) return value.replace(trimmed, trimmed.replace(source, target));
     }
     const patterns = [
+      [/^无法打开悬浮歌词窗口：(.+)$/, 'Could not open the floating lyrics window: $1', /^Could not open the floating lyrics window: (.+)$/, '无法打开悬浮歌词窗口：$1'],
+      [/^歌词来源：(LRCLIB|YouTube Music)$/, 'Lyrics from $1'],
       [/^已连接电脑服务：(\S+?)。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。$/, 'Connected to computer service: $1. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone.',
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],
       [/^已保存电脑地址 (\S+?)；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。$/, 'Saved computer address $1. After the connection is verified, these tasks run on the computer. Using this phone for now.',

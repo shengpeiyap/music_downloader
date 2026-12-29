@@ -129,8 +129,8 @@ class MetadataService:
             "title": title, "artist": found_artist,
             "album": metadata.get("album") or (lyric_track or {}).get("albumName", ""),
             "albumartist": found_artist, "year": metadata.get("year", ""),
-            "lyrics": ((lyric_track or {}).get("syncedLyrics") or (lyric_track or {}).get("plainLyrics")
-                       or s.fetch_lrc_lyrics(title, found_artist)),
+            "lyrics": ((lyric_track or {}).get("syncedLyrics") or s.fetch_lrc_lyrics(title, found_artist)
+                       or (lyric_track or {}).get("plainLyrics") or ""),
             "cover": cover, "provider": "MusicBrainz",
         }
 

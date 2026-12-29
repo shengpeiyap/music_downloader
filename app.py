@@ -194,7 +194,7 @@ def fetch_media_stream(url: str, title: str = "", artist: str = "", preferred_en
     return _downloads_service.fetch_media_stream(url, title, artist, preferred_engine, temp_dir, duration)
 
 
-def process_and_export_media(source_path: str | Path, meta_info: dict, cover_path: str | Path, export_format: str, output_dir: str | Path, *, cleanup_source: bool = True, bitrate: str = "192", lyrics_text: str = "", track_num: str = "", genre: str = "", composer: str = "", disc_num: str = "") -> Path:
+def process_and_export_media(source_path: str | Path, meta_info: dict, cover_path: str | Path, export_format: str, output_dir: str | Path, *, cleanup_source: bool = True, bitrate: str = "192", lyrics_text: str | None = None, track_num: str = "", genre: str = "", composer: str = "", disc_num: str = "") -> Path:
     return _downloads_service.process_and_export_media(
         source_path, meta_info, cover_path, export_format, output_dir,
         cleanup_source=cleanup_source, bitrate=bitrate, lyrics_text=lyrics_text,
@@ -257,6 +257,22 @@ find_ffmpeg = find_ffmpeg_exe
 
 
 
+def find_lyrics(title: str, artist: str = "", **recording) -> dict:
+    return _lyrics_service.find_lyrics(title, artist, **recording)
+
+
+def find_lyrics_for_audio(path, title: str, artist: str, source_url: str = "") -> dict:
+    return _lyrics_service.find_lyrics_for_audio(path, title, artist, source_url)
+
+
+def audio_seconds(path) -> int:
+    return _downloads_service.audio_seconds(path)
+
+
+def read_source_info(path) -> dict:
+    return _downloads_service.read_source_info(path)
+
+
 def fetch_lrc_lyrics(title: str, artist: str) -> str:
     return _lyrics_service.fetch_lrc_lyrics(title, artist)
 
@@ -306,7 +322,18 @@ class MusicDeskServer(ThreadingHTTPServer):
         self.batch_manager.close()
 
 
+def tolerate_unprintable_output() -> None:
+    """Keep a log line from failing a request when the output cannot show Chinese or Japanese.
+
+    Output sent to a file or another program often uses the old Windows code page.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
+
 def create_musicdesk_server(host: str = "127.0.0.1", port: int = 8765, api_token: str = ""):
+    tolerate_unprintable_output()
     lan_mode = not is_loopback_address(host)
     if lan_mode and not api_token:
         raise ValueError("局域网服务必须配置配对令牌。")
