@@ -14,11 +14,12 @@ from pathlib import Path
 _PAGE_ASSET = re.compile(r'(<(?:script|link)\b[^>]*\b(?:src|href)=")([\w./-]+\.(?:js|css))(")')
 
 
-def render_page(root: Path) -> bytes:
+def render_page(root: Path, head: str = "") -> bytes:
     """index.html with a content version on each local script and stylesheet URL.
 
     A browser may still hold copies cached before we sent any cache policy, and it will not ask about
     them again. A changed file gets a new URL, so such a copy can never be paired with a newer page.
+    head is extra markup for the end of <head>, ahead of every local script.
     """
     def add_version(match):
         try:
@@ -27,7 +28,8 @@ def render_page(root: Path) -> bytes:
             return match.group(0)
         return f"{match.group(1)}{match.group(2)}?v={digest}{match.group(3)}"
 
-    return _PAGE_ASSET.sub(add_version, (root / "index.html").read_text(encoding="utf-8")).encode("utf-8")
+    page = _PAGE_ASSET.sub(add_version, (root / "index.html").read_text(encoding="utf-8"))
+    return page.replace("</head>", head + "</head>", 1).encode("utf-8")
 
 
 def make_handler(services):
@@ -40,9 +42,12 @@ def make_handler(services):
             # index.html with newer scripts after an update, and the page breaks on missing elements.
             self._serving_page_file = True
             try:
-                if services.urllib.parse.urlsplit(self.path).path in {"/", "/index.html"}:
+                address = services.urllib.parse.urlsplit(self.path)
+                if address.path in {"/", "/index.html"}:
                     # Always a full response: a 304 would revive a cached page without versioned URLs.
-                    body = render_page(Path(services.ROOT))
+                    settings = getattr(self.server, "_page_settings", None)
+                    is_window = settings is not None and address.query == f"window={settings.token}"
+                    body = render_page(Path(services.ROOT), settings.script() if is_window else "")
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
                     self.send_header("Content-Length", str(len(body)))

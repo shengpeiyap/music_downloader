@@ -39,6 +39,7 @@
 index.html            # ★ 唯一的界面：页面结构与脚本清单；交互逻辑按功能放在 web/ 下
 web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 按顺序加载（不用 ES 模块）
   styles.css          #   全部样式
+  desktop_settings.js #   电脑窗口重开后恢复设置（必须最先加载，浏览器和手机上不起作用，见 §3.16）
   equalizer.js        #   均衡器（在播放器模块之后加载）
   core.js             #   公共 DOM、文案、API 与文件响应工具
   android.js          #   AndroidMusic Promise 桥接
@@ -62,6 +63,7 @@ desktop/              # 桌面服务适配层
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
   transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
   floating_lyrics.py  #   电脑版悬浮歌词窗口（WPF）与它的设置文件（见 §3.16）
+  page_settings.py    #   保存桌面窗口里的网页设置（白名单）；由 web/desktop_settings.js 使用
   discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
 spotdl_launcher.py    # spotdl.exe 的入口，兼做 Spotify 列表快速读取（见 §3.11）
@@ -227,7 +229,9 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 ### 3.16 桌面窗口与悬浮歌词
 
 - `DesktopMediaBridge` 上不给页面用的属性一律以下划线开头。pywebview 会遍历所有公开属性，公开的窗口对象曾让它陷入递归，页面一直拿不到接口。
-- 桌面窗口每次用随机端口，网页存储不保留。要记住的设置由 Python 存到 `%LOCALAPPDATA%/MusicDesk/`。
+- 桌面窗口每次用随机端口，又是隐私模式，网页存储不保留。页面照常读写 `localStorage`，白名单里的键由 Python 存到 `%LOCALAPPDATA%/MusicDesk/page-settings.json`，下次在页面脚本运行前放回去。
+- 新增 `localStorage` 键时要加进 `desktop/page_settings.py` 的 `KEYS`，否则重开窗口就会丢；不该保存的写进测试的例外表。配对令牌（`musicdesk-api-config`）不能加。
+- 保存的设置只发给桌面窗口（地址里带一次性口令），不要改成对所有访问者都发：收藏里有本机文件路径。
 - 悬浮歌词用 WPF 画：第二个 pywebview 窗口的背景不会透明。WPF 只在显示时才加载，事件处理都要经过 `_guarded()`，漏出的异常会让整个程序退出。
 - 只有桌面窗口（`launcher.py`、便携版）有悬浮歌词；`start.bat` 用浏览器打开，没有。
 
@@ -242,7 +246,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 10 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 11 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
