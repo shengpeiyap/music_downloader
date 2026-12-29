@@ -453,7 +453,7 @@
     '请先填入译文。': 'Enter the translation first.',
   });
   Object.assign(translations, {
-    '悬浮歌词': 'Floating lyrics',
+    '悬浮歌词': 'Floating lyrics', '播放控制': 'Player controls', '音量': 'Volume', '查看正在播放': 'Show what is playing',
     '锁定歌词': 'Lock lyrics',
     '解锁歌词': 'Unlock lyrics',
     '关闭悬浮歌词': 'Close floating lyrics',

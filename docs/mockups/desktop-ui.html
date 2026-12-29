@@ -1,0 +1,309 @@
+<!doctype html>
+<!-- Interactive mockup for docs/desktop-ui.md. Not part of the app: nothing loads or packages it. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MusicDesk 电脑版新界面设计稿</title>
+<style>
+/* Colours are the ones of web/styles.css. */
+:root{color-scheme:dark;--bg:#0c0f0d;--panel:#151a17;--raised:#202321;--line:#29332c;--muted:#9ba89e;--green:#b8f36b;--on-green:#17200f;--text:#f3f6f1;--bar:#101512}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:#050706;color:var(--text);font:15px/1.5 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px;line-height:1.25}
+h2{font-size:18px}
+svg{display:block;flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.muted{color:var(--muted)}
+.cut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.demo{flex:none;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:8px 16px;background:#1b1d1f;color:#c9cdd0;font-size:13px}
+.demo select{min-height:32px;margin-left:6px;padding:0 8px;border:1px solid #3b4044;border-radius:6px;background:#111315}
+.room{flex:1;min-height:0;display:grid;place-items:center;overflow:auto}
+.app{container-type:inline-size;position:relative;width:100%;height:100%;background:var(--bg);overflow:hidden}
+.frame{display:grid;grid-template:minmax(0,1fr) auto/200px minmax(0,1fr);height:100%}
+
+nav{padding:20px 12px;border-right:1px solid var(--line);background:var(--bar);display:flex;flex-direction:column;gap:4px}
+nav b{padding:0 12px 16px;color:var(--green)}
+nav button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:10px;color:var(--muted);font-weight:600}
+nav button:hover{color:var(--text)}
+nav button[aria-current]{background:var(--raised);color:var(--text)}
+nav button[aria-current] svg{color:var(--green)}
+main{min-width:0;overflow:auto;padding:24px 28px}
+/* The queue sits beside the page instead of covering its controls. */
+.app.queued main{padding-right:368px}
+
+.primary,.plain{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;white-space:nowrap}
+.primary{background:var(--green);color:var(--on-green)}
+.plain{background:var(--raised);border:1px solid var(--line)}
+.link{color:var(--green);font-weight:600;min-height:32px}
+.icon{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;color:var(--muted)}
+.icon:hover{color:var(--text)}
+.icon.on{color:var(--green)}
+input[type=text],.field select{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+input::placeholder{color:#87938a}
+input[type=range]{accent-color:var(--green)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--green)}
+
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+.head h1{flex:1}
+.head input{width:260px}
+.tools{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:12px}
+.seg{display:flex;gap:4px}
+.seg button{min-height:36px;padding:0 12px;border-radius:8px;color:var(--muted);font-weight:600}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--text)}
+.tools .end{margin-left:auto;display:flex;gap:16px;align-items:center}
+
+.art{flex:none;width:44px;height:44px;border-radius:6px;display:grid;place-items:center;background:var(--tint,#29332c);color:#d9e2db}
+.row{display:grid;grid-template-columns:44px minmax(0,3fr) minmax(0,2fr) 48px 40px 40px;gap:14px;align-items:center;min-height:60px;padding:0 8px;border-radius:10px}
+.row:hover{background:var(--panel)}
+.row.now strong{color:var(--green)}
+.row strong,.row small{display:block}
+.row small{color:var(--muted);font-size:13px}
+.row .song{display:contents;cursor:pointer}
+.row .time{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+
+.empty{max-width:520px;margin:12vh auto 0;text-align:center}
+.empty p{margin:8px 0 24px;color:var(--muted)}
+.empty div{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.narrow{max-width:680px}
+.ask{display:flex;gap:10px;margin:16px 0 8px}
+.ask input{min-height:52px}
+.ask .primary{min-height:52px}
+.opts{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-bottom:24px;color:var(--muted)}
+.box{padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.box+.box{margin-top:12px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:12px}
+.field{display:block;font-size:13px;color:var(--muted)}
+.field input,.field select{margin-top:4px;color:var(--text);font-size:15px}
+.hit{display:flex;gap:16px;align-items:center}
+.hit>div{flex:1;min-width:0}
+.hit .art{width:72px;height:72px;border-radius:10px}
+progress{width:100%;height:6px;margin-top:12px;accent-color:var(--green)}
+.pick{display:flex;align-items:center;gap:12px;min-height:44px}
+details{border-top:1px solid var(--line);padding:4px 0}
+summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600}
+summary span{margin-left:auto;color:var(--muted);font-weight:400}
+.set{display:grid;grid-template-columns:180px minmax(0,1fr);gap:28px}
+.set .seg{flex-direction:column}
+.line{display:flex;align-items:center;gap:16px;min-height:56px;border-top:1px solid var(--line)}
+.line:first-of-type{border-top:0}
+.line>:first-child{flex:1}
+.line select{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+
+.player{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,1.4fr) minmax(0,1fr);gap:20px;align-items:center;min-height:84px;padding:8px 16px;border-top:1px solid var(--line);background:var(--bar)}
+.what{display:flex;align-items:center;gap:12px;min-width:0}
+.what .art{width:56px;height:56px}
+.what button.t{min-width:0}
+.what strong,.what small{display:block}
+.keys{display:flex;justify-content:center;align-items:center;gap:8px}
+.keys .go{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--text);color:var(--bg)}
+.seek{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.seek input{flex:1;min-width:0;height:20px;margin:0}
+.side{display:flex;justify-content:flex-end;align-items:center;gap:4px}
+.side input{width:90px}
+
+.over{position:absolute;inset:0 0 84px;background:var(--bg);padding:20px 28px;overflow:hidden;display:flex;flex-direction:column}
+.over .cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:48px;align-items:center}
+.over .art{width:min(100%,340px);height:auto;aspect-ratio:1;border-radius:14px;margin:0 auto 20px}
+.over .art svg{width:88px;height:88px;stroke-width:1.2}
+.about{text-align:center}
+.lines{max-height:100%;overflow:auto;scrollbar-width:none;padding:24px 0}
+.lines button{display:block;width:100%;padding:10px 0;font-size:22px;line-height:1.35;font-weight:700;color:#7f8b82}
+.lines button small{display:block;font-size:15px;font-weight:400}
+.lines button.on{color:var(--green)}
+.lines button.on small{color:var(--text)}
+.queue{position:absolute;inset:0 0 84px auto;width:min(340px,100%);padding:20px;overflow:auto;background:var(--panel);border-left:1px solid var(--line)}
+.queue .hit{min-height:56px;gap:12px;width:100%}
+.queue .art{width:40px;height:40px;border-radius:6px}
+.toast{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);max-width:90%;padding:10px 16px;border-radius:10px;background:var(--text);color:var(--bg);font-weight:600}
+
+@container (max-width:980px){
+  .frame{grid-template-columns:68px minmax(0,1fr)}
+  nav b,nav span{display:none}
+  nav button{justify-content:center;padding:0}
+  main,.app.queued main{padding:20px}
+  .row{grid-template-columns:44px minmax(0,1fr) 48px 40px 40px}
+  .row .album{display:none}
+  .side input{display:none}
+  .player{grid-template-columns:minmax(0,1fr) minmax(240px,1.2fr) auto;gap:12px}
+  .over .cols{gap:28px}
+  .lines button{font-size:19px}
+}
+@container (max-width:600px){
+  .player{grid-template-columns:minmax(0,1fr) auto}
+  .player .seek,.side .extra,.keys .extra{display:none}
+  .player .side{display:none}
+  .ask,.set,.over .cols{display:block}
+  .ask .primary{width:100%;margin-top:8px}
+  .set .seg{flex-flow:row wrap;margin-bottom:16px}
+  .fields{grid-template-columns:minmax(0,1fr)}
+  .over .art{width:140px}
+  .head input{width:100%}
+  .lines{max-height:55%}
+}
+</style>
+</head>
+<body>
+<div class="demo">
+  <span>设计稿，歌曲和歌词都是编的。</span>
+  <label>情况<select id="demoState"><option value="songs">已经有歌曲</option><option value="new">第一次打开</option></select></label>
+  <label>窗口大小<select id="demoSize"><option value="">铺满</option><option value="1200x800">1200 × 800（默认）</option><option value="800x600">800 × 600（最小）</option></select></label>
+</div>
+<div class="room"><div class="app" id="app">
+  <div class="frame">
+    <nav aria-label="主导航"><b>MusicDesk</b></nav>
+    <main id="main"></main>
+    <footer class="player" id="player" aria-label="播放控制"></footer>
+  </div>
+  <section class="over" id="over" aria-label="正在播放" hidden></section>
+  <aside class="queue" id="queue" aria-label="播放队列" hidden></aside>
+  <div class="toast" id="toast" role="status" hidden></div>
+</div></div>
+<script>
+const P = {library:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',heart:'<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01"/>',prev:'<path d="M19 5 9 12l10 7zM5 5v14"/>',next:'<path d="m5 5 10 7-10 7zM19 5v14"/>',play:'<path d="M8 5v14l11-7z" fill="currentColor"/>',pause:'<path d="M9 6v12M15 6v12" stroke-width="4"/>',repeat:'<path d="M4 11V9a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3"/>',shuffle:'<path d="M3 7h4l10 10h4m-3-3 3 3-3 3M3 17h4l2-2M15 9l2-2h4m-3-3 3 3-3 3"/>',one:'<path d="M4 11V9a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3M12 10v5"/>',lyrics:'<path d="M4 6h16M4 12h10M4 18h13"/>',floating:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 15h10"/>',queue:'<path d="M4 6h16M4 12h9M4 18h9M17 12v7l4-3.500z"/>',volume:'<path d="M4 10v4h4l5 4V6L8 10zM17 9a4 4 0 0 1 0 6"/>',down:'<path d="m6 9 6 6 6-6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'};
+const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[name]}</svg>`;
+const $ = id => document.getElementById(id);
+const TINTS = ['#4a5a3a','#3a4f5a','#5a463a','#4d3f58','#3c5550','#5a3f49'];
+const NAMES = ['夜航','纸船','九点半的台灯','Harbour Light','雨天的窗','第三班电车','Paper Moon','慢一点','海的另一边','Late Bus Home','没有寄出的信','七月','Glass River','回声','晴天备忘录','Northbound'];
+const LYRICS = [['The desk lamp hums at half past nine','九点半，台灯轻轻作响'],['I left my window open for the rain','我为雨水留着一扇窗'],['Paper boats are drifting down the line','纸船沿着水线漂走'],['And every street is learning your name','每条街都在记住你的名字'],['Hold the light a little longer','让灯再亮久一点'],['Till the morning finds the shore','直到早晨找到海岸']];
+const SONGS = NAMES.map((title, i) => ({title, artist: ['林间电台','Slow Harbour','示例歌手'][i % 3], album: ['夜行记录','Tides','日常'][i % 3], len: 170 + i * 37 % 110, tint: TINTS[i % 6], fav: i % 5 === 0}));
+const PAGES = {library:'曲库',download:'下载',edit:'编辑',settings:'设置'};
+const MODES = [['repeat','列表循环'],['shuffle','随机播放'],['one','单曲循环']];
+let songs, s;
+function reset(isNew) { songs = isNew ? [] : SONGS.map(x => ({...x})); s = {page:'library', cat:'歌曲', find:'', now:isNew ? null : songs[0], playing:false, at:0, mode:0, over:false, queue:false, floating:false, dl:'idle', dlDone:0, batch:0, adv:false, edit:null, group:'通用', q:''}; }
+const time = n => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0');
+const art = song => `<span class="art" style="--tint:${song ? song.tint : '#29332c'}">${svg('library')}</span>`;
+const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const icon = (act, name, label, on, extra = '') => `<button type="button" class="icon ${on ? 'on' : ''} ${extra}" data-act="${act}" aria-label="${label}" title="${label}">${svg(name)}</button>`;
+let toastTimer;
+function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 2600); }
+
+const VIEWS = {
+  library() {
+    if (!songs.length) return `<div class="empty"><h1>先放些音乐进来</h1><p>选一个文件夹，里面的歌会全部加入曲库。文件留在原来的位置，不会上传。</p><div><button class="primary" data-act="addFolder">选择音乐文件夹</button><button class="plain" data-page="download">下载歌曲</button></div></div>`;
+    const cats = ['歌曲','歌手','专辑','文件夹','收藏'];
+    const list = songs.filter(x => (s.cat !== '收藏' || x.fav) && (x.title + x.artist + x.album).toLowerCase().includes(s.find.toLowerCase()));
+    const groups = s.cat === '歌手' || s.cat === '专辑' || s.cat === '文件夹';
+    const key = s.cat === '专辑' ? 'album' : 'artist';
+    const body = groups ? [...new Set(list.map(x => s.cat === '文件夹' ? '音乐\\MusicDesk' : x[key]))].map(name => `<div class="row">${art(list.find(x => x[key] === name))}<div class="cut"><strong>${esc(name)}</strong><small>${s.cat === '文件夹' ? list.length : list.filter(x => x[key] === name).length} 首</small></div></div>`).join('')
+      : list.map(x => { const i = songs.indexOf(x); return `<div class="row ${x === s.now ? 'now' : ''}"><button type="button" class="song" data-song="${i}">${art(x)}<span class="cut"><strong class="cut">${esc(x.title)}</strong><small class="cut">${esc(x.artist)}</small></span></button><span class="album cut muted">${esc(x.album)}</span><span class="time">${time(x.len)}</span>${icon('fav:' + i,'heart',x.fav ? '取消收藏' : '收藏',x.fav)}${icon('edit:' + i,'edit','编辑歌曲信息')}</div>`; }).join('');
+    return `<div class="head"><h1>曲库</h1><input type="text" id="find" placeholder="搜索歌名、歌手或专辑" aria-label="搜索曲库" value="${esc(s.find)}"><button class="plain" data-act="addFolder">添加音乐</button></div>
+      <div class="tools"><div class="seg">${cats.map(c => `<button data-cat="${c}" aria-pressed="${c === s.cat}">${c}</button>`).join('')}</div><div class="end"><span class="muted">${list.length} 首</span><button class="link" data-act="all">播放全部</button></div></div>
+      ${body || '<p class="muted">没有找到相符的歌曲。</p>'}`;
+  },
+  download() {
+    const hit = {title:'雨后的站台', artist:'林间电台', album:'夜行记录', len:214, tint:TINTS[1]};
+    let result = '';
+    if (s.dl === 'song') result = `<div class="box hit">${art(hit)}<div><h2>${hit.title}</h2><p class="muted">${hit.artist} · ${time(hit.len)}</p></div><button class="primary" data-act="get">下载</button></div><p style="margin-top:12px"><button class="link">不是这首？看其他结果</button></p>`;
+    if (s.dl === 'busy') result = `<div class="box"><div class="hit">${art(hit)}<div><h2>${s.batch ? `通勤歌单（${s.batch} 首）` : hit.title}</h2><p class="muted">正在下载，完成后会自动补上封面和歌词</p></div><button class="plain" data-act="stopGet">取消</button></div><progress max="100" value="${s.dlDone}" aria-label="下载进度"></progress></div>`;
+    if (s.dl === 'done') result = `<div class="box hit">${art(hit)}<div><h2>${s.batch ? `通勤歌单（${s.batch} 首）` : hit.title}</h2><p class="muted">已加入曲库，封面和同步歌词都有了</p></div><button class="primary" data-act="playNew">播放</button></div>`;
+    if (s.dl === 'list') result = `<div class="box"><div class="hit"><div><h2>通勤歌单</h2><p class="muted">3 首，其中 1 首已经在曲库里</p></div><button class="primary" data-act="getList">下载所选</button></div>${[['雨后的站台',1],['Low Tide',1],['夜航',0]].map(x => `<label class="pick"><input type="checkbox" data-pick="${x[0]}" ${x[1] ? 'checked' : ''}>${x[0]}<span class="muted">${x[1] ? '' : '已下载'}</span></label>`).join('')}</div>`;
+    return `<div class="narrow"><h1>下载</h1><form class="ask" data-form="search"><input type="text" id="q" aria-label="链接或歌名" placeholder="贴上链接，或输入歌名" value="${esc(s.q)}"><button class="primary">查找</button></form>
+      <div class="opts"><span>歌曲、专辑和播放列表都可以。</span><button class="link" data-act="sampleList">试试播放列表</button></div>${result}
+      <details ${s.adv ? 'open' : ''} id="adv" style="margin-top:24px"><summary>下载选项<span>MP3 · 标准音质</span></summary><div class="fields" style="padding-top:8px"><label class="field">格式<select><option>MP3（哪里都能播）</option><option>M4A</option><option>FLAC</option><option>WAV</option><option>OGG</option></select></label><label class="field">音质<select><option>标准（192 kbps）</option><option>较高（256 kbps）</option><option>最高（320 kbps）</option><option>省空间（128 kbps）</option></select></label><label class="field">下载工具<select><option>自动选择</option><option>yt-dlp</option><option>SpotDL</option></select></label><label class="field">同时下载<select><option>1 首（最稳）</option><option>2 首</option><option>3 首</option></select></label></div><label class="pick"><input type="checkbox">另外保存一份 .lrc 歌词文件</label></details>
+      <div class="line"><span>保存到<br><span class="muted">音乐\\MusicDesk</span></span><button class="plain">更改</button></div></div>`;
+  },
+  edit() {
+    const x = s.edit;
+    if (!x) return `<div class="empty"><h1>要编辑哪首歌？</h1><p>可以改歌名、歌手、封面和歌词，也可以转换格式。</p><div><button class="primary" data-page="library">从曲库选择</button><button class="plain" data-act="editFile">选择其他文件</button></div></div>`;
+    return `<div class="narrow"><div class="head"><h1>编辑歌曲信息</h1></div><div class="hit" style="margin-bottom:20px">${art(x)}<div><h2 class="cut">${esc(x.title)}</h2><button class="link">更换封面</button></div><button class="plain">从网上补全</button></div>
+      <div class="fields">${[['歌名',x.title],['歌手',x.artist],['专辑',x.album],['年份','2026']].map(f => `<label class="field">${f[0]}<input type="text" value="${esc(f[1])}"></label>`).join('')}</div>
+      <details><summary>歌词<span>同步歌词，带翻译</span></summary></details><details><summary>裁剪<span>不裁剪</span></summary></details><details><summary>更多信息<span>曲目号、流派、作曲</span></summary></details>
+      <div class="hit" style="margin-top:20px"><div><label class="field" style="max-width:220px">导出格式<select><option>MP3</option><option>M4A</option><option>FLAC</option><option>WAV</option><option>OGG</option></select></label></div><button class="primary" data-act="save">导出新文件</button></div></div>`;
+  },
+  settings() {
+    const on = '<input type="checkbox" checked>', off = '<input type="checkbox">';
+    const G = {
+      '通用': [['语言','<select><option>简体中文</option><option>English</option></select>'],['打开时显示','<select><option>曲库</option><option>下载</option></select>'],['使用指南与快捷键','<button class="plain">查看</button>']],
+      '声音': [['均衡器',off],['预设','<select><option>原声</option><option>低音增强</option><option>人声突出</option></select>']],
+      '歌词': [['显示歌词译文',on],['悬浮歌词',off],['悬浮歌词的字号','<input type="range" min="20" max="48" value="30">'],['用 AI 生成歌词（实验性）',off]],
+      '下载': [['保存位置','<button class="plain">音乐\\MusicDesk</button>'],['下载后加入曲库',on]],
+      '手机与分享': [['连接手机','<button class="plain">查看配对方法</button>'],['在 Discord 显示正在听的歌',off]],
+      '关于': [['版本','<span class="muted">0.4.0</span>'],['检查更新','<button class="plain">检查</button>']]
+    };
+    return `<h1 style="margin-bottom:20px">设置</h1><div class="set"><div class="seg">${Object.keys(G).map(g => `<button data-group="${g}" aria-pressed="${g === s.group}">${g}</button>`).join('')}</div><div>${G[s.group].map(r => `<label class="line"><span>${r[0]}</span>${r[1]}</label>`).join('')}</div></div>`;
+  }
+};
+const lineNow = () => s.now ? Math.floor(s.at / s.now.len * LYRICS.length) : 0;
+function drawPlayer() {
+  const x = s.now;
+  $('player').innerHTML = `<div class="what">${art(x)}<button type="button" class="t" data-act="over" ${x ? '' : 'disabled'} aria-label="打开正在播放"><strong class="cut">${x ? esc(x.title) : '还没有播放歌曲'}</strong><small class="cut muted">${x ? esc(x.artist) : '从曲库选一首开始'}</small></button>${x ? icon('favNow','heart',x.fav ? '取消收藏' : '收藏',x.fav) : ''}</div>
+    <div><div class="keys">${icon('mode',MODES[s.mode][0],'播放模式：' + MODES[s.mode][1],s.mode > 0,'extra')}${icon('prev','prev','上一首')}<button type="button" class="go" data-act="play" aria-label="${s.playing ? '暂停' : '播放'}">${svg(s.playing ? 'pause' : 'play')}</button>${icon('next','next','下一首')}${icon('queue','queue','播放队列',s.queue,'extra')}</div>
+    <div class="seek"><span id="at">${time(s.at)}</span><input type="range" id="seek" min="0" max="${x ? x.len : 1}" value="${s.at}" aria-label="播放进度" ${x ? '' : 'disabled'}><span>${time(x ? x.len : 0)}</span></div></div>
+    <div class="side">${icon('over','lyrics','歌词',s.over)}${icon('floating','floating','悬浮歌词',s.floating)}<span class="icon">${svg('volume')}</span><input type="range" aria-label="音量" value="80"></div>`;
+}
+function drawOver() {
+  $('over').hidden = !s.over || !s.now;
+  if ($('over').hidden) return;
+  $('over').innerHTML = `<div>${icon('over','down','收起')}</div><div class="cols"><div class="about">${art(s.now)}<h1 class="cut">${esc(s.now.title)}</h1><p class="muted">${esc(s.now.artist)} · ${esc(s.now.album)}</p></div><div class="lines">${LYRICS.map((l, i) => `<button type="button" data-line="${i}" class="${i === lineNow() ? 'on' : ''}">${l[0]}<small>${l[1]}</small></button>`).join('')}</div></div>`;
+}
+function drawQueue() {
+  $('queue').hidden = !s.queue;
+  $('app').classList.toggle('queued', s.queue);
+  const i = songs.indexOf(s.now);
+  $('queue').innerHTML = `<div class="hit"><div><h2>接下来播放</h2></div>${icon('queue','close','关闭队列')}</div>` + (songs.slice(i + 1, i + 9).map(x => `<button type="button" class="hit" data-song="${songs.indexOf(x)}">${art(x)}<div><strong class="cut" style="display:block">${esc(x.title)}</strong><small class="muted">${esc(x.artist)}</small></div></button>`).join('') || '<p class="muted">队列里没有歌曲了。</p>');
+}
+function draw() {
+  document.querySelector('nav').innerHTML = '<b>MusicDesk</b>' + Object.keys(PAGES).map(p => `<button type="button" data-page="${p}" title="${PAGES[p]}" aria-label="${PAGES[p]}" ${p === s.page ? 'aria-current="page"' : ''}>${svg(p)}<span>${PAGES[p]}</span></button>`).join('');
+  $('main').innerHTML = VIEWS[s.page]();
+  drawPlayer(); drawOver(); drawQueue();
+}
+function start(song) { s.now = song; s.at = 0; s.playing = true; }
+function step(by) { if (!songs.length) return; const i = songs.indexOf(s.now); start(songs[s.mode === 1 ? (i + 5) % songs.length : (i + by + songs.length) % songs.length]); }
+const ACTS = {
+  addFolder() { const first = !songs.length; if (first) songs = SONGS.map(x => ({...x})); toast(first ? '已加入 16 首歌曲' : '这里会打开文件夹选择窗口'); if (first) s.now = null; },
+  all() { start(songs[0]); }, play() { if (!s.now) { if (songs.length) start(songs[0]); else toast('先添加一些歌曲'); } else s.playing = !s.playing; },
+  prev() { step(-1); }, next() { step(1); }, mode() { s.mode = (s.mode + 1) % 3; toast(MODES[s.mode][1]); },
+  over() { s.over = !s.over; s.queue = false; }, queue() { s.queue = !s.queue; }, favNow() { s.now.fav = !s.now.fav; },
+  floating() { s.floating = !s.floating; toast(s.floating ? '悬浮歌词已打开' : '悬浮歌词已关闭'); },
+  sampleList() { s.q = 'https://open.spotify.com/playlist/…'; s.dl = 'list'; },
+  get() { s.dl = 'busy'; s.dlDone = 0; s.batch = 0; }, stopGet() { s.dl = s.batch ? 'list' : 'song'; },
+  getList() { s.batch = document.querySelectorAll('.pick [data-pick]:checked').length; if (!s.batch) { toast('先勾选要下载的歌曲'); return; } s.picked = [...document.querySelectorAll('.pick [data-pick]:checked')].map(b => b.dataset.pick); s.dl = 'busy'; s.dlDone = 0; },
+  playNew() { start(songs[songs.length - (s.batch || 1)]); }, save() { toast('已导出，原文件没有改动'); }, editFile() { s.edit = SONGS[1]; }
+};
+$('app').addEventListener('click', e => {
+  const t = e.target.closest('[data-act],[data-page],[data-song],[data-cat],[data-group],[data-line]');
+  if (!t) return;
+  const d = t.dataset;
+  if ($('adv')) s.adv = $('adv').open;
+  if (d.page) { s.page = d.page; s.over = false; if (d.page !== 'edit') s.edit = null; }
+  if (d.cat) s.cat = d.cat;
+  if (d.group) s.group = d.group;
+  if (d.song) start(songs[d.song]);
+  if (d.line) s.at = Math.ceil(d.line * s.now.len / LYRICS.length);
+  if (d.act) { const [name, i] = d.act.split(':'); if (name === 'fav') songs[i].fav = !songs[i].fav; else if (name === 'edit') { s.edit = songs[i]; s.page = 'edit'; } else ACTS[name](); }
+  const top = d.page || d.cat ? 0 : $('main').scrollTop, focus = d.act ? `[data-act="${d.act}"]` : null, where = t.closest('nav,main,footer,section,aside');
+  draw(); $('main').scrollTop = top;
+  if (focus && where) where.querySelector(focus)?.focus({preventScroll: true});
+});
+$('app').addEventListener('submit', e => { e.preventDefault(); s.q = $('q').value.trim(); if (!s.q) { toast('先贴上链接或输入歌名'); return; } s.dl = /list|album/.test(s.q) ? 'list' : 'song'; draw(); });
+$('app').addEventListener('input', e => {
+  if (e.target.id === 'find') { s.find = e.target.value; const at = e.target.selectionStart; $('main').innerHTML = VIEWS.library(); $('find').focus(); $('find').setSelectionRange(at, at); }
+  if (e.target.id === 'seek') { s.at = Number(e.target.value); $('at').textContent = time(s.at); drawOver(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (s.over || s.queue)) { s.over = s.queue = false; draw(); } });
+setInterval(() => {
+  if (s.dl === 'busy') {
+    s.dlDone += 20;
+    if (s.dlDone >= 100) { s.dl = 'done'; for (const title of s.batch ? s.picked : ['雨后的站台']) songs.push({title, artist:'林间电台', album:'夜行记录', len:214, tint:TINTS[1], fav:false}); }
+    if (s.page === 'download') { s.adv = $('adv').open; $('main').innerHTML = VIEWS.download(); }
+  }
+  if (!s.playing || !s.now) return;
+  const before = lineNow();
+  s.at += 1;
+  if (s.at >= s.now.len) { step(1); draw(); return; }
+  if ($('seek')) { $('seek').value = s.at; $('at').textContent = time(s.at); }
+  if (s.over && before !== lineNow()) document.querySelectorAll('.lines button').forEach((b, i) => b.classList.toggle('on', i === lineNow()));
+}, 600);
+$('demoState').addEventListener('change', e => { reset(e.target.value === 'new'); draw(); });
+$('demoSize').addEventListener('change', e => { const [w, h] = e.target.value.split('x'); $('app').style.cssText = w ? `width:${w}px;height:${h}px` : ''; });
+reset(false); draw();
+</script>
+</body>
+</html>
