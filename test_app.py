@@ -731,6 +731,8 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn(" hidden>", bar[:80])
         self.assertNotIn("togglePlaybackBtn", bar)  # moved in, never duplicated
         self.assertEqual(html.count('id="togglePlaybackBtn"'), 1)
+        # An empty list is only called empty once the last library had its chance to come back.
+        self.assertIn('class="playlist-card is-empty is-loading"', html)
         # It moves controls that player.js has already set up.
         self.assertLess(html.index('src="web/player.js"'), html.index('src="web/desktop_shell.js"'))
 
