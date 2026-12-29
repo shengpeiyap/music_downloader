@@ -62,15 +62,12 @@ async function saveFileHandle(key, handle) {
   db.close();
 }
 
-async function clearIndividualFileHandles() {
+async function clearSavedFileHandles() {
   const db = await openFileHandleDb();
   await new Promise((resolve, reject) => {
     const store = db.transaction('handles', 'readwrite').objectStore('handles');
-    const request = store.getAllKeys();
-    request.onsuccess = () => {
-      request.result.filter(key => String(key).startsWith('file:')).forEach(key => store.delete(key));
-      resolve();
-    };
+    const request = store.clear();
+    request.onsuccess = resolve;
     request.onerror = () => reject(request.error);
   });
   db.close();
@@ -92,14 +89,15 @@ async function hasReadPermission(handle) {
   try { return await handle.queryPermission({mode: 'read'}) === 'granted'; } catch (_) { return false; }
 }
 
-async function collectDirectoryAudio(handle, prefix = '') {
+// root keeps songs of two folders apart when they have the same name inside.
+async function collectDirectoryAudio(handle, prefix = '', root = '') {
   const files = [];
   for await (const [name, entry] of handle.entries()) {
     const relativePath = prefix ? `${prefix}/${name}` : name;
-    if (entry.kind === 'directory') files.push(...await collectDirectoryAudio(entry, relativePath));
+    if (entry.kind === 'directory') files.push(...await collectDirectoryAudio(entry, relativePath, root));
     else if (AUDIO_EXTENSIONS.test(name)) {
       const file = await entry.getFile();
-      browserFileSources.set(file, {key: `directory:${relativePath}`, handle: entry, folderPath: relativePath.split('/').slice(0, -1).join('/')});
+      browserFileSources.set(file, {key: `directory:${root}${relativePath}`, handle: entry, folderPath: relativePath.split('/').slice(0, -1).join('/')});
       files.push(file);
     }
   }
@@ -299,7 +297,7 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$
 $('selectDirBtn').addEventListener('click', () => {
   if (window.AndroidMusic) AndroidMusic.pickFolder();
   else if (window.pywebview && window.pywebview.api) {
-    window.pywebview.api.select_music_folder().then(records => addDesktopAudioRecords(records, true))
+    window.pywebview.api.select_music_folder().then(records => addDesktopAudioRecords(records, false))
       .catch(error => { $('playlistDropZone').textContent = error.message || '打开文件夹选择窗口失败。'; });
   }
   else if (window.showDirectoryPicker) chooseBrowserDirectory();
@@ -329,13 +327,22 @@ function setupDropZone(zone, onDrop) {
   zone.addEventListener('drop', async event => onDrop(await getDroppedFiles(event.dataTransfer)));
 }
 
+// The first folder keeps the key it always had, so its favorites still match.
+function isDirectoryKey(key) { return key === 'library-directory' || key.startsWith('dir:'); }
+function directoryRoot(key) { return key === 'library-directory' ? '' : `${key}/`; }
+async function rememberDirectory(handle) {
+  const saved = (await loadFileHandles()).filter(item => isDirectoryKey(item.key));
+  for (const item of saved) if (await item.handle.isSameEntry(handle)) return item.key;
+  const key = saved.some(item => item.key === 'library-directory') ? `dir:${crypto.randomUUID()}` : 'library-directory';
+  await saveFileHandle(key, handle);
+  return key;
+}
 async function chooseBrowserDirectory() {
   try {
     const handle = await window.showDirectoryPicker({mode: 'read'});
-    await clearIndividualFileHandles();
-    await saveFileHandle('library-directory', handle);
-    const files = await collectDirectoryAudio(handle);
-    addLocalAudioFiles(files, true);
+    const key = await rememberDirectory(handle);
+    const files = await collectDirectoryAudio(handle, '', directoryRoot(key));
+    addLocalAudioFiles(files, false);
   } catch (error) {
     if (error && error.name !== 'AbortError') $('playlistDropZone').textContent = '无法读取所选文件夹，请检查浏览器文件访问权限。';
   }
@@ -404,7 +411,7 @@ setupDropZone($('customAudioDrop'), files => {
 setupDropZone($('playlistDropZone'), files => addLocalAudioFiles(files, false));
 
 $('dirInput').addEventListener('change', (e) => {
-  addLocalAudioFiles(Array.from(e.target.files), true);
+  addLocalAudioFiles(Array.from(e.target.files), false);
   e.target.value = '';
 });
 
@@ -1386,7 +1393,13 @@ $('openQueueBtn').addEventListener('click', openQueue);
 $('miniQueueBtn').addEventListener('click', openQueue);
 $('miniPlayBtn').addEventListener('click', () => $('togglePlaybackBtn').click());
 $('miniPlayerOpen').addEventListener('click', () => { if (document.body.classList.contains('desktop-app')) return; switchTab('local'); showAndroidLocalTab('player'); });
-$('clearQueueBtn').addEventListener('click', clearQueue);
+$('clearQueueBtn').addEventListener('click', () => {
+  if (document.body.classList.contains('desktop-app')) {
+    if (!localTracks.length || !window.confirm(ui('清空曲库？电脑上的文件不会删除。'))) return;
+    if (window.indexedDB) clearSavedFileHandles().catch(() => {});  // or a browser brings them all back
+  }
+  clearQueue();
+});
 $('closeQueueBtn').addEventListener('click', closeQueue);
 $('queueBackdrop').addEventListener('click', event => { if (event.target === $('queueBackdrop')) closeQueue(); });
 
@@ -1537,10 +1550,10 @@ async function restoreBrowserLibrary() {
     const handles = await loadFileHandles();
     const files = [];
     let needsPermission = false;
-    const directory = handles.find(item => item.key === 'library-directory');
-    if (directory) {
-      if (await hasReadPermission(directory.handle)) files.push(...await collectDirectoryAudio(directory.handle));
-      else needsPermission = true;
+    for (const {key, handle} of handles.filter(item => isDirectoryKey(item.key))) {
+      if (!(await hasReadPermission(handle))) { needsPermission = true; continue; }
+      try { files.push(...await collectDirectoryAudio(handle, '', directoryRoot(key))); }
+      catch (_) { needsPermission = true; }  // One folder that is gone must not cost the others.
     }
     for (const item of handles.filter(record => record.key.startsWith('file:'))) {
       if (!(await hasReadPermission(item.handle))) { needsPermission = true; continue; }
