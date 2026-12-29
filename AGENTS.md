@@ -41,6 +41,7 @@
 index.html            # ★ 唯一的界面：页面结构与脚本清单；交互逻辑按功能放在 web/ 下
 web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 按顺序加载（不用 ES 模块）
   styles.css          #   全部样式
+  desktop_settings.js #   电脑窗口重开后恢复设置（必须最先加载，浏览器和手机上不起作用，见 §3.16）
   equalizer.js        #   均衡器（在播放器模块之后加载）
   core.js             #   公共 DOM、文案、API 与文件响应工具
   android.js          #   AndroidMusic Promise 桥接
@@ -49,6 +50,7 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   native_player.js    #   Android 原生播放的遥控层：沿用 <audio> 元件，把操作转给播放进程（在 player.js 之前加载）
   player.js           #   曲库、播放队列、播放器与恢复逻辑
   floating_lyrics.js  #   电脑版悬浮歌词：算出当前句，交给 Python 显示（在 player.js 之后加载）
+  desktop_shell.js    #   电脑和浏览器的布局：左侧导航、每页都有的底部播放条（见 §3.17，手机上不起作用）
   settings.js         #   Android 配对、设置页逻辑、双语歌词设置与首次使用引导
 i18n.js               # 中英翻译：静态文案表 + 动态消息的正则 patterns
 library_sort.js       # 曲库排序（页面渲染曲库时直接调用 window.sortLibraryTracks）
@@ -64,6 +66,7 @@ desktop/              # 桌面服务适配层
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
   transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
   floating_lyrics.py  #   电脑版悬浮歌词窗口（WPF）与它的设置文件（见 §3.16）
+  page_settings.py    #   保存桌面窗口里的网页设置（白名单）；由 web/desktop_settings.js 使用
   discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
 spotdl_launcher.py    # spotdl.exe 的入口，兼做 Spotify 列表快速读取（见 §3.11）
@@ -234,11 +237,19 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 ### 3.16 桌面窗口与悬浮歌词
 
 - `DesktopMediaBridge` 上不给页面用的属性一律以下划线开头。pywebview 会遍历所有公开属性，公开的窗口对象曾让它陷入递归，页面一直拿不到接口。
-- 桌面窗口每次用随机端口，网页存储不保留。要记住的设置由 Python 存到 `%LOCALAPPDATA%/MusicDesk/`。
+- 桌面窗口每次用随机端口，又是隐私模式，网页存储不保留。页面照常读写 `localStorage`，白名单里的键由 Python 存到 `%LOCALAPPDATA%/MusicDesk/page-settings.json`，下次在页面脚本运行前放回去。
+- 新增 `localStorage` 键时要加进 `desktop/page_settings.py` 的 `KEYS`，否则重开窗口就会丢；不该保存的写进测试的例外表。配对令牌（`musicdesk-api-config`）不能加。
+- 保存的设置只发给桌面窗口（地址里带一次性口令），不要改成对所有访问者都发：收藏里有本机文件路径。
 - 悬浮歌词用 WPF 画：第二个 pywebview 窗口的背景不会透明。WPF 只在显示时才加载，事件处理都要经过 `_guarded()`，漏出的异常会让整个程序退出。
 - 只有桌面窗口（`launcher.py`、便携版）有悬浮歌词；`start.bat` 用浏览器打开，没有。
 
-### 3.17 手机曲库
+### 3.17 电脑版布局
+
+- 设计和后续步骤见 `docs/desktop-ui.md`。电脑和浏览器的页面有 `body.desktop-app`，手机有 `body.android-app`，两者不会同时出现。
+- 播放按钮只有一套：`web/desktop_shell.js` 把播放器原有的按钮移进底部播放条，不要另做一套。
+- 只给电脑用的样式都要以 `body.desktop-app`、`.player-bar` 或 `.bar-` 开头，否则会改到手机界面；`tests/test_desktop_shell.js` 会检查。
+
+### 3.18 手机曲库
 
 - “没扫描到”不等于“已删除”。权限失效、读取失败、还在加载、扫描中断或超过 5000 首时，都不能从曲库移除歌曲；判断集中在 `LibraryScan`。
 - “从曲库隐藏”只记在 App 里，不动文件，可以在设置里恢复。真正删除文件是另一个功能（见 `docs/android-native-ui.md`），必须先确认并写明歌名。
@@ -255,7 +266,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 11 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 13 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

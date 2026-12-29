@@ -43,6 +43,8 @@ jobs:
           node tests/test_library_sort.js
           node tests/test_native_player.js
           node tests/test_floating_lyrics.js
+          node tests/test_desktop_settings.js
+          node tests/test_desktop_shell.js
           node tests/test_friendly_message.js
           node tests/test_i18n_connection_copy.js
           node tests/test_i18n_dynamic_copy.js

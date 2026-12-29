@@ -17,10 +17,11 @@ from unittest.mock import MagicMock, patch
 from PIL import Image
 
 from app import Handler, MUSICDESK_API_CAPABILITIES, MUSICDESK_API_VERSION, acquire_custom_audio_source, build_audio_trim_args, build_conversion_args, build_download_query, create_musicdesk_server, crop_yt_padding_smart, fetch_lrc_lyrics, fetch_media_stream, fetch_spotify_embed_html, fetch_spotify_oembed, fetch_with_ytdlp, fetch_youtube_rich_metadata, find_executable, find_ffmpeg, get_ytdlp_js_runtime_args, is_api_authorized, is_loopback_address, load_music_tag, lookup_metadata, lookup_metadata_by_keyword, lookup_musicbrainz_metadata, make_tag_export_filename, multipart_fields, multipart_text, normalize_lyrics, parse_lrc_timestamps, parse_metadata_search_query, parse_share_url, process_and_export_media, read_music_metadata, search_ytdlp_metadata, shift_lrc_timestamps, validate_download_source, validate_thumbnail_url
-from desktop import floating_lyrics
+from desktop import floating_lyrics, page_settings
 from desktop_media import DesktopMediaBridge
 from desktop import discord_presence
 import tempfile
+import urllib.request
 from pathlib import Path
 from contextlib import redirect_stdout
 from io import StringIO
@@ -388,10 +389,65 @@ class DesktopLauncherTests(unittest.TestCase):
             public = [name for name in vars(bridge) if not name.startswith("_")]
             self.assertNotIn("window", public)
             self.assertNotIn("floating_lyrics", public)
+            self.assertNotIn("page_settings", public)
+            self.assertEqual([name for name in vars(bridge.server) if "settings" in name], ["_page_settings"])
             bridge._window = SimpleNamespace(evaluate_js=unittest.mock.Mock())
             bridge._send_floating_lyrics_command("next")
             bridge._window.evaluate_js.assert_called_once_with('window.onFloatingLyricsCommand("next")')
         self.assertIn("desktop_api._window = window", (Path(__file__).parent / "launcher.py").read_text(encoding="utf-8"))
+
+    def test_page_settings_survive_a_restart_without_the_pairing_token(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "MusicDesk" / "state.json"
+            bridge = DesktopMediaBridge(SimpleNamespace(), state_path)
+            self.assertTrue(bridge.save_page_settings({
+                "musicdesk-language": "en", "musicdesk-api-config": '{"token":"secret"}',
+                "musicdesk-eq": 5, "musicdesk-favorites": "x" * 1_000_001, "other": "x"}))
+            # A second window that started earlier must not undo what the first one saved.
+            self.assertTrue(DesktopMediaBridge(SimpleNamespace(), state_path).save_page_settings(
+                {"musicdesk-bilingual-lyrics": "0"}))
+            path = state_path.with_name("page-settings.json")
+            self.assertNotIn("secret", path.read_text(encoding="utf-8"))
+            self.assertEqual(page_settings.PageSettings(path).load(),
+                             {"musicdesk-language": "en", "musicdesk-bilingual-lyrics": "0"})
+            for damaged in (b"{", b"[]", b"\xff\xfe"):
+                path.write_bytes(damaged)
+                self.assertEqual(page_settings.PageSettings(path).load(), {})
+            with patch.object(page_settings.os, "replace", side_effect=OSError):
+                self.assertFalse(bridge.save_page_settings({"musicdesk-language": "en"}))
+
+    def test_page_settings_cover_every_key_the_page_stores(self):
+        # A new setting must be listed, or named here as one that is deliberately left out.
+        left_out = {
+            "musicdesk-api-config",      # pairing token: never copied
+            "musicdesk-playback-state",  # kept by save_playback_state()
+            "musicdesk-interruptions",   # Android only
+            "musicdesk-file-access",     # name of an IndexedDB database
+        }
+        source = "".join(path.read_text(encoding="utf-8") for path in [launcher.ROOT / "i18n.js", *(launcher.ROOT / "web").glob("*.js")])
+        used = set(re.findall(r"'(musicdesk-[a-z-]+)'", source))
+        self.assertEqual(used - left_out, set(page_settings.KEYS))
+
+    def test_only_the_native_window_gets_the_saved_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            server = create_musicdesk_server("127.0.0.1", 0)
+            bridge = DesktopMediaBridge(server, Path(directory) / "state.json")
+            bridge.save_page_settings({"musicdesk-favorites": "</script><b>"})
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                def page(query):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/{query}") as response:
+                        return response.read().decode("utf-8")
+                window = page(f"?window={bridge._page_settings.token}")
+                self.assertLess(window.index("window.musicDeskSavedSettings ="), window.index("web/desktop_settings.js"))
+                self.assertIn(r"\u003c/script>\u003cb>", window)
+                self.assertNotIn("</script><b>", window)
+                for query in ("", "?window=", "?window=wrong", "index.html"):
+                    self.assertNotIn("musicDeskSavedSettings", page(query))
+            finally:
+                server.shutdown()
+                server.server_close()
 
     def test_floating_lyrics_settings_reject_bad_values(self):
         clean = floating_lyrics.clean_settings
@@ -669,6 +725,15 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertNotIn("android-only-tab", nav)
         self.assertIn("body:not(.android-app) .android-setting{display:none!important}", page)
         self.assertIn("min-height:72px", page)
+
+    def test_desktop_player_bar_is_empty_and_hidden_until_the_desktop_script_fills_it(self):
+        html = (Path(__file__).parent / "index.html").read_text(encoding="utf-8")
+        bar = html[html.index('id="playerBar"'):html.index('id="queueBackdrop"')]
+        self.assertIn(" hidden>", bar[:80])
+        self.assertNotIn("togglePlaybackBtn", bar)  # moved in, never duplicated
+        self.assertEqual(html.count('id="togglePlaybackBtn"'), 1)
+        # It moves controls that player.js has already set up.
+        self.assertLess(html.index('src="web/player.js"'), html.index('src="web/desktop_shell.js"'))
 
     def test_errors_shown_to_users_drop_exception_class_prefixes(self):
         page = page_source(Path(__file__).parent / "index.html")

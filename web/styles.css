@@ -370,3 +370,68 @@ body.android-app .collapse-btn{display:flex}
 .player-page-tabs{position:relative}
 .collapse-btn{position:absolute;left:-8px;top:-4px}
 body.android-app .android-local-tabs{display:none}
+
+/* ===== Desktop and browser layout: side menu and a player bar on every page (web/desktop_shell.js) ===== */
+body.desktop-app{--bar-height:88px;--menu-height:0px;background-attachment:fixed}
+body.desktop-app main{max-width:1048px;padding-bottom:calc(var(--bar-height) + var(--menu-height) + 32px)}
+.player-bar[hidden]{display:none}
+.player-bar{position:fixed;left:0;right:0;bottom:var(--menu-height);z-index:30;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,1.4fr) minmax(0,1fr);gap:20px;align-items:center;min-height:var(--bar-height);padding:8px 16px;border-top:1px solid var(--line);background:#101512}
+.player-bar svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bar-track{display:flex;align-items:center;gap:12px;min-width:0}
+.bar-track img{flex:none;width:56px;height:56px;object-fit:cover;border-radius:8px;background:#29332c}
+.bar-track .android-mini-info{flex:0 1 auto;min-width:0;border-radius:6px;cursor:pointer}
+.bar-track .android-mini-info strong,.bar-track .android-mini-info small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track .android-mini-info small{color:var(--muted)}
+.bar-track .android-mini-info:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.bar-track button,.player-bar .bar-icon{flex:none;width:40px;height:40px;margin:0;padding:0;display:grid;place-items:center;border-radius:10px;background:transparent;color:var(--muted);font-size:20px}
+.bar-track button.active{color:var(--green)}
+.player-bar .bar-icon:hover,.bar-track button:hover{color:var(--text)}
+.player-bar .player-controls{max-width:none;margin:0}
+.player-bar .player-control-buttons{gap:8px}
+.player-bar .player-control-buttons button{display:grid;place-items:center;width:40px!important;height:40px;padding:0!important;background:transparent;color:var(--text)}
+.player-bar .player-control-buttons button.play-toggle{width:44px!important;height:44px;background:var(--text);color:var(--bg);font-size:0;position:relative}
+.player-bar .play-toggle::before{content:'';position:absolute;inset:0;margin:auto;width:16px;height:16px;background:currentColor;clip-path:polygon(18% 0,100% 50%,18% 100%)}
+.player-bar .play-toggle.is-playing::before{clip-path:polygon(10% 0,38% 0,38% 100%,62% 100%,62% 0,90% 0,90% 100%,10% 100%)}
+.player-bar .player-timeline{margin-top:2px}
+.player-bar input[type=range]{height:20px;margin:0;padding:0;accent-color:var(--green)}
+.bar-side{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0}
+.bar-side .floating-lyrics-bar{margin:0;gap:4px}
+.bar-side .floating-lyrics-bar{align-items:center}
+.bar-side .floating-lyrics-bar button{min-height:36px;padding:0 10px;white-space:nowrap}
+.bar-side .floating-lyrics-bar .bar-icon{border:0;background:transparent;padding:0}
+.bar-side .floating-lyrics-bar .bar-icon.active{color:var(--green)}
+.bar-volume{display:flex;align-items:center;gap:8px;margin:0 0 0 8px;color:var(--muted)}
+.bar-volume input{width:90px}
+/* The queue opens beside the page and leaves the bar usable. */
+body.desktop-app #queueBackdrop{bottom:calc(var(--bar-height) + var(--menu-height));align-items:stretch;justify-content:flex-end;background:#0006}
+body.desktop-app #queueSheet{width:min(360px,100%);max-height:none;padding:20px 18px;border-width:0 0 0 1px;border-radius:0;transform:translateX(100%)}
+body.desktop-app #queueSheet.open{transform:none}
+body.desktop-app #queueDragHandle{display:none}
+body.desktop-app .save-bar{bottom:calc(var(--bar-height) + var(--menu-height))}
+@media(min-width:769px){
+  body.desktop-app{--menu-width:200px;padding-left:var(--menu-width)}
+  body.desktop-app .header-bar{position:fixed;left:0;top:0;bottom:var(--bar-height);z-index:20;width:var(--menu-width);flex-direction:column;align-items:stretch;gap:20px;margin:0;padding:24px 12px 16px;border-right:1px solid var(--line);background:#101512}
+  body.desktop-app .brand{padding:0 12px;font-size:16px;letter-spacing:0;text-transform:none}
+  body.desktop-app .header-actions{flex:1;align-items:stretch;justify-content:stretch}
+  body.desktop-app .nav-tabs{flex:1;flex-direction:column;gap:4px;padding:0;border:0;background:transparent}
+  body.desktop-app .tab-btn{justify-content:flex-start;gap:12px;padding:0 12px}
+  body.desktop-app .tab-btn:hover{color:var(--text)}
+  body.desktop-app .tab-btn.active{background:#202321;color:var(--text)}
+  body.desktop-app .tab-btn svg{display:block;flex:none;width:20px;height:20px}
+  body.desktop-app .tab-btn.active svg{color:var(--green)}
+  body.desktop-app .status-chip{padding:0 12px;border-radius:10px;font-size:13px;text-align:left}
+}
+@media(min-width:769px) and (max-width:979px){
+  body.desktop-app{--menu-width:68px}
+  body.desktop-app .brand,body.desktop-app .tab-btn span,body.desktop-app #statusChipText{display:none}
+  body.desktop-app .tab-btn,body.desktop-app .status-chip{justify-content:center;padding:0}
+  .player-bar{grid-template-columns:minmax(0,1fr) minmax(240px,1.2fr) auto;gap:12px}
+  .bar-volume input{width:64px}
+}
+@media(max-width:768px){
+  body.desktop-app{--bar-height:112px;--menu-height:calc(73px + env(safe-area-inset-bottom))}
+  .player-bar{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:6px 12px}
+  .bar-track img,.bar-side{display:none}
+  .player-bar .player-controls{display:contents}
+  .player-bar .player-timeline{grid-column:1/-1;margin:0}
+}
