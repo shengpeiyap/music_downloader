@@ -42,4 +42,34 @@
   panel.insertBefore($('batchParallelNote'), $('sidecarLrcNote'));
   $('batchParallelCard').remove();
   updateOnlineDownloadLabel();
+
+  // Only the native window decides where files go; a browser uses its own downloads folder.
+  if (!window.musicDeskSavedSettings) return;
+  $('downloadSavedNote').textContent = '设置自动保存在这台设备上。独立的 .lrc 会放在歌曲旁边。';
+  const row = document.createElement('div');
+  row.className = 'save-folder';
+  const label = document.createElement('span');
+  label.textContent = '保存到';
+  const folder = document.createElement('span');
+  folder.className = 'save-folder-path';
+  const change = document.createElement('button');
+  change.type = 'button';
+  change.className = 'lrc-btn';
+  change.textContent = '更改';
+  const problem = document.createElement('p');
+  problem.className = 'status';
+  problem.setAttribute('role', 'status');
+  row.append(label, folder, change);
+  document.querySelector('.online-main').append(row, problem);
+  const api = () => window.pywebview.api;
+  const show = path => { folder.textContent = path; folder.title = path; };
+  const start = () => api().load_save_folder().then(show);
+  if (window.pywebview && window.pywebview.api) start();
+  else window.addEventListener('pywebviewready', start, {once: true});
+  change.addEventListener('click', async () => {
+    const result = await api().choose_save_folder();
+    show(result.folder);
+    problem.textContent = result.error;
+    markSavedSongs();  // An open list may hold songs that the new folder has already.
+  });
 })();

@@ -54,8 +54,8 @@ assert.equal(connected.customEngine.disabled, false, 'SpotDL opens when connecte
   };
   const rows = [row(), row(), row()], summary = {textContent: ''};
   let answer = [0, 2];
-  const mark = new Function('window', 'AndroidMusic', 'askAndroid', 'document', '$', 'updateBatchSelection', 'batchEntries', `${body}\nreturn markSavedSongs;`)(
-    {AndroidMusic: {}}, {findSavedSongs() {}}, async () => answer, {querySelectorAll: () => rows}, () => summary, () => {}, [{}, {}, {}]);
+  const mark = new Function('window', 'AndroidMusic', 'askAndroid', 'document', '$', 'updateBatchSelection', 'batchEntries', 'savesToLibrary', `${body}\nreturn markSavedSongs;`)(
+    {AndroidMusic: {}}, {findSavedSongs() {}}, async () => answer, {querySelectorAll: () => rows}, () => summary, () => {}, [{}, {}, {}], () => false);
   const state = () => rows.map(item => [item.box.checked, item.note.hidden]);
   const check = require('assert');
   rows[1].box.checked = false;  // the user's own choice stays

@@ -75,6 +75,7 @@
               <div class="btn-group">
                 <button id="viewLrcBtn" class="dl-btn lrc-btn">歌词阅读器</button>
                 <button id="downloadBtn" class="dl-btn">下载 MP3</button>
+                <button id="playSavedBtn" type="button" class="dl-btn" hidden>播放</button>
               </div>
             </div>
           </div>
@@ -110,6 +111,7 @@
             <small id="batchStatus" class="hint"></small>
             <small id="batchNotice" class="hint" role="status"></small>
             <ul id="batchFailed" class="batch-failed"></ul>
+            <button type="button" id="batchOpenLibrary" class="dl-btn" hidden>打开曲库</button>
             <button type="button" id="batchCancel" class="lrc-btn">取消</button>
           </div>
         </div>
@@ -143,7 +145,7 @@
         <select id="downloadBitrate" hidden><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></div>
       <div class="setting-group switch-row"><label for="downloadSidecarLrc">同时保存独立 .lrc 歌词</label><input id="downloadSidecarLrc" class="switch" type="checkbox" role="switch"></div>
       <p id="sidecarLrcNote" class="needs-note" hidden>手机本机下载会把歌词直接写进 MP3；独立 .lrc 需要连接电脑。</p>
-      <p class="setting-note">设置自动保存在这台设备上。同时保存歌词时，音频和 .lrc 会放进同一个 ZIP。</p>
+      <p id="downloadSavedNote" class="setting-note">设置自动保存在这台设备上。同时保存歌词时，音频和 .lrc 会放进同一个 ZIP。</p>
     </aside>
     </div>
     <div id="downloadSettingsBackdrop" class="sheet-backdrop" hidden></div>
