@@ -912,6 +912,7 @@ function syncPlayerControls() {
   $('nextTrackBtn').disabled = !hasTrack || (playbackMode === 'sequential' && position >= queue.length - 1);
   $('togglePlaybackBtn').disabled = !hasTrack;
   $('togglePlaybackBtn').textContent = player.paused ? '▶' : 'Ⅱ';
+  $('togglePlaybackBtn').classList.toggle('is-playing', !player.paused);
   $('togglePlaybackBtn').setAttribute('aria-label', ui(player.paused ? '播放' : '暂停'));
   $('togglePlaybackBtn').title = ui(player.paused ? '播放' : '暂停');
   $('currentTimeLabel').textContent = formatPlayerTime(player.currentTime);
@@ -1068,8 +1069,8 @@ function updateMiniPlayer() {
   updateMiniPlayerVisibility();
   const track = localTracks[currentTrackIdx];
   if (!track) {
-    $('miniTitle').textContent = '未选择歌曲';
-    $('miniArtist').textContent = '本地音乐离线播放器';
+    $('miniTitle').textContent = ui('未选择歌曲');
+    $('miniArtist').textContent = ui('本地音乐离线播放器');
     $('miniCover').src = DEFAULT_COVER;
     return;
   }

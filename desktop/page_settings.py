@@ -17,7 +17,7 @@ KEYS = (
     "musicdesk-language", "musicdesk-eq", "musicdesk-bilingual-lyrics",
     "musicdesk-download-settings", "musicdesk-batch-parallel", "musicdesk-ai-lyrics",
     "musicdesk-discord-presence", "musicdesk-discord-share-details",
-    "musicdesk-favorites", "musicdesk-guide-done",
+    "musicdesk-favorites", "musicdesk-guide-done", "musicdesk-volume",
 )
 _MAX_VALUE = 1_000_000  # Favorites hold one file path per song.
 

@@ -725,6 +725,15 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn("body:not(.android-app) .android-setting{display:none!important}", page)
         self.assertIn("min-height:72px", page)
 
+    def test_desktop_player_bar_is_empty_and_hidden_until_the_desktop_script_fills_it(self):
+        html = (Path(__file__).parent / "index.html").read_text(encoding="utf-8")
+        bar = html[html.index('id="playerBar"'):html.index('id="queueBackdrop"')]
+        self.assertIn(" hidden>", bar[:80])
+        self.assertNotIn("togglePlaybackBtn", bar)  # moved in, never duplicated
+        self.assertEqual(html.count('id="togglePlaybackBtn"'), 1)
+        # It moves controls that player.js has already set up.
+        self.assertLess(html.index('src="web/player.js"'), html.index('src="web/desktop_shell.js"'))
+
     def test_errors_shown_to_users_drop_exception_class_prefixes(self):
         page = page_source(Path(__file__).parent / "index.html")
         self.assertIn("function friendlyMessage(value)", page)

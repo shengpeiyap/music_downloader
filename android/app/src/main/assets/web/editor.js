@@ -469,7 +469,9 @@ function getKeyboardAudioPlayer() {
   if (custom?.getAttribute('src')) return custom;
   const online = $('tab-online').classList.contains('active') ? $('audioPlayer') : null;
   if (online?.src) return online;
-  if ($('tab-local').classList.contains('active') && currentTrackIdx >= 0 && localTracks[currentTrackIdx]) return $('localAudioPlayer');
+  // The desktop player bar is on every page, so its music answers the shortcuts everywhere.
+  const barVisible = document.body.classList.contains('desktop-app') || $('tab-local').classList.contains('active');
+  if (barVisible && currentTrackIdx >= 0 && localTracks[currentTrackIdx]) return $('localAudioPlayer');
   return null;
 }
 

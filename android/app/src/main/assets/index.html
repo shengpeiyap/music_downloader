@@ -494,6 +494,15 @@
     <button id="miniQueueBtn" type="button" aria-label="播放队列">☷</button>
   </div>
 
+  <!-- Desktop only: web/desktop_shell.js moves the player's controls in here. -->
+  <section id="playerBar" class="player-bar" aria-label="播放控制" hidden>
+    <div id="barTrack" class="bar-track"></div>
+    <div id="barSide" class="bar-side">
+      <button id="barLyricsBtn" type="button" class="bar-icon" aria-label="歌词" title="歌词"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
+      <label class="bar-volume" title="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10zM17 9a4 4 0 0 1 0 6"/></svg><input id="volumeRange" type="range" min="0" max="100" value="100" aria-label="音量"></label>
+    </div>
+  </section>
+
   <div id="queueBackdrop" class="queue-backdrop" hidden>
     <section id="queueSheet" class="queue-sheet" aria-label="播放列表">
       <div id="queueDragHandle" class="queue-drag-handle" aria-label="向下拖动收起播放列表"><span></span></div>
@@ -537,6 +546,7 @@
 <script src="web/native_player.js"></script>
 <script src="web/player.js"></script>
 <script src="web/floating_lyrics.js"></script>
+<script src="web/desktop_shell.js"></script>
 
 <script src="web/equalizer.js"></script>
 </body></html>
