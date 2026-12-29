@@ -63,15 +63,12 @@ async function saveFileHandle(key, handle) {
   db.close();
 }
 
-async function clearIndividualFileHandles() {
+async function clearSavedFileHandles() {
   const db = await openFileHandleDb();
   await new Promise((resolve, reject) => {
     const store = db.transaction('handles', 'readwrite').objectStore('handles');
-    const request = store.getAllKeys();
-    request.onsuccess = () => {
-      request.result.filter(key => String(key).startsWith('file:')).forEach(key => store.delete(key));
-      resolve();
-    };
+    const request = store.clear();
+    request.onsuccess = resolve;
     request.onerror = () => reject(request.error);
   });
   db.close();
@@ -93,14 +90,15 @@ async function hasReadPermission(handle) {
   try { return await handle.queryPermission({mode: 'read'}) === 'granted'; } catch (_) { return false; }
 }
 
-async function collectDirectoryAudio(handle, prefix = '') {
+// root keeps songs of two folders apart when they have the same name inside.
+async function collectDirectoryAudio(handle, prefix = '', root = '') {
   const files = [];
   for await (const [name, entry] of handle.entries()) {
     const relativePath = prefix ? `${prefix}/${name}` : name;
-    if (entry.kind === 'directory') files.push(...await collectDirectoryAudio(entry, relativePath));
+    if (entry.kind === 'directory') files.push(...await collectDirectoryAudio(entry, relativePath, root));
     else if (AUDIO_EXTENSIONS.test(name)) {
       const file = await entry.getFile();
-      browserFileSources.set(file, {key: `directory:${relativePath}`, handle: entry, folderPath: relativePath.split('/').slice(0, -1).join('/')});
+      browserFileSources.set(file, {key: `directory:${root}${relativePath}`, handle: entry, folderPath: relativePath.split('/').slice(0, -1).join('/')});
       files.push(file);
     }
   }
@@ -300,7 +298,7 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$
 $('selectDirBtn').addEventListener('click', () => {
   if (window.AndroidMusic) AndroidMusic.pickFolder();
   else if (window.pywebview && window.pywebview.api) {
-    window.pywebview.api.select_music_folder().then(records => addDesktopAudioRecords(records, true))
+    window.pywebview.api.select_music_folder().then(records => addDesktopAudioRecords(records, false))
       .catch(error => { $('playlistDropZone').textContent = error.message || '打开文件夹选择窗口失败。'; });
   }
   else if (window.showDirectoryPicker) chooseBrowserDirectory();
@@ -330,13 +328,22 @@ function setupDropZone(zone, onDrop) {
   zone.addEventListener('drop', async event => onDrop(await getDroppedFiles(event.dataTransfer)));
 }
 
+// The first folder keeps the key it always had, so its favorites still match.
+function isDirectoryKey(key) { return key === 'library-directory' || key.startsWith('dir:'); }
+function directoryRoot(key) { return key === 'library-directory' ? '' : `${key}/`; }
+async function rememberDirectory(handle) {
+  const saved = (await loadFileHandles()).filter(item => isDirectoryKey(item.key));
+  for (const item of saved) if (await item.handle.isSameEntry(handle)) return item.key;
+  const key = saved.some(item => item.key === 'library-directory') ? `dir:${crypto.randomUUID()}` : 'library-directory';
+  await saveFileHandle(key, handle);
+  return key;
+}
 async function chooseBrowserDirectory() {
   try {
     const handle = await window.showDirectoryPicker({mode: 'read'});
-    await clearIndividualFileHandles();
-    await saveFileHandle('library-directory', handle);
-    const files = await collectDirectoryAudio(handle);
-    addLocalAudioFiles(files, true);
+    const key = await rememberDirectory(handle);
+    const files = await collectDirectoryAudio(handle, '', directoryRoot(key));
+    addLocalAudioFiles(files, false);
   } catch (error) {
     if (error && error.name !== 'AbortError') $('playlistDropZone').textContent = '无法读取所选文件夹，请检查浏览器文件访问权限。';
   }
@@ -405,7 +412,7 @@ setupDropZone($('customAudioDrop'), files => {
 setupDropZone($('playlistDropZone'), files => addLocalAudioFiles(files, false));
 
 $('dirInput').addEventListener('change', (e) => {
-  addLocalAudioFiles(Array.from(e.target.files), true);
+  addLocalAudioFiles(Array.from(e.target.files), false);
   e.target.value = '';
 });
 
@@ -525,6 +532,8 @@ function localTrackKey(track) {
 }
 
 function showAndroidLocalTab(tab) {
+  // On desktop the list is always there and the player opens above it (web/desktop_shell.js).
+  if (document.body.classList.contains('desktop-app')) return;
   const showLibrary = tab === 'library';
   androidView = showLibrary ? 'library' : 'player';
   $('playlistCard').style.display = showLibrary ? 'flex' : 'none';
@@ -682,6 +691,7 @@ function readLocalTrackMetadata(track) {
 function renderLocalPlaylist(filterText = "") {
   const container = $('localTrackList');
   displayedTrackIndices = [];
+  $('playlistCard').classList.toggle('is-empty', !localTracks.length);
   const categoryTitles = {songs: '所有歌曲', artists: '歌手', albums: '专辑', folders: '文件夹', favorites: '我的收藏'};
   $('playlistHeading').textContent = libraryGroup || categoryTitles[libraryCategory] || '所有歌曲';
   $('playlistHeading').title = ui(`${localTracks.length} 首歌曲`);
@@ -733,6 +743,8 @@ function renderLocalPlaylist(filterText = "") {
           <strong id="track-title-${origIdx}">${escapeHTML(track.title)}</strong>
           <small id="track-artist-${origIdx}">${escapeHTML(track.artist)}</small>
         </div>
+        <span class="track-album">${escapeHTML(track.album || '')}</span>
+        <button type="button" class="track-fav${track.favorite ? ' active' : ''}" aria-label="${ui(track.favorite ? '取消收藏' : '收藏歌曲')}" onclick="event.stopPropagation();toggleFavorite(localTracks[${origIdx}])">${track.favorite ? '♥' : '♡'}</button>
         <button type="button" class="track-more" aria-label="更多操作：${escapeHTML(track.title)}" aria-haspopup="dialog" onclick="event.stopPropagation();openTrackMenu(${origIdx})"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button>
       </div>
     `;
@@ -1413,22 +1425,30 @@ function setPlayerContentView(view) {
   $('playerLyricsViewBtn').classList.toggle('active', lyrics);
   persistAndroidPlayback(true);
 }
-$('favoriteTrackBtn').addEventListener('click', () => {
-  const track = localTracks[currentTrackIdx];
+$('favoriteTrackBtn').addEventListener('click', () => toggleFavorite(localTracks[currentTrackIdx]));
+function toggleFavorite(track) {
   if (!track) return;
   track.favorite = !track.favorite;
   const key = localTrackKey(track);
   if (track.favorite) favoriteTrackKeys.add(key); else favoriteTrackKeys.delete(key);
   try { localStorage.setItem('musicdesk-favorites', JSON.stringify(Array.from(favoriteTrackKeys))); } catch (_) {}
-  $('favoriteTrackBtn').textContent = track.favorite ? '♥' : '♡';
-  $('favoriteTrackBtn').classList.toggle('active', track.favorite);
+  if (track === localTracks[currentTrackIdx]) {
+    $('favoriteTrackBtn').textContent = track.favorite ? '♥' : '♡';
+    $('favoriteTrackBtn').classList.toggle('active', track.favorite);
+  }
   renderLocalPlaylist($('searchLocal').value);
-});
+}
 $('openQueueBtn').addEventListener('click', openQueue);
 $('miniQueueBtn').addEventListener('click', openQueue);
 $('miniPlayBtn').addEventListener('click', () => $('togglePlaybackBtn').click());
-$('miniPlayerOpen').addEventListener('click', () => { switchTab('local'); showAndroidLocalTab('player'); });
-$('clearQueueBtn').addEventListener('click', clearQueue);
+$('miniPlayerOpen').addEventListener('click', () => { if (document.body.classList.contains('desktop-app')) return; switchTab('local'); showAndroidLocalTab('player'); });
+$('clearQueueBtn').addEventListener('click', () => {
+  if (document.body.classList.contains('desktop-app')) {
+    if (!localTracks.length || !window.confirm(ui('清空曲库？电脑上的文件不会删除。'))) return;
+    if (window.indexedDB) clearSavedFileHandles().catch(() => {});  // or a browser brings them all back
+  }
+  clearQueue();
+});
 $('closeQueueBtn').addEventListener('click', closeQueue);
 $('queueBackdrop').addEventListener('click', event => { if (event.target === $('queueBackdrop')) closeQueue(); });
 
@@ -1547,6 +1567,9 @@ if (/MusicDeskAndroid/i.test(navigator.userAgent)) {
   AndroidMusic.restoreFolders();
 }
 
+// Until the last library is back, an empty list does not mean that there is no music.
+function markLibraryReady() { $('playlistCard').classList.remove('is-loading'); }
+
 async function restoreDesktopLibrary() {
   const api = window.pywebview && window.pywebview.api;
   if (!api || !api.load_playback_state || !api.restore_audio_files) return;
@@ -1567,8 +1590,8 @@ async function restoreDesktopLibrary() {
     $('playlistDropZone').textContent = '无法恢复上次的曲库，请重新选择文件夹或歌曲。';
   }
 }
-if (window.pywebview && window.pywebview.api) restoreDesktopLibrary();
-else window.addEventListener('pywebviewready', restoreDesktopLibrary, {once: true});
+if (window.pywebview && window.pywebview.api) restoreDesktopLibrary().finally(markLibraryReady);
+else window.addEventListener('pywebviewready', () => restoreDesktopLibrary().finally(markLibraryReady), {once: true});
 
 async function restoreBrowserLibrary() {
   if (window.AndroidMusic || (window.pywebview && window.pywebview.api) || !window.indexedDB) return;
@@ -1576,10 +1599,10 @@ async function restoreBrowserLibrary() {
     const handles = await loadFileHandles();
     const files = [];
     let needsPermission = false;
-    const directory = handles.find(item => item.key === 'library-directory');
-    if (directory) {
-      if (await hasReadPermission(directory.handle)) files.push(...await collectDirectoryAudio(directory.handle));
-      else needsPermission = true;
+    for (const {key, handle} of handles.filter(item => isDirectoryKey(item.key))) {
+      if (!(await hasReadPermission(handle))) { needsPermission = true; continue; }
+      try { files.push(...await collectDirectoryAudio(handle, '', directoryRoot(key))); }
+      catch (_) { needsPermission = true; }  // One folder that is gone must not cost the others.
     }
     for (const item of handles.filter(record => record.key.startsWith('file:'))) {
       if (!(await hasReadPermission(item.handle))) { needsPermission = true; continue; }
@@ -1597,7 +1620,10 @@ async function restoreBrowserLibrary() {
     }
   }
 }
-if (!window.AndroidMusic && !(window.pywebview && window.pywebview.api)) restoreBrowserLibrary();
+if (!window.AndroidMusic && !(window.pywebview && window.pywebview.api)) restoreBrowserLibrary().finally(() => {
+  // The desktop window gets its library from Python a little later; do not wait for that forever.
+  if (window.musicDeskSavedSettings) setTimeout(markLibraryReady, 10000); else markLibraryReady();
+});
 
 // Initialize the playback mode control immediately on every platform so it
 // renders the selected mode icon before the first user interaction.

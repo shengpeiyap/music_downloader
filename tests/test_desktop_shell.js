@@ -6,11 +6,11 @@ const assert = require('node:assert/strict');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'web', 'desktop_shell.js'), 'utf8');
 
-function start({android = false, savedVolume = null} = {}) {
+function start({android = false, savedVolume = null, tracks = [{title: 'Song'}]} = {}) {
   const elements = {};
   const make = name => ({
     name, listeners: {}, children: [], attributes: {}, hidden: true, paused: true, classes: new Set(),
-    get classList() { const set = this.classes; return {contains: c => set.has(c), add: c => set.add(c)}; },
+    get classList() { const set = this.classes; return {contains: c => set.has(c), add: c => set.add(c), remove: c => set.delete(c)}; },
     append(...nodes) { this.children.push(...nodes); },
     prepend(...nodes) { this.children.unshift(...nodes); },
     insertBefore(node, before) { this.children.push(node); this.before = before; },
@@ -19,16 +19,18 @@ function start({android = false, savedVolume = null} = {}) {
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
     fire(type, event = {}) { (this.listeners[type] || []).forEach(fn => fn({target: this, ...event})); },
     pause() { this.pauses = (this.pauses || 0) + 1; },
+    focus() { document.activeElement = this; },
+    contains(node) { return node === $('playerCollapseBtn'); },
     click() { this.clicks = (this.clicks || 0) + 1; },
   });
   const $ = id => (elements[id] ||= make(id));
   const stored = {};
   const calls = [];
-  const document = {...make('document'), body: make('body'), querySelector: selector => $(selector)};
+  const document = {...make('document'), body: make('body'), querySelector: selector => $(selector), createElement: make};
   if (android) document.body.classes.add('android-app');
   const localStorage = {getItem: () => savedVolume, setItem: (key, value) => { stored[key] = value; }};
-  new Function('document', '$', 'ui', 'localStorage', 'switchTab', 'setPlayerContentView', 'closeQueue', 'updateMiniPlayer', 'androidContentView', source)(
-    document, $, text => text, localStorage, tab => calls.push(tab), view => calls.push(view), () => calls.push('closeQueue'), () => {}, 'song');
+  new Function('document', '$', 'ui', 'localStorage', 'switchTab', 'setPlayerContentView', 'closeQueue', 'updateMiniPlayer', 'localTracks', 'currentTrackIdx', source)(
+    document, $, text => text, localStorage, tab => calls.push(tab), view => calls.push(view), () => calls.push('closeQueue'), () => {}, tracks, 0);
   return {$, elements, document, stored, calls};
 }
 
@@ -62,8 +64,39 @@ $('localAudioPlayer').fire('play');
 assert.equal($('audioPlayer').pauses, 1, 'the music stops the previews');
 assert.equal($('customAudioPreview').pauses, 1);
 
-$('barLyricsBtn').fire('click');
-assert.deepEqual(page.calls, ['local', 'lyrics']);
+// The library is the first page, and the player opens above whichever page is showing.
+assert.deepEqual(page.calls, ['local']);
+const body = page.document.body.classes;
+$('miniPlayerOpen').fire('click', {currentTarget: $('miniPlayerOpen')});
+assert.ok(body.has('now-open'));
+assert.equal(page.document.activeElement, $('playerCollapseBtn'));
+$('playerCollapseBtn').fire('click');
+assert.equal(body.has('now-open'), false);
+assert.equal(page.document.activeElement, $('miniPlayerOpen'), 'the keyboard goes back to where it was');
+$('barLyricsBtn').fire('click', {currentTarget: $('barLyricsBtn')});
+$('navTabs').fire('click');
+assert.equal(body.has('now-open'), false, 'choosing a page closes the player');
+$('barLyricsBtn').fire('click', {currentTarget: $('barLyricsBtn')});
+$('queueBackdrop').hidden = false;
+page.document.fire('keydown', {key: 'Escape'});
+assert.ok(body.has('now-open'), 'Escape closes the queue first');
+$('queueBackdrop').hidden = true;
+page.document.fire('keydown', {key: 'Escape'});
+assert.equal(body.has('now-open'), false);
+assert.deepEqual(page.calls, ['local', 'closeQueue'], 'opening the player never changes the page');
+const empty = start({tracks: []});
+empty.$('miniPlayerOpen').fire('click', {currentTarget: empty.$('miniPlayerOpen')});
+assert.equal(empty.document.body.classes.has('now-open'), false, 'nothing to show without a song');
+empty.$('emptyFolderBtn').fire('click');
+assert.equal(empty.$('selectDirBtn').clicks, 1);
+
+// Step 1 hid the whole song list when the title in the bar was clicked, with no way back.
+const player = fs.readFileSync(path.join(root, 'web', 'player.js'), 'utf8');
+const phoneView = player.slice(player.indexOf('function showAndroidLocalTab('), player.indexOf("$('androidLibraryTab').addEventListener"));
+const shown = {};
+new Function('document', '$', 'updateMiniPlayerVisibility', 'persistAndroidPlayback', `let androidView; ${phoneView}; showAndroidLocalTab('player');`)(
+  {body: {classList: {contains: c => c === 'desktop-app'}}}, id => (shown[id] ||= {style: {}, classList: {toggle() {}}}), () => {}, () => {});
+assert.deepEqual(shown, {}, 'the phone views never touch the desktop page');
 let stopped = 0;
 $('miniPlayerOpen').fire('keydown', {key: ' ', preventDefault() {}, stopPropagation() { stopped++; }});
 assert.equal($('miniPlayerOpen').clicks, 1, 'the song opens from the keyboard');

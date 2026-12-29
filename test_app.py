@@ -17,6 +17,8 @@ from unittest.mock import MagicMock, patch
 from PIL import Image
 
 from app import Handler, MUSICDESK_API_CAPABILITIES, MUSICDESK_API_VERSION, acquire_custom_audio_source, build_audio_trim_args, build_conversion_args, build_download_query, create_musicdesk_server, crop_yt_padding_smart, fetch_lrc_lyrics, fetch_media_stream, fetch_spotify_embed_html, fetch_spotify_oembed, fetch_with_ytdlp, fetch_youtube_rich_metadata, find_executable, find_ffmpeg, get_ytdlp_js_runtime_args, is_api_authorized, is_loopback_address, load_music_tag, lookup_metadata, lookup_metadata_by_keyword, lookup_musicbrainz_metadata, make_tag_export_filename, multipart_fields, multipart_text, normalize_lyrics, parse_lrc_timestamps, parse_metadata_search_query, parse_share_url, process_and_export_media, read_music_metadata, search_ytdlp_metadata, shift_lrc_timestamps, validate_download_source, validate_thumbnail_url
+import app
+import time
 from desktop import floating_lyrics, page_settings
 from desktop_media import DesktopMediaBridge
 from desktop import discord_presence
@@ -320,6 +322,123 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertIn("Discord Rich Presence", page)
         self.assertIn("discord_presence", page)
         self.assertIn("Artist - Title", page)
+
+
+class SaveToLibraryTests(unittest.TestCase):
+    """The native window's downloads go to a folder and into the library, not through the browser."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.folder = self.root / "MusicDesk"
+        self.server = app.create_musicdesk_server("127.0.0.1", 0)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def open_window(self):
+        bridge = DesktopMediaBridge(self.server, self.root / "state" / "playback-state.json")
+        bridge._save_folder.choose(self.folder)
+        bridge._window = MagicMock()
+        return bridge
+
+    def post(self, path, payload):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        self.addCleanup(connection.close)
+        connection.request("POST", path, body=json.dumps(payload), headers={"Content-Type": "application/json"})
+        response = connection.getresponse()
+        return response.status, json.loads(response.read())
+
+    def download(self, **extra):
+        def export(source_path, meta_info, output_dir, export_format, **_):
+            Path(output_dir).mkdir(parents=True, exist_ok=True)
+            target = Path(output_dir) / f"{meta_info['artist']} - {meta_info['title']}.{export_format}"
+            target.write_bytes(b"audio")
+            return target
+
+        payload = {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "title": "Song", "artist": "Singer",
+                   "lookup_lyrics": True, "save_to_library": True, **extra}
+        with patch.object(app, "fetch_media_stream", return_value=(self.root / "source.webm", "https://youtu.be/x")), \
+             patch.object(app, "find_lyrics_for_audio", return_value={"lyrics": "[00:01.00]La", "provider": "LRCLIB"}), \
+             patch.object(app, "process_and_export_media", side_effect=export):
+            return self.post("/api/download", payload)
+
+    def test_a_song_is_saved_and_can_be_played_at_once(self):
+        self.open_window()
+        status, body = self.download(download_lrc=True)
+        self.assertEqual(status, 200, body)
+        song = self.folder / "Singer - Song.mp3"
+        self.assertEqual(song.read_bytes(), b"audio")
+        self.assertIn("La", song.with_suffix(".lrc").read_text(encoding="utf-8-sig"))
+        self.assertEqual(Path(body["saved"]["path"]), song.resolve())
+        self.assertEqual(body["saved"]["folderPath"], "MusicDesk")
+        self.assertEqual((body["lyrics_source"], body["sidecar_missing"]), ("LRCLIB", False))
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        self.addCleanup(connection.close)
+        connection.request("GET", body["saved"]["url"])
+        self.assertEqual(connection.getresponse().read(), b"audio")
+        # The same song again must not replace a file the user may have edited.
+        self.assertTrue(self.download()[1]["saved"]["name"].endswith("(1).mp3"))
+
+    def test_only_the_native_window_can_save_to_the_library(self):
+        status, body = self.download()
+        self.assertEqual(status, 400)
+        self.assertIn("独立窗口", body["error"])
+        self.open_window()
+        with patch.object(app, "is_loopback_address", return_value=False):
+            self.assertNotEqual(self.download()[0], 200)
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_a_list_is_saved_song_by_song_and_announced(self):
+        bridge = self.open_window()
+
+        def process(track, options, dest_dir):
+            target = dest_dir / f"{track['title']}.mp3"
+            target.write_bytes(b"audio")
+            return target
+
+        tracks = [{"id": f"dQw4w9WgXc{i}", "title": f"Song {i}", "artist": "Singer"} for i in range(2)]
+        with patch.object(app, "process_batch_track", side_effect=process):
+            status, body = self.post("/api/batch", {"tracks": tracks, "preferred_engine": "ytdlp", "save_to_library": True})
+            self.assertEqual(status, 200, body)
+            job = self.server.batch_manager.get(body["job_id"])
+            for _ in range(200):
+                if job.finished:
+                    break
+                time.sleep(0.02)
+        snapshot = job.snapshot()
+        self.assertEqual((snapshot["succeeded"], snapshot["saved"], snapshot["ready"]), (2, True, False))
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["Song 0.mp3", "Song 1.mp3"])
+        calls = [call.args[0] for call in bridge._window.evaluate_js.call_args_list]
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(call.startswith("window.onLibrarySongSaved({") for call in calls))
+        job.cleanup()
+        self.assertEqual(len(list(self.folder.iterdir())), 2, "forgetting the job keeps the songs")
+
+    def test_save_folder_remembers_the_choice_and_finds_saved_songs(self):
+        from desktop.save_folder import SaveFolder
+
+        with patch("desktop.save_folder.music_folder", return_value=self.root / "Music"):
+            saver = SaveFolder(self.root / "save-folder.json")
+            self.assertEqual(saver.path, self.root / "Music" / "MusicDesk")
+            self.assertFalse(saver.path.exists(), "nothing is created before the first download")
+            self.assertEqual(saver.find_saved([{"title": "A", "artist": "B"}]), [])
+            saver.choose(self.folder)
+            self.assertEqual(SaveFolder(self.root / "save-folder.json").path, self.folder)
+            (self.root / "save-folder.json").write_text("[]", encoding="utf-8")
+            self.assertEqual(saver.path, self.root / "Music" / "MusicDesk")
+            saver.choose(self.folder)
+        (self.folder / "Singer - What_.flac").write_bytes(b"x")
+        (self.folder / "Singer - Notes.txt").write_bytes(b"x")
+        entries = [{"title": "Other", "artist": "Singer"}, {"title": "what?", "artist": "Singer"},
+                   {"title": "Notes", "artist": "Singer"}, "junk"]
+        self.assertEqual(saver.find_saved(entries), [1])
+        blocker = self.root / "file"
+        blocker.write_bytes(b"x")
+        with self.assertRaisesRegex(ValueError, "保存位置"):
+            saver.choose(blocker / "folder")
+        self.assertEqual(saver.path, self.folder, "a folder that cannot be used is not kept")
 
 
 class DesktopLauncherTests(unittest.TestCase):
@@ -732,6 +851,8 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn(" hidden>", bar[:80])
         self.assertNotIn("togglePlaybackBtn", bar)  # moved in, never duplicated
         self.assertEqual(html.count('id="togglePlaybackBtn"'), 1)
+        # An empty list is only called empty once the last library had its chance to come back.
+        self.assertIn('class="playlist-card is-empty is-loading"', html)
         # It moves controls that player.js has already set up.
         self.assertLess(html.index('src="web/player.js"'), html.index('src="web/desktop_shell.js"'))
 

@@ -215,7 +215,7 @@ function closeGuide() {
   if ($('guideBackdrop').hidden) return;
   $('guideBackdrop').hidden = true;
   try { localStorage.setItem(GUIDE_KEY, '1'); } catch (_) {}
-  switchTab('online');
+  switchTab(document.body.classList.contains('desktop-app') ? 'local' : 'online');
   if (window.AndroidMusic) AndroidMusic.setQueueOpen(false);
 }
 
@@ -294,7 +294,8 @@ function initSettings() {
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('guideBackdrop').hidden) closeGuide(); });
   window.addEventListener('load', () => {
     const forced = /[?&]guide=1\b/.test(location.search);
-    if (forced || (!guideSeen() && !navigator.webdriver)) setTimeout(openGuide, 400);
+    // On desktop the empty library says what to do first, so the tour only opens when asked for.
+    if (forced || (window.AndroidMusic && !guideSeen() && !navigator.webdriver)) setTimeout(openGuide, 400);
   });
   // ---- Bilingual lyrics: settings toggle and editor merge ----
   $('bilingualLyricsToggle').checked = bilingualLyrics;

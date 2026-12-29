@@ -51,6 +51,8 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   player.js           #   曲库、播放队列、播放器与恢复逻辑
   floating_lyrics.js  #   电脑版悬浮歌词：算出当前句，交给 Python 显示（在 player.js 之后加载）
   desktop_shell.js    #   电脑和浏览器的布局：左侧导航、每页都有的底部播放条（见 §3.17，手机上不起作用）
+  desktop_download.js #   电脑和浏览器的下载页：一个输入框，选项收进“下载选项”（手机上不起作用）
+  desktop_settings_page.js  #   电脑和浏览器的设置页：分组显示（手机上不起作用）
   settings.js         #   Android 配对、设置页逻辑、双语歌词设置与首次使用引导
 i18n.js               # 中英翻译：静态文案表 + 动态消息的正则 patterns
 library_sort.js       # 曲库排序（页面渲染曲库时直接调用 window.sortLibraryTracks）
@@ -66,6 +68,7 @@ desktop/              # 桌面服务适配层
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
   transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
   floating_lyrics.py  #   电脑版悬浮歌词窗口（WPF）与它的设置文件（见 §3.16）
+  save_folder.py     #   独立窗口的下载保存位置，默认 音乐/MusicDesk（见 §3.17）
   page_settings.py    #   保存桌面窗口里的网页设置（白名单）；由 web/desktop_settings.js 使用
   discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
@@ -246,6 +249,12 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 ### 3.17 电脑版布局
 
 - 设计和后续步骤见 `docs/desktop-ui.md`。电脑和浏览器的页面有 `body.desktop-app`，手机有 `body.android-app`，两者不会同时出现。
+- 曲库还没读完时，列表空着不代表没有歌：先带 `is-loading`，读完由 `markLibraryReady()` 拿掉，才显示“先放些音乐进来”。
+- 下载页的电脑版布局在 `web/desktop_download.js`，同样只移动现有的选项。默认下载工具（界面写“自动”）就是 yt-dlp 优先，失败时后端再换 SpotDL。
+- 独立窗口下载的歌由 Python 直接存进保存文件夹（`desktop/save_folder.py`，默认 `音乐/MusicDesk`）并加入曲库；歌单逐首保存，不打包 ZIP，每存好一首就通知页面，页面不用轮询。浏览器和手机连电脑时仍把文件传回去。
+- 请求里的 `save_to_library` 只接受本机，而且必须开着独立窗口。
+- 设置页在电脑上分组显示（`web/desktop_settings_page.js`）：每张设置卡片都要写 `data-group`，否则电脑上看不到；手机仍是一整页。
+- 选择文件夹是**加入**曲库，不会换掉原有的歌；要清空用“设置 → 通用 → 清空曲库”。
 - 播放按钮只有一套：`web/desktop_shell.js` 把播放器原有的按钮移进底部播放条，不要另做一套。
 - 只给电脑用的样式都要以 `body.desktop-app`、`.player-bar` 或 `.bar-` 开头，否则会改到手机界面；`tests/test_desktop_shell.js` 会检查。
 
@@ -266,7 +275,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 13 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 15 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

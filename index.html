@@ -56,7 +56,7 @@
     <div class="online-layout">
     <div class="online-main">
     <div class="grid">
-      <section class="card"><h2>曲目信息搜索</h2><p class="hint">粘贴 Spotify / YouTube 分享链接，或搜索“作者 - 标题”及单独标题</p>
+      <section class="card"><h2>曲目信息搜索</h2><p id="downloadHint" class="hint">粘贴 Spotify / YouTube 分享链接，或搜索“作者 - 标题”及单独标题</p>
         <form id="lookup"><label for="share">分享链接或关键词</label><input id="share" type="text" placeholder="Spotify 链接，或 作者 - 标题 / 标题" required><button id="lookupBtn">读取 / 搜索曲目信息</button></form>
 
         <div class="result" id="result">
@@ -75,6 +75,7 @@
               <div class="btn-group">
                 <button id="viewLrcBtn" class="dl-btn lrc-btn">歌词阅读器</button>
                 <button id="downloadBtn" class="dl-btn">下载 MP3</button>
+                <button id="playSavedBtn" type="button" class="dl-btn" hidden>播放</button>
               </div>
             </div>
           </div>
@@ -110,6 +111,7 @@
             <small id="batchStatus" class="hint"></small>
             <small id="batchNotice" class="hint" role="status"></small>
             <ul id="batchFailed" class="batch-failed"></ul>
+            <button type="button" id="batchOpenLibrary" class="dl-btn" hidden>打开曲库</button>
             <button type="button" id="batchCancel" class="lrc-btn">取消</button>
           </div>
         </div>
@@ -143,7 +145,7 @@
         <select id="downloadBitrate" hidden><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></div>
       <div class="setting-group switch-row"><label for="downloadSidecarLrc">同时保存独立 .lrc 歌词</label><input id="downloadSidecarLrc" class="switch" type="checkbox" role="switch"></div>
       <p id="sidecarLrcNote" class="needs-note" hidden>手机本机下载会把歌词直接写进 MP3；独立 .lrc 需要连接电脑。</p>
-      <p class="setting-note">设置自动保存在这台设备上。同时保存歌词时，音频和 .lrc 会放进同一个 ZIP。</p>
+      <p id="downloadSavedNote" class="setting-note">设置自动保存在这台设备上。同时保存歌词时，音频和 .lrc 会放进同一个 ZIP。</p>
     </aside>
     </div>
     <div id="downloadSettingsBackdrop" class="sheet-backdrop" hidden></div>
@@ -293,7 +295,18 @@
 
     <div class="local-layout">
       <!-- 播放列表 -->
-      <div class="playlist-card" id="playlistCard">
+      <div class="playlist-card is-empty is-loading" id="playlistCard">
+        <!-- Desktop only: shown while the library is empty. Android keeps its own hint in the list. -->
+        <div id="libraryEmpty" class="library-empty">
+          <h2>先放些音乐进来</h2>
+          <p>选一个文件夹，里面的歌会全部加入曲库。文件留在原来的位置，不会上传。</p>
+          <div class="library-empty-actions">
+            <button id="emptyFolderBtn" type="button">选择音乐文件夹</button>
+            <button id="emptyFilesBtn" type="button" class="secondary">选择歌曲</button>
+            <button id="emptyDownloadBtn" type="button" class="secondary">下载歌曲</button>
+          </div>
+        </div>
+        <p id="libraryLoading" class="library-loading">正在读取曲库…</p>
         <div class="playlist-header">
           <h2 id="playlistHeading" style="margin:0;font-size:18px">所有歌曲</h2>
           <div class="add-menu">
@@ -377,14 +390,14 @@
 
   <div id="tab-settings" class="tab-content">
     <h1 class="page-title">设置</h1>
-    <section class="card settings-card">
+    <section id="generalSettingsCard" class="card settings-card" data-group="general">
       <h2>通用</h2>
       <div class="settings-row"><label for="languageSelect">语言</label>
         <select id="languageSelect" class="language-select" aria-label="选择语言" title="选择语言"><option value="zh">简体中文</option><option value="en">English</option></select></div>
-      <div class="settings-row"><label for="bilingualLyricsToggle">显示歌词译文（双语歌词）</label><input id="bilingualLyricsToggle" class="switch" type="checkbox" role="switch" checked></div>
+      <div class="settings-row" id="bilingualLyricsRow"><label for="bilingualLyricsToggle">显示歌词译文（双语歌词）</label><input id="bilingualLyricsToggle" class="switch" type="checkbox" role="switch" checked></div>
       <div class="settings-row"><span>使用指南与快捷键</span><button id="helpBtn" class="lrc-btn" type="button" aria-label="帮助与快捷键" title="帮助与快捷键">查看</button></div>
     </section>
-    <section id="floatingLyricsCard" class="card settings-card" hidden>
+    <section id="floatingLyricsCard" class="card settings-card" data-group="lyrics" hidden>
       <h2>悬浮歌词</h2>
       <div class="settings-row"><label for="floatingLyricsToggle">在其他窗口上面显示歌词</label><input id="floatingLyricsToggle" class="switch" type="checkbox" role="switch"></div>
       <div class="settings-row"><label for="floatingLyricsMode">显示内容</label>
@@ -396,13 +409,13 @@
       <p class="settings-about">拖动歌词可以移动，点一下会出现按钮。锁定后点击会穿过歌词，要在播放器里解锁。暂停时自动隐藏。</p>
       <p id="floatingLyricsStatus" class="status ui-text" aria-live="polite"></p>
     </section>
-    <section id="eqCard" class="card settings-card">
+    <section id="eqCard" class="card settings-card" data-group="sound">
       <h2>音效</h2>
       <div class="settings-row"><label for="eqEnabled">启用均衡器（音乐播放器）</label><input id="eqEnabled" class="switch" type="checkbox" role="switch"></div>
       <div class="settings-row"><label for="eqPreset">预设</label>
         <select id="eqPreset" class="language-select"><option value="flat">原声</option><option value="bass">低音增强</option><option value="vocal">人声突出</option><option value="treble">高音增强</option><option value="soft">柔和</option><option value="custom">自定义</option></select></div>
       <div id="eqBands" class="eq-bands"></div>
-      <p class="settings-about" id="eqNote">只对“音乐”页的播放器生效；调节后立即听到效果。</p>
+      <p class="settings-about" id="eqNote">只对播放器里的歌曲生效；调节后立即听到效果。</p>
     </section>
     <section id="interruptionCard" class="card settings-card" hidden>
       <h2>播放被打断时</h2>
@@ -434,7 +447,7 @@
         <ul><li>WAV、FLAC、AAC 等所有格式和比特率</li><li>SpotDL 来源与在线标签搜索</li><li>歌词下载与格式转换</li></ul>
       </div>
     </section>
-    <section class="card settings-card">
+    <section class="card settings-card" data-group="share">
       <h2>Discord 状态分享</h2>
       <p class="hint">开启后 Discord 横幅显示作者，点开活动可查看歌曲标题和播放进度。歌曲信息可单独关闭；MusicDesk 不会上传音频或本地文件路径。</p>
       <p class="settings-about">已使用 MusicDesk 的 Discord 应用，无需填写 ID。</p>
@@ -443,18 +456,18 @@
       <p class="settings-about">关闭后仍会显示 MusicDesk 正在听，但不发送作者或歌曲标题。电脑端需要 Discord 桌面版正在运行；Android 需先连接运行 Discord 的电脑。</p>
       <p id="discordPresenceStatus" class="status" aria-live="polite">电脑端可直接连接 Discord；Android 端需通过已配对电脑转发。</p>
     </section>
-    <section class="card settings-card">
+    <section class="card settings-card" data-group="lyrics">
       <h2>AI 歌词转写</h2>
       <div class="settings-row"><label for="aiLyricsToggle">启用 AI 歌词转写（实验性）</label><input id="aiLyricsToggle" class="switch" type="checkbox" role="switch"></div>
       <p class="settings-about">对本地音频转写出歌词，当公开歌词库查不到时可以试试。首次使用会在电脑上联网下载约 500MB 的语音识别模型，之后离线可用；转写时间可能明显长于歌曲本身时长，视电脑性能而定；识别结果仅供参考，请人工核对后再保存。仅桌面端可用，手机需先连接电脑。</p>
     </section>
-    <section class="card settings-card web-setting">
+    <section class="card settings-card web-setting" id="batchParallelCard">
       <h2>批量下载</h2>
-      <div class="settings-row"><label for="batchParallelSelect">同时下载数量</label>
+      <div class="settings-row" id="batchParallelRow"><label for="batchParallelSelect">同时下载数量</label>
         <select id="batchParallelSelect" class="language-select ui-text"><option value="1">1 首（默认，最稳）</option><option value="2">2 首</option><option value="3">3 首（最快）</option></select></div>
-      <p class="settings-about">数量越高越快，但更占网络和性能，也更容易被 YouTube 限制。遇到限流会自动降为 1 首，并在最后重试受影响的歌曲。SpotDL 最多同时 2 首。对下一次批量下载生效。</p>
+      <p class="settings-about" id="batchParallelNote">数量越高越快，但更占网络和性能，也更容易被 YouTube 限制。遇到限流会自动降为 1 首，并在最后重试受影响的歌曲。SpotDL 最多同时 2 首。对下一次批量下载生效。</p>
     </section>
-    <section class="card settings-card web-setting">
+    <section class="card settings-card web-setting" data-group="share">
       <h2>手机配对</h2>
       <p class="hint">想让手机用这台电脑处理下载和转换：</p>
       <ol class="conn-steps">
@@ -487,7 +500,7 @@
       <p id="updateStatus" class="status" aria-live="polite">检查公开的 GitHub Release，不会自动下载或安装。</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="checkUpdatesBtn" type="button">检查更新</button><button id="openReleaseBtn" class="lrc-btn" type="button" hidden>查看更新</button></div>
     </section>
-    <section class="card settings-card settings-about">
+    <section class="card settings-card settings-about" data-group="about">
       <h2>关于 MusicDesk</h2>
       <p>MusicDesk · 本地音乐播放器与曲目信息工具</p>
       <p>Android 可直接联网检索 MusicBrainz 曲目信息和 LRCLIB 歌词；格式转换与自定义封装仍需电脑服务。</p>
@@ -556,6 +569,8 @@
 <script src="web/player.js"></script>
 <script src="web/floating_lyrics.js"></script>
 <script src="web/desktop_shell.js"></script>
+<script src="web/desktop_download.js"></script>
+<script src="web/desktop_settings_page.js"></script>
 
 <script src="web/equalizer.js"></script>
 </body></html>
