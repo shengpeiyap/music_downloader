@@ -99,8 +99,11 @@
   player.addEventListener('play', () => previews.forEach(preview => preview.pause()));
 
   // The page translator skips the song title, so its empty state is written again here.
-  document.addEventListener('DOMContentLoaded', updateMiniPlayer);  // i18n.js picks the language first.
-  $('languageSelect').addEventListener('change', updateMiniPlayer);
+  // i18n.js starts listening at DOMContentLoaded; joining after it means it switches language first.
+  document.addEventListener('DOMContentLoaded', () => {
+    updateMiniPlayer();
+    $('languageSelect').addEventListener('change', updateMiniPlayer);
+  });
 
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
