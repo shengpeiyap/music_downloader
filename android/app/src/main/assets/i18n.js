@@ -453,6 +453,28 @@
     '请先填入译文。': 'Enter the translation first.',
   });
   Object.assign(translations, {
+    '悬浮歌词': 'Floating lyrics',
+    '锁定歌词': 'Lock lyrics',
+    '解锁歌词': 'Unlock lyrics',
+    '关闭悬浮歌词': 'Close floating lyrics',
+    '在其他窗口上面显示歌词': 'Show lyrics above other windows',
+    '显示内容': 'Show',
+    '当前句和翻译': 'Current line and translation',
+    '当前句和下一句': 'Current and next line',
+    '只有当前句': 'Current line only',
+    '字号': 'Text size',
+    '文字颜色': 'Text colour',
+    '绿色': 'Green',
+    '白色': 'White',
+    '黄色': 'Yellow',
+    '蓝色': 'Blue',
+    '底色深浅': 'Background darkness',
+    '拖动歌词可以移动，点一下会出现按钮。锁定后点击会穿过歌词，要在播放器里解锁。暂停时自动隐藏。':
+      'Drag the lyrics to move them; click them for buttons. When locked, clicks pass through and you unlock them in the player. They hide while music is paused.',
+    '悬浮歌词目前只支持 Windows。': 'Floating lyrics are only available on Windows.',
+    '悬浮歌词窗口没有响应。': 'The floating lyrics window did not respond.',
+  });
+  Object.assign(translations, {
     '音效': 'Sound effects',
     '启用均衡器（音乐播放器）': 'Enable equalizer (music player)',
     '预设': 'Preset',
@@ -494,6 +516,7 @@
       if (trimmed.includes(source)) return value.replace(trimmed, trimmed.replace(source, target));
     }
     const patterns = [
+      [/^无法打开悬浮歌词窗口：(.+)$/, 'Could not open the floating lyrics window: $1', /^Could not open the floating lyrics window: (.+)$/, '无法打开悬浮歌词窗口：$1'],
       [/^歌词来源：(LRCLIB|YouTube Music)$/, 'Lyrics from $1'],
       [/^已连接电脑服务：(\S+?)。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。$/, 'Connected to computer service: $1. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone.',
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],

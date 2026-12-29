@@ -621,7 +621,8 @@ window.onAndroidAudioReady = (idx, contentUri, fileUri, error, artworkData) => {
 };
 
 function readLocalTrackMetadata(track) {
-  jsmediatags.read(track.metadataUrl || track.file, {
+  // jsmediatags throws on a relative address, and the desktop window hands out relative ones.
+  jsmediatags.read(track.metadataUrl ? new URL(track.metadataUrl, location.href).href : track.file, {
     onSuccess: tag => {
       if (!localTracks.includes(track)) return;
       const tags = tag.tags;

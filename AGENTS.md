@@ -46,6 +46,7 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   editor.js           #   本地转换、标签编辑、歌词工具与封装
   native_player.js    #   Android 原生播放的遥控层：沿用 <audio> 元件，把操作转给播放进程（在 player.js 之前加载）
   player.js           #   曲库、播放队列、播放器与恢复逻辑
+  floating_lyrics.js  #   电脑版悬浮歌词：算出当前句，交给 Python 显示（在 player.js 之后加载）
   settings.js         #   Android 配对、设置页逻辑、双语歌词设置与首次使用引导
 i18n.js               # 中英翻译：静态文案表 + 动态消息的正则 patterns
 library_sort.js       # 曲库排序（页面渲染曲库时直接调用 window.sortLibraryTracks）
@@ -60,6 +61,7 @@ desktop/              # 桌面服务适配层
   downloads.py        #   yt-dlp / SpotDL、来源校验、播放列表与 ffmpeg 导出；app.py 导出兼容包装
   tagging.py          #   本地标签读取与封面裁剪；app.py 导出兼容包装
   transcribe.py       #   本地 Whisper 歌词转写（可选，见 §3.13）
+  floating_lyrics.py  #   电脑版悬浮歌词窗口（WPF）与它的设置文件（见 §3.16）
   discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
 spotdl_launcher.py    # spotdl.exe 的入口，兼做 Spotify 列表快速读取（见 §3.11）
@@ -222,6 +224,13 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 手机上遇到 403 要用同一个客户端重新取链接再试，不要换客户端：手机没有 JS 运行时，其他客户端只会报 403、DRM 或没有格式，还会盖住真正的原因。
 - 先启动 Python 的可能是桥接，也可能是服务，一律通过 `NativeTools.downloader()`。
 
+### 3.16 桌面窗口与悬浮歌词
+
+- `DesktopMediaBridge` 上不给页面用的属性一律以下划线开头。pywebview 会遍历所有公开属性，公开的窗口对象曾让它陷入递归，页面一直拿不到接口。
+- 桌面窗口每次用随机端口，网页存储不保留。要记住的设置由 Python 存到 `%LOCALAPPDATA%/MusicDesk/`。
+- 悬浮歌词用 WPF 画：第二个 pywebview 窗口的背景不会透明。WPF 只在显示时才加载，事件处理都要经过 `_guarded()`，漏出的异常会让整个程序退出。
+- 只有桌面窗口（`launcher.py`、便携版）有悬浮歌词；`start.bat` 用浏览器打开，没有。
+
 ---
 
 ## 4. 验证
@@ -233,7 +242,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 9 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 10 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

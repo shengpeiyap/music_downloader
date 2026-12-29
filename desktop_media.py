@@ -6,8 +6,11 @@ import mimetypes
 import os
 import re
 import secrets
+import sys
 import threading
 from pathlib import Path
+
+from desktop.floating_lyrics import FloatingLyrics
 
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".flac", ".wav", ".ogg"}
@@ -19,10 +22,13 @@ class DesktopMediaBridge:
 
     def __init__(self, server, state_path: str | Path | None = None):
         self.server = server
-        self.window = None
+        self._window = None
         app_data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
         self.state_path = Path(state_path) if state_path else app_data / "MusicDesk" / "playback-state.json"
         self.state_lock = threading.Lock()
+        # Underscore: pywebview exposes every public attribute to the page.
+        self._floating_lyrics = FloatingLyrics(
+            self.state_path.with_name("floating-lyrics.json"), self._send_floating_lyrics_command)
         if not hasattr(server, "desktop_media_files"):
             server.desktop_media_files = {}
             server.desktop_media_lock = threading.Lock()
@@ -30,7 +36,7 @@ class DesktopMediaBridge:
     def select_audio_files(self):
         from webview import FileDialog
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             FileDialog.OPEN, allow_multiple=True, file_types=_AUDIO_FILE_TYPES
         ) or ()
         return self._register_files(paths)
@@ -38,7 +44,7 @@ class DesktopMediaBridge:
     def select_music_folder(self):
         from webview import FileDialog
 
-        folders = self.window.create_file_dialog(FileDialog.FOLDER) or ()
+        folders = self._window.create_file_dialog(FileDialog.FOLDER) or ()
         if not folders:
             return []
         root = Path(folders[0])
@@ -82,6 +88,27 @@ class DesktopMediaBridge:
             return True
         except OSError:
             return False
+
+    def load_floating_lyrics(self):
+        """Settings for the page, or None where the window cannot exist."""
+        return dict(self._floating_lyrics.settings) if sys.platform == "win32" else None
+
+    def update_floating_lyrics(self, changes):
+        return self._floating_lyrics.update(changes)
+
+    def show_floating_lyrics(self, first, second, labels=None):
+        """Return an error message for the page, or an empty string."""
+        try:
+            self._floating_lyrics.show(first, second, labels)
+            return ""
+        except Exception as error:
+            return str(error)
+
+    def hide_floating_lyrics(self):
+        self._floating_lyrics.hide()
+
+    def _send_floating_lyrics_command(self, command: str) -> None:
+        self._window.evaluate_js(f"window.onFloatingLyricsCommand({json.dumps(command)})")
 
     def _register_files(self, paths, root: Path | None = None):
         records = []
