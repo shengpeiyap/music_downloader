@@ -453,6 +453,9 @@
     '请先填入译文。': 'Enter the translation first.',
   });
   Object.assign(translations, {
+    '先放些音乐进来': 'Add some music to start', '选择音乐文件夹': 'Choose a music folder', '下载歌曲': 'Download songs',
+    '选一个文件夹，里面的歌会全部加入曲库。文件留在原来的位置，不会上传。': 'Choose a folder and every song in it joins your library. The files stay where they are and are not uploaded.',
+    '正在读取曲库…': 'Loading your library…',
     '悬浮歌词': 'Floating lyrics', '播放控制': 'Player controls', '音量': 'Volume', '查看正在播放': 'Show what is playing',
     '锁定歌词': 'Lock lyrics',
     '解锁歌词': 'Unlock lyrics',

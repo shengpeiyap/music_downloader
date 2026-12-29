@@ -368,6 +368,9 @@ body.android-app .collapse-btn{display:flex}
 .collapse-btn{position:absolute;left:-8px;top:-4px}
 body.android-app .android-local-tabs{display:none}
 
+/* Parts of the library that only the desktop layout shows. */
+.library-empty,.library-loading,.track-album,.track-fav{display:none}
+
 /* ===== Desktop and browser layout: side menu and a player bar on every page (web/desktop_shell.js) ===== */
 body.desktop-app{--bar-height:88px;--menu-height:0px;background-attachment:fixed}
 body.desktop-app main{max-width:1048px;padding-bottom:calc(var(--bar-height) + var(--menu-height) + 32px)}
@@ -405,6 +408,57 @@ body.desktop-app #queueSheet{width:min(360px,100%);max-height:none;padding:20px 
 body.desktop-app #queueSheet.open{transform:none}
 body.desktop-app #queueDragHandle{display:none}
 body.desktop-app .save-bar{bottom:calc(var(--bar-height) + var(--menu-height))}
+/* Library: one wide list that scrolls inside the page. */
+body.desktop-app #tab-local>h1,body.desktop-app #tab-local.active~.footer{display:none}
+body.desktop-app .local-layout{display:block}
+body.desktop-app .playlist-card{height:calc(100dvh - var(--bar-height) - var(--menu-height) - 72px);max-height:none;padding:0;border:0;border-radius:0;background:transparent}
+body.desktop-app .playlist-header{flex-wrap:wrap;gap:12px;margin-bottom:16px}
+body.desktop-app #playlistHeading{flex:1;min-width:0;overflow:hidden;font-size:28px!important;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
+body.desktop-app #searchLocal{width:260px;min-height:44px;margin:0!important;font-size:14px!important}
+body.desktop-app #addMusicBtn{min-height:44px;font-size:14px!important}
+body.desktop-app .library-filter-tabs{display:flex;flex:none;gap:4px;padding:0}
+body.desktop-app .library-filter-tabs button{min-height:36px;padding:0 12px;background:transparent;font-size:14px}
+body.desktop-app .library-filter-tabs button.active{background:#202321;color:var(--text)}
+body.desktop-app .library-tools{display:flex;flex-wrap:wrap;flex:none;align-items:center;justify-content:space-between;gap:4px 16px;margin-bottom:8px}
+body.desktop-app .library-actions{gap:12px;margin:0;font-size:14px}
+body.desktop-app .library-actions button{min-height:36px;font-size:14px}
+body.desktop-app .playlist-drop{flex:none;padding:10px;font-size:13px}
+body.desktop-app .playlist-card .track-list{gap:2px}
+body.desktop-app .playlist-card .track-item{gap:14px;min-height:60px;padding:6px 8px;border-color:transparent;background:transparent;flex:none}
+body.desktop-app .playlist-card .track-item:hover{background:var(--panel)}
+body.desktop-app .playlist-card .track-item.active strong{color:var(--green)}
+body.desktop-app .playlist-card .track-item img{width:44px;height:44px}
+body.desktop-app .playlist-card .track-item-info{flex:3;min-width:0}
+body.desktop-app .playlist-card .track-item-info strong{font-size:15px}
+body.desktop-app .playlist-card .track-item-info small{font-size:13px}
+body.desktop-app .playlist-card .track-album{display:block;flex:2;min-width:0;overflow:hidden;color:var(--muted);font-size:14px;text-overflow:ellipsis;white-space:nowrap}
+body.desktop-app .playlist-card .track-fav{display:block;flex:none;width:40px;height:40px;margin:0;padding:0;background:transparent;color:var(--muted);font-size:20px}
+body.desktop-app .playlist-card .track-fav:hover{color:var(--text)}
+body.desktop-app .playlist-card .track-fav.active{color:var(--green)}
+body.desktop-app .playlist-card .track-more{margin:0}
+/* Nothing in the library yet: say what to do, and hide the tools that need songs. */
+body.desktop-app .playlist-card.is-empty:not(.is-loading) .library-empty{display:block;max-width:560px;margin:10vh auto 28px;text-align:center}
+body.desktop-app .playlist-card.is-empty.is-loading .library-loading{display:block;margin:20vh 0 0;color:var(--muted);text-align:center}
+body.desktop-app .playlist-card.is-empty.is-loading .playlist-drop{display:none}
+body.desktop-app .playlist-card.is-empty .playlist-header,body.desktop-app .playlist-card.is-empty .library-tools,body.desktop-app .playlist-card.is-empty .track-list{display:none}
+body.desktop-app .library-empty h2{margin:0 0 8px;font-size:26px}
+body.desktop-app .library-empty p{margin:0;color:var(--muted)}
+body.desktop-app .library-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:24px}
+body.desktop-app .library-empty-actions button{min-height:44px;margin:0}
+body.desktop-app .library-empty-actions .secondary{border:1px solid var(--line);background:#202321;color:var(--text)}
+/* Now playing: covers the page, never the bar. Hidden with visibility so the lyrics keep scrolling. */
+body.desktop-app .player-main-card{position:fixed;inset:0 0 calc(var(--bar-height) + var(--menu-height)) var(--menu-width,0px);z-index:25;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.2fr);gap:0 48px;align-items:center;height:auto;min-height:0;padding:20px 40px 24px;border:0;border-radius:0;background:var(--bg);visibility:hidden}
+body.desktop-app.now-open .player-main-card{visibility:visible}
+body.desktop-app .player-main-card .player-page-tabs{grid-column:1/-1;order:0;justify-content:flex-start;margin:0}
+body.desktop-app .player-main-card .player-page-tabs button:not(.collapse-btn){display:none}
+body.desktop-app .player-main-card .collapse-btn{position:static;display:flex;padding:0}
+body.desktop-app #playerSongPanel{display:flex!important;min-width:0}
+body.desktop-app #playerSongPanel h3,body.desktop-app #playerSongPanel p{max-width:100%;overflow-wrap:anywhere}
+body.desktop-app #playerSongPanel .player-quick-actions{display:none}
+body.desktop-app .now-playing-cover{width:min(100%,340px,48vh);height:auto;aspect-ratio:1}
+body.desktop-app #localLyricsViewer{display:block!important;align-self:stretch;max-width:none!important;border:0;background:transparent;text-align:left}
+body.desktop-app #localLyricsViewer .lrc-line,body.desktop-app #localLyricsViewer .lrc-line.active{padding:8px 12px;background:transparent;font-size:20px;line-height:1.4;font-weight:700;transition:color .2s ease}
+body.desktop-app #localLyricsViewer .lrc-line .tr,body.desktop-app #localLyricsViewer .lrc-line.active .tr{font-size:15px}
 @media(min-width:769px){
   body.desktop-app{--menu-width:200px;padding-left:var(--menu-width)}
   body.desktop-app .header-bar{position:fixed;left:0;top:0;bottom:var(--bar-height);z-index:20;width:var(--menu-width);flex-direction:column;align-items:stretch;gap:20px;margin:0;padding:24px 12px 16px;border-right:1px solid var(--line);background:#101512}
@@ -429,6 +483,11 @@ body.desktop-app .save-bar{bottom:calc(var(--bar-height) + var(--menu-height))}
   body.desktop-app{--bar-height:112px;--menu-height:calc(73px + env(safe-area-inset-bottom))}
   .player-bar{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:6px 12px}
   .bar-track img,.bar-side{display:none}
+  body.desktop-app .playlist-card{height:calc(100dvh - var(--bar-height) - var(--menu-height) - 100px)}
+  body.desktop-app #searchLocal{order:3;width:100%}
+  body.desktop-app .playlist-card .track-album{display:none}
+  body.desktop-app .player-main-card{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);padding:8px 16px}
+  body.desktop-app .now-playing-cover{width:min(36vw,140px);margin-bottom:10px}
   .player-bar .player-controls{display:contents}
   .player-bar .player-timeline{grid-column:1/-1;margin:0}
 }

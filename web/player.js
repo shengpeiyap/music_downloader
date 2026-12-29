@@ -524,6 +524,8 @@ function localTrackKey(track) {
 }
 
 function showAndroidLocalTab(tab) {
+  // On desktop the list is always there and the player opens above it (web/desktop_shell.js).
+  if (document.body.classList.contains('desktop-app')) return;
   const showLibrary = tab === 'library';
   androidView = showLibrary ? 'library' : 'player';
   $('playlistCard').style.display = showLibrary ? 'flex' : 'none';
@@ -653,6 +655,7 @@ function readLocalTrackMetadata(track) {
 function renderLocalPlaylist(filterText = "") {
   const container = $('localTrackList');
   displayedTrackIndices = [];
+  $('playlistCard').classList.toggle('is-empty', !localTracks.length);
   const categoryTitles = {songs: '所有歌曲', artists: '歌手', albums: '专辑', folders: '文件夹', favorites: '我的收藏'};
   $('playlistHeading').textContent = libraryGroup || categoryTitles[libraryCategory] || '所有歌曲';
   $('playlistHeading').title = ui(`${localTracks.length} 首歌曲`);
@@ -704,6 +707,8 @@ function renderLocalPlaylist(filterText = "") {
           <strong id="track-title-${origIdx}">${escapeHTML(track.title)}</strong>
           <small id="track-artist-${origIdx}">${escapeHTML(track.artist)}</small>
         </div>
+        <span class="track-album">${escapeHTML(track.album || '')}</span>
+        <button type="button" class="track-fav${track.favorite ? ' active' : ''}" aria-label="${ui(track.favorite ? '取消收藏' : '收藏歌曲')}" onclick="event.stopPropagation();toggleFavorite(localTracks[${origIdx}])">${track.favorite ? '♥' : '♡'}</button>
         <button type="button" class="track-more" aria-label="更多操作：${escapeHTML(track.title)}" aria-haspopup="dialog" onclick="event.stopPropagation();openTrackMenu(${origIdx})"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button>
       </div>
     `;
@@ -1364,21 +1369,23 @@ function setPlayerContentView(view) {
   $('playerLyricsViewBtn').classList.toggle('active', lyrics);
   persistAndroidPlayback(true);
 }
-$('favoriteTrackBtn').addEventListener('click', () => {
-  const track = localTracks[currentTrackIdx];
+$('favoriteTrackBtn').addEventListener('click', () => toggleFavorite(localTracks[currentTrackIdx]));
+function toggleFavorite(track) {
   if (!track) return;
   track.favorite = !track.favorite;
   const key = localTrackKey(track);
   if (track.favorite) favoriteTrackKeys.add(key); else favoriteTrackKeys.delete(key);
   try { localStorage.setItem('musicdesk-favorites', JSON.stringify(Array.from(favoriteTrackKeys))); } catch (_) {}
-  $('favoriteTrackBtn').textContent = track.favorite ? '♥' : '♡';
-  $('favoriteTrackBtn').classList.toggle('active', track.favorite);
+  if (track === localTracks[currentTrackIdx]) {
+    $('favoriteTrackBtn').textContent = track.favorite ? '♥' : '♡';
+    $('favoriteTrackBtn').classList.toggle('active', track.favorite);
+  }
   renderLocalPlaylist($('searchLocal').value);
-});
+}
 $('openQueueBtn').addEventListener('click', openQueue);
 $('miniQueueBtn').addEventListener('click', openQueue);
 $('miniPlayBtn').addEventListener('click', () => $('togglePlaybackBtn').click());
-$('miniPlayerOpen').addEventListener('click', () => { switchTab('local'); showAndroidLocalTab('player'); });
+$('miniPlayerOpen').addEventListener('click', () => { if (document.body.classList.contains('desktop-app')) return; switchTab('local'); showAndroidLocalTab('player'); });
 $('clearQueueBtn').addEventListener('click', clearQueue);
 $('closeQueueBtn').addEventListener('click', closeQueue);
 $('queueBackdrop').addEventListener('click', event => { if (event.target === $('queueBackdrop')) closeQueue(); });
@@ -1498,6 +1505,9 @@ if (/MusicDeskAndroid/i.test(navigator.userAgent)) {
   AndroidMusic.restoreFolders();
 }
 
+// Until the last library is back, an empty list does not mean that there is no music.
+function markLibraryReady() { $('playlistCard').classList.remove('is-loading'); }
+
 async function restoreDesktopLibrary() {
   const api = window.pywebview && window.pywebview.api;
   if (!api || !api.load_playback_state || !api.restore_audio_files) return;
@@ -1518,8 +1528,8 @@ async function restoreDesktopLibrary() {
     $('playlistDropZone').textContent = '无法恢复上次的曲库，请重新选择文件夹或歌曲。';
   }
 }
-if (window.pywebview && window.pywebview.api) restoreDesktopLibrary();
-else window.addEventListener('pywebviewready', restoreDesktopLibrary, {once: true});
+if (window.pywebview && window.pywebview.api) restoreDesktopLibrary().finally(markLibraryReady);
+else window.addEventListener('pywebviewready', () => restoreDesktopLibrary().finally(markLibraryReady), {once: true});
 
 async function restoreBrowserLibrary() {
   if (window.AndroidMusic || (window.pywebview && window.pywebview.api) || !window.indexedDB) return;
@@ -1548,7 +1558,10 @@ async function restoreBrowserLibrary() {
     }
   }
 }
-if (!window.AndroidMusic && !(window.pywebview && window.pywebview.api)) restoreBrowserLibrary();
+if (!window.AndroidMusic && !(window.pywebview && window.pywebview.api)) restoreBrowserLibrary().finally(() => {
+  // The desktop window gets its library from Python a little later; do not wait for that forever.
+  if (window.musicDeskSavedSettings) setTimeout(markLibraryReady, 10000); else markLibraryReady();
+});
 
 // Initialize the playback mode control immediately on every platform so it
 // renders the selected mode icon before the first user interaction.

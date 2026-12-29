@@ -239,6 +239,7 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 ### 3.17 电脑版布局
 
 - 设计和后续步骤见 `docs/desktop-ui.md`。电脑和浏览器的页面有 `body.desktop-app`，手机有 `body.android-app`，两者不会同时出现。
+- 曲库还没读完时，列表空着不代表没有歌：先带 `is-loading`，读完由 `markLibraryReady()` 拿掉，才显示“先放些音乐进来”。
 - 播放按钮只有一套：`web/desktop_shell.js` 把播放器原有的按钮移进底部播放条，不要另做一套。
 - 只给电脑用的样式都要以 `body.desktop-app`、`.player-bar` 或 `.bar-` 开头，否则会改到手机界面；`tests/test_desktop_shell.js` 会检查。
 

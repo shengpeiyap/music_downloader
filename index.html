@@ -293,7 +293,18 @@
 
     <div class="local-layout">
       <!-- 播放列表 -->
-      <div class="playlist-card" id="playlistCard">
+      <div class="playlist-card is-empty is-loading" id="playlistCard">
+        <!-- Desktop only: shown while the library is empty. Android keeps its own hint in the list. -->
+        <div id="libraryEmpty" class="library-empty">
+          <h2>先放些音乐进来</h2>
+          <p>选一个文件夹，里面的歌会全部加入曲库。文件留在原来的位置，不会上传。</p>
+          <div class="library-empty-actions">
+            <button id="emptyFolderBtn" type="button">选择音乐文件夹</button>
+            <button id="emptyFilesBtn" type="button" class="secondary">选择歌曲</button>
+            <button id="emptyDownloadBtn" type="button" class="secondary">下载歌曲</button>
+          </div>
+        </div>
+        <p id="libraryLoading" class="library-loading">正在读取曲库…</p>
         <div class="playlist-header">
           <h2 id="playlistHeading" style="margin:0;font-size:18px">所有歌曲</h2>
           <div class="add-menu">
