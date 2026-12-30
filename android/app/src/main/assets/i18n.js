@@ -97,6 +97,7 @@
     '本地离线播放器': 'Offline Music Player',
     '在线解析': 'Online', '自定义': 'Custom', '曲库': 'Library',
     '选择语言': 'Language', '帮助与快捷键': 'Help & Shortcuts',
+    '睡眠计时': 'Sleep timer', '不计时': 'Off', '播完这首就停': 'After this song', '还剩不到 1 分钟': 'Less than 1 minute left',
     'MusicDesk 使用帮助': 'MusicDesk Help', '关闭帮助': 'Close help', '关闭': 'Close',
     '关闭帮助': 'Close help', '在线解析与下载': 'Online Search & Download',
     '设置': 'Settings', '管理电脑服务连接、曲库访问权限和应用信息。': 'Manage computer connections, library access, and app information.',
@@ -225,6 +226,8 @@
     '已有下载正在进行或等待保存，请先处理完。': 'A download is already running or waiting to be saved. Please finish it first.',
     '系统不允许启动后台下载，请保持应用打开后重试。': 'Android refused to start the background download. Keep the app open and try again.',
     '正在逐首重试因限流失败的歌曲…': 'Retrying throttled songs one at a time…',
+    'App 曾被系统结束，已自动接着下载。': 'Android closed the app, so the download went on by itself.',
+    '下载这首歌时 App 多次被系统结束，已跳过。': 'Android closed the app several times during this song, so it was skipped.',
     'YouTube 开始限流，已自动改为一次下载 1 首。': 'YouTube started throttling, so songs now download one at a time.',
     'YouTube 暂时限制了下载，请稍后再试。': 'YouTube is temporarily limiting downloads. Try again later.',
     '同时下载数量必须是 1 到 3。': 'Songs at the same time must be 1 to 3.',
@@ -537,6 +540,8 @@
     }
     const patterns = [
       [/^无法打开悬浮歌词窗口：(.+)$/, 'Could not open the floating lyrics window: $1', /^Could not open the floating lyrics window: (.+)$/, '无法打开悬浮歌词窗口：$1'],
+      [/^(\d+) 分钟后停止$/, 'In $1 minutes', /^In (\d+) minutes$/, '$1 分钟后停止'],
+      [/^还剩 (\d+) 分钟$/, '$1 minutes left', /^(\d+) minutes left$/, '还剩 $1 分钟'],
       [/^歌词来源：(LRCLIB|YouTube Music)$/, 'Lyrics from $1'],
       [/^已连接电脑服务：(\S+?)。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。$/, 'Connected to computer service: $1. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone.',
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],

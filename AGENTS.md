@@ -86,7 +86,7 @@ android/app/src/main/
   assets/             # index.html 等的副本（由 tools/sync_android_assets.py 同步，勿手改）
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存；接线 AndroidMusicBridge
-    AndroidMusicBridge.java  # window.AndroidMusic 的全部 53 个 @JavascriptInterface 方法；持有 MainActivity host 引用
+    AndroidMusicBridge.java  # window.AndroidMusic 的全部 @JavascriptInterface 方法；持有 MainActivity host 引用
     LibraryStore.java     # 音乐文件夹、曲库缓存和已隐藏的歌曲；整个进程共用一份
     LibraryScan.java      # 扫描一个文件夹并判断哪些歌已删除；不依赖 Android，可用 JUnit 测试
     LibraryIndex.java     # 曲库里的歌和隐藏规则；不依赖 Android，可用 JUnit 测试
@@ -102,6 +102,7 @@ android/app/src/main/
     NativePlayback.java   # 用安卓自带播放器播放队列，不需要网页
     NativeEqualizer.java  # 原生播放的五段均衡器和限幅器；频段要和 web/equalizer.js 的 EQ_BANDS 一致
     Interruptions.java    # 来电、通话和其他声音打断时怎么处理；不依赖 Android，可用 JUnit 测试
+    SleepTimer.java       # 睡眠计时：到点或播完这首就停、最后 10 秒渐弱；不依赖 Android，可用 JUnit 测试
     CallWatcher.java      # 有“电话”权限时得知响铃和通话，不读取号码
     PlaybackStore.java    # 网页和播放进程共用的队列与状态文件；两者不在同一进程，不能用静态变量沟通
     PlaybackQueue.java    # 播放顺序与播放模式；不依赖 Android，可用 JUnit 测试
@@ -233,6 +234,7 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 成品先移到 `files/native-download/` 并记下来，保存或取消后才删除；放在缓存目录可能被系统清掉。
 - 唤醒锁必须带时限；取消要一直传到 yt-dlp 的进度回调。
 - 批量下载一次一首，默认直接写入 `Music/MusicDesk`（Android 10 起，不需要权限），或用户用“更改”选的文件夹，不弹保存窗口。单首失败不影响其他歌；文件夹写不进去则整批中断，因为后面的歌也会失败。
+- 批量清单写在 `files/batch-download.properties`，每一步都更新：App 被系统结束后，由系统重启服务或下次打开 App 时接着下载。取消时立刻删掉；完成或中断后要留到页面显示过结果才删。写入保存文件夹之前先记下新文件，重启后删掉可能只写了一半的那个。
 - 手机读 Spotify 列表用官方嵌入页（`open.spotify.com/embed/…`），最多前 100 首；页面结构不是正式接口，解析失败要给出可读的原因。歌曲再去 YouTube 按时长挑选。
 - 手机上遇到 403 要用同一个客户端重新取链接再试，不要换客户端：手机没有 JS 运行时，其他客户端只会报 403、DRM 或没有格式，还会盖住真正的原因。
 - 先启动 Python 的可能是桥接，也可能是服务，一律通过 `NativeTools.downloader()`。

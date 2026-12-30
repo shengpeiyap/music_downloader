@@ -20,6 +20,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Where playlist downloads are saved without a dialog: Music/MusicDesk, or a folder the user picked.
@@ -71,15 +72,19 @@ final class BatchFolder {
         return path.isEmpty() ? id : path;
     }
 
-    /** Copies a finished song in and returns its name there; the provider picks a free name when the file already exists. */
-    static String save(Context context, File song) throws IOException {
+    /**
+     * Copies a finished song in and returns its name there; the provider picks a free name when the file already exists.
+     * @param created hears of the new file before anything is written to it, see {@link #removeUnfinished}
+     */
+    static String save(Context context, File song, Consumer<Uri> created) throws IOException {
         Uri tree = picked(context);
-        if (tree == null && Build.VERSION.SDK_INT >= 29) return saveToDefault(context, song);
+        if (tree == null && Build.VERSION.SDK_INT >= 29) return saveToDefault(context, song, created);
         Uri target = null;
         try {
             Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
             target = DocumentsContract.createDocument(context.getContentResolver(), parent, "audio/mpeg", song.getName());
             if (target == null) throw new IOException("folder refused the file");
+            created.accept(target);
             copy(context, song, target);
             return nameOf(context, target, song.getName());
         } catch (IOException | RuntimeException failure) {
@@ -92,7 +97,7 @@ final class BatchFolder {
     }
 
     @TargetApi(29)
-    private static String saveToDefault(Context context, File song) throws IOException {
+    private static String saveToDefault(Context context, File song, Consumer<Uri> created) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         Uri target = null;
         try {
@@ -103,6 +108,7 @@ final class BatchFolder {
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);  // other apps see it once it is complete
             target = resolver.insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
             if (target == null) throw new IOException("media store refused the file");
+            created.accept(target);
             copy(context, song, target);
             values.clear();
             values.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -115,6 +121,14 @@ final class BatchFolder {
             }
             throw new IOException(CANNOT_WRITE, failure);
         }
+    }
+
+    /** Deletes the file {@link #save} was writing when Android ended the app; it may hold half a song. */
+    static void removeUnfinished(Context context, Uri file) {
+        try {
+            if (DocumentsContract.isDocumentUri(context, file)) DocumentsContract.deleteDocument(context.getContentResolver(), file);
+            else context.getContentResolver().delete(file, null, null);
+        } catch (Exception gone) { /* nothing left to clean up */ }
     }
 
     private static String nameOf(Context context, Uri file, String wanted) {

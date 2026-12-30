@@ -237,6 +237,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         DownloadService.setListener(this::onDownloadChanged);
+        DownloadService.resumeBatch(this);
         onDownloadChanged();
         WebView currentWebView = webView;
         if (currentWebView != null) currentWebView.postDelayed(() -> {
@@ -549,7 +550,7 @@ public final class MainActivity extends Activity {
             JSONObject batch = DownloadService.batchState(this);
             if (batch != null) {
                 webView.evaluateJavascript("window.onAndroidBatchProgress && window.onAndroidBatchProgress(" + batch + ")", null);
-                DownloadService.forgetFinishedBatch();
+                DownloadService.forgetFinishedBatch(this);
             }
         } catch (org.json.JSONException impossible) { }
         DownloadTracker.Result result = DownloadService.tracker(this).take();

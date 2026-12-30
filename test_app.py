@@ -784,6 +784,19 @@ class LocalTagMetadataTests(unittest.TestCase):
         download_service = (root / "android/app/src/main/java/com/musicdesk/android/DownloadService.java").read_text(encoding="utf-8")
         self.assertIn("wakeLock.acquire(WAKE_LIMIT_MS)", download_service)  # never without a limit
         self.assertIn("public void onTimeout(int startId, int fgsType)", download_service)
+        # A playlist goes on after Android ended the app, but not after the user cancelled it.
+        self.assertIn("queue == null ? START_NOT_STICKY : START_STICKY", download_service)
+        self.assertIn("intent == null && reviveBatch(this) && batchRunning()", download_service)
+        # The result is noted as well: the app is often ended before the page could show it.
+        self.assertIn("queue.finish(state.cancelled());\n        remember(this, queue, null);", download_service)
+        self.assertIn("DownloadService.forgetFinishedBatch(this);", activity)
+        self.assertIn("DownloadService.resumeBatch(this);", activity)
+        self.assertIn("if (tracker(context).cancelled()) return;", download_service)
+        self.assertEqual(download_service.count("tracker(context).cancel();\n        forget(context);")
+                         + download_service.count("state.cancel();\n            forget(this);"), 2)
+        # Half a song in the folder would look like a finished one, so it is noted before it is written.
+        folder = (root / "android/app/src/main/java/com/musicdesk/android/BatchFolder.java").read_text(encoding="utf-8")
+        self.assertEqual(folder.count("created.accept(target);\n            copy(context, song, target);"), 2)
         self.assertIn('android.permission.POST_NOTIFICATIONS', manifest)
         self.assertIn('setMediaSession(mediaSession.getSessionToken())', service)
         self.assertIn('onSkipToNext()', service)
@@ -2195,6 +2208,34 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertNotIn("stopForeground", rest)
         # Settings and queue orders must not end a service that only waits for "play".
         self.assertIn("return nativePlayback != null || resting;", service)
+
+    def test_a_player_ended_during_an_interruption_waits_and_goes_on(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        service = (java / "MusicPlaybackService.java").read_text(encoding="utf-8")
+        self.assertIn('.putOpt("interrupted", nativePlayback.isInterrupted()', service)
+        come_back = service.split("private boolean comeBack() {", 1)[1].split("\n    }\n", 1)[0]
+        # A new call only makes music wait that was going to play; it must not start paused music.
+        self.assertIn('state.optBoolean("playing") || state.has("interrupted")', come_back)
+        self.assertIn('!state.optBoolean("voice") && NativePlayback.inVoiceMode(this)', come_back)
+        # Android took 15.5 s in a stress test, so the page's 15 s limit is too short here.
+        self.assertIn("age < COME_BACK_MS", come_back)
+        self.assertNotIn("lastState", come_back)
+        self.assertIn('state.optBoolean("headset") && !NativePlayback.usesHeadset(this)', come_back)
+        # A sleep timer that ran out while the player was gone must not be followed by music all night.
+        self.assertIn('boolean asleep = sleep.due(System.currentTimeMillis());', come_back)
+        self.assertIn('recent && !wouldSurprise && !asleep && (', come_back)
+        self.assertIn('.put("sleep", sleep.toString())', service)
+        self.assertIn('state.put("playing", false)', come_back)
+        # The play mode button has to reach the player, also while it rests after a long pause.
+        reload_queue = service.split("case ACTION_RELOAD_QUEUE:", 1)[1].split("default:", 1)[0]
+        self.assertIn("noteMode(queue.mode())", reload_queue)
+        mode_button = page_source().split("$('playbackModeBtn').addEventListener('click'", 1)[1].split("\n});", 1)[0]
+        self.assertIn("syncAndroidMediaSession(true);", mode_button)
+        player = (java / "NativePlayback.java").read_text(encoding="utf-8")
+        # The call still has the sound at that moment, and asking for it would take it away.
+        waiting = player.split("if (interrupted == null) wanted = requestFocus();", 1)[1].split("open(position);", 1)[0]
+        self.assertIn("goOnWaiting", waiting)
+        self.assertNotIn("requestFocus", waiting)
 
     def test_unsaved_edits_keep_the_android_page_open(self):
         editor = Path("web/editor.js").read_text(encoding="utf-8")

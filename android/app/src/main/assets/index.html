@@ -369,6 +369,17 @@
             <button id="floatingLyricsBtn" type="button" aria-pressed="false">悬浮歌词</button>
             <button id="floatingLyricsLockBtn" class="ui-text" type="button" hidden>锁定歌词</button>
           </div>
+          <div id="sleepTimerBar" class="sleep-timer-bar" hidden>
+            <label for="sleepTimerSelect">睡眠计时</label>
+            <select id="sleepTimerSelect">
+              <option value="0">不计时</option>
+              <option value="15">15 分钟后停止</option>
+              <option value="30">30 分钟后停止</option>
+              <option value="60">60 分钟后停止</option>
+              <option value="-1">播完这首就停</option>
+              <option id="sleepTimerLeft" value="left" hidden></option>
+            </select>
+          </div>
         </div>
 
         <!-- 本地歌词同步视窗 -->

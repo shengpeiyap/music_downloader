@@ -83,4 +83,101 @@ public class BatchQueueTest {
         assertThrows(IllegalArgumentException.class, () -> new BatchQueue("", "", Collections.emptyList()));
         assertThrows(IllegalArgumentException.class, () -> queue(201));
     }
+
+    @Test public void aListGoesOnWhereTheAppWasEnded() {
+        BatchQueue batch = queue(5);
+        batch.next(); batch.succeeded(0);
+        batch.next(); batch.succeeded(200);
+        batch.next(); batch.failed("Video unavailable");
+        batch.next(); batch.failed("HTTP Error 403");
+        batch.next();
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertTrue(again.running());
+        assertTrue(again.resumed());
+        assertEquals("List", again.title);
+        assertEquals("Music", again.folder);
+        assertEquals(5, again.total);
+        assertEquals(2, again.succeededCount());
+        assertEquals("Video unavailable", again.failures().get(0).error);
+        assertEquals(200, again.doubts().get(0).actual);
+        assertEquals("A - T4", again.next().label());  // cut off, so it starts over
+        again.succeeded(0);
+        assertNull(again.next());
+        assertTrue(again.startRetry());
+        assertEquals("T3", again.next().title);
+        again.succeeded(0);
+        assertEquals(5, again.done());
+    }
+
+    @Test public void aFinishedSongIsNotDownloadedAgain() {
+        BatchQueue batch = queue(2);
+        batch.next();
+        batch.succeeded(0);
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertEquals("T1", again.next().title);
+        assertNull(again.next());
+    }
+
+    /** The app is ended while the next song downloads, then the list is read again. */
+    private static BatchQueue cutOff(BatchQueue batch) {
+        batch.next();
+        return BatchQueue.fromNote(batch.toNote());
+    }
+
+    @Test public void theListRestsWhenTheAppIsEndedAgainAndAgain() {
+        BatchQueue batch = cutOff(cutOff(queue(3)));
+        assertFalse(batch.needsRest());
+        batch = cutOff(batch);
+        assertTrue(batch.needsRest());
+        batch = BatchQueue.fromNote(batch.toNote());  // the user opens the app: no song was lost
+        assertTrue(batch.failures().isEmpty());
+        assertEquals("T0", batch.next().title);
+        batch.succeeded(0);
+        assertFalse(batch.needsRest());
+        assertFalse(cutOff(batch).needsRest());  // the next song starts counting anew
+    }
+
+    @Test public void aSongThatIsAlwaysCutOffIsSkippedInTheEnd() {
+        BatchQueue batch = queue(2);
+        for (int i = 0; i < 5; i++) batch = cutOff(batch);
+        assertTrue(batch.failures().isEmpty());
+        batch = cutOff(batch);
+        assertEquals("T0", batch.failures().get(0).song.title);
+        assertFalse(batch.needsRest());
+        assertEquals("T1", batch.next().title);
+    }
+
+    @Test public void theResultSurvivesUntilItIsShown() {
+        BatchQueue batch = queue(1);
+        batch.next();
+        batch.failed("Video unavailable");
+        batch.finish(false);
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertEquals("done", again.state());
+        assertFalse(again.needsRest());
+        assertEquals("Video unavailable", again.failures().get(0).error);
+        batch = queue(1);
+        batch.abort("folder is gone");
+        again = BatchQueue.fromNote(batch.toNote());
+        assertEquals("error", again.state());
+        assertEquals("folder is gone", again.error());
+    }
+
+    @Test public void theSecondTryIsRememberedToo() {
+        BatchQueue batch = queue(1);
+        batch.next();
+        batch.failed("HTTP Error 429");
+        assertTrue(batch.startRetry());
+        batch.next();
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertTrue(again.retrying());
+        again.next();
+        again.failed("HTTP Error 429");
+        assertFalse(again.startRetry());
+        assertEquals(1, again.done());
+    }
+
+    @Test(expected = IllegalArgumentException.class) public void aDamagedNoteIsRefused() {
+        BatchQueue.fromNote(new java.util.Properties());
+    }
 }
