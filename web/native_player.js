@@ -104,6 +104,14 @@ function createNativePlayer(element, bridge, page) {
   };
 }
 
+/** What the sleep timer's list shows. sleep is "", "song", or the time to stop at in milliseconds. */
+function describeSleepTimer(sleep, now) {
+  if (sleep === 'song') return {value: '-1', left: ''};
+  const minutes = Math.ceil((Number(sleep) - now) / 60000);
+  if (!(minutes > 0)) return {value: '0', left: ''};
+  return {value: 'left', left: minutes === 1 ? '还剩不到 1 分钟' : `还剩 ${minutes} 分钟`};
+}
+
 const nativePlayer = window.AndroidMusic && AndroidMusic.nativePlaybackEnabled && AndroidMusic.nativePlaybackEnabled()
   ? createNativePlayer($('localAudioPlayer'), AndroidMusic, {
     queue() {
@@ -126,7 +134,38 @@ const nativePlayer = window.AndroidMusic && AndroidMusic.nativePlaybackEnabled &
       if (idx >= 0) playLocalTrack(idx, true, true);
     }
   }) : null;
-window.onNativePlaybackState = state => { if (nativePlayer) nativePlayer.report(state); };
+let sleepTimer = '';
+window.onNativePlaybackState = state => {
+  if (!nativePlayer) return;
+  nativePlayer.report(state);
+  sleepTimer = state.sleep || '';
+  showSleepTimer();
+};
+
+function showSleepTimer() {
+  const select = $('sleepTimerSelect'), shown = describeSleepTimer(sleepTimer, Date.now());
+  $('sleepTimerLeft').hidden = !shown.left;
+  if ($('sleepTimerLeft').dataset.text !== shown.left) {
+    $('sleepTimerLeft').dataset.text = shown.left;
+    $('sleepTimerLeft').textContent = shown.left;  // i18n.js translates it
+  }
+  if (document.activeElement !== select) select.value = shown.value;
+  select.disabled = !nativePlayer.active;  // a song that only the page can play has no timer
+}
+if (nativePlayer) {
+  try { sleepTimer = JSON.parse(AndroidMusic.nativePlaybackState() || '{}').sleep || ''; } catch (_) {}
+  $('sleepTimerSelect').addEventListener('change', event => {
+    const minutes = Number(event.target.value);
+    AndroidMusic.setSleepTimer(minutes);
+    sleepTimer = minutes < 0 ? 'song' : minutes ? String(Date.now() + minutes * 60000) : '';
+    event.target.blur();
+    showSleepTimer();
+  });
+  ['play', 'pause', 'durationchange', 'emptied'].forEach(type => $('localAudioPlayer').addEventListener(type, showSleepTimer));
+  setInterval(() => { if (!document.hidden) showSleepTimer(); }, 5000);
+  $('sleepTimerBar').hidden = false;
+  showSleepTimer();
+}
 
 // What the music does when something else wants to be heard. Only the native player can tell.
 if (nativePlayer) {

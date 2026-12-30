@@ -37,12 +37,14 @@ public final class MusicPlaybackService extends Service {
     static final String ACTION_NATIVE_PLAY = "com.musicdesk.android.NATIVE_PLAY";
     static final String ACTION_NATIVE_PAUSE = "com.musicdesk.android.NATIVE_PAUSE";
     static final String ACTION_NATIVE_SEEK = "com.musicdesk.android.NATIVE_SEEK";
+    /** Its EXTRA_POSITION is the duration for SleepTimer.set(). */
+    static final String ACTION_SLEEP_TIMER = "com.musicdesk.android.SLEEP_TIMER";
     static final String ACTION_NATIVE_STOP = "com.musicdesk.android.NATIVE_STOP";
     /** Sent to the page whenever something changes; the state is JSON in EXTRA_STATE. */
     static final String ACTION_STATE = "com.musicdesk.android.PLAYBACK_STATE";
     static final String EXTRA_STATE = "state";
     private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_RELOAD_EQUALIZER,
-            ACTION_RELOAD_INTERRUPTIONS,
+            ACTION_RELOAD_INTERRUPTIONS, ACTION_SLEEP_TIMER,
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
     private static final long REST_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
@@ -75,6 +77,8 @@ public final class MusicPlaybackService extends Service {
     private NativePlayback nativePlayback;
     /** Paused for long: the player is released, but the media session still takes the headset's buttons. */
     private boolean resting;
+    private final SleepTimer sleep = new SleepTimer();
+    private final Runnable checkSleep = this::checkSleep;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable rememberRegularly = new Runnable() {
         @Override public void run() {
@@ -106,6 +110,10 @@ public final class MusicPlaybackService extends Service {
                     nativePlayback.refresh();
                 }
                 break;
+            case ACTION_SLEEP_TIMER:
+                sleep.set(time, System.currentTimeMillis());
+                if (nativePlayback != null) showNative(); else noteSleep();
+                break;
             case ACTION_RELOAD_QUEUE:
                 PlaybackQueue queue = nativePlayback == null ? null : readQueue();
                 if (queue != null) nativePlayback.replaceQueue(queue);
@@ -113,6 +121,7 @@ public final class MusicPlaybackService extends Service {
             default:
                 stopNative();
                 resting = false;
+                sleep.clear();
                 PlaybackStore.stateFile(this).delete();
                 return false;
         }
@@ -123,7 +132,11 @@ public final class MusicPlaybackService extends Service {
         if (queue == null) return nativePlayback != null;
         stopNative();
         resting = false;
-        nativePlayback = new NativePlayback(this, queue, time, interrupted, this::showNative);
+        JSONObject last = sleep.active() ? null : PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (last != null) sleep.read(last.optString("sleep"));
+        // Whoever starts the music after the timer has run out wants to hear it.
+        if (sleep.due(System.currentTimeMillis())) sleep.clear();
+        nativePlayback = new NativePlayback(this, queue, time, interrupted, sleep::endsWithSong, this::showNative);
         showNative();
         handler.postDelayed(rememberRegularly, REMEMBER_EVERY_MS);
         return true;
@@ -178,14 +191,44 @@ public final class MusicPlaybackService extends Service {
             if (interrupted == null && !state.optBoolean("voice") && NativePlayback.inVoiceMode(this)) {
                 interrupted = new JSONObject().put("call", true);
             }
-            if (recent && !wouldSurprise && (state.optBoolean("playing") || state.has("interrupted"))) openWhereItStopped(interrupted);
+            // The timer may have run out while nobody was there to stop the music.
+            sleep.read(state.optString("sleep"));
+            boolean asleep = sleep.due(System.currentTimeMillis());
+            if (asleep) sleep.clear();
+            if (recent && !wouldSurprise && !asleep && (state.optBoolean("playing") || state.has("interrupted"))) openWhereItStopped(interrupted);
             else {
                 // Decided once: it must not start at the next restart either.
                 state.remove("interrupted");
-                PlaybackStore.write(PlaybackStore.stateFile(this), state.put("playing", false).toString());
+                PlaybackStore.write(PlaybackStore.stateFile(this), state.put("playing", false).put("sleep", sleep.toString()).toString());
             }
         } catch (JSONException impossible) { /* stay paused */ }
         return true;
+    }
+
+    /** Fades the music out and stops it when the time has come. */
+    private void checkSleep() {
+        handler.removeCallbacks(checkSleep);
+        if (nativePlayback == null) return;
+        long now = System.currentTimeMillis();
+        if (sleep.due(now)) {
+            sleep.clear();
+            nativePlayback.pause();  // comes back here through showNative()
+            return;
+        }
+        nativePlayback.fade(sleep.volume(now));
+        long wait = sleep.nextCheck(now);
+        if (wait >= 0) handler.postDelayed(checkSleep, wait);
+    }
+
+    /** Without a player, the state file keeps the timer for the next one. */
+    private void noteSleep() {
+        JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (state == null) return;
+        try {
+            PlaybackStore.write(PlaybackStore.stateFile(this), state.put("sleep", sleep.toString()).toString());
+            sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName())
+                    .putExtra(EXTRA_STATE, state.put("playing", false).toString()));
+        } catch (JSONException impossible) { /* no timer then */ }
     }
 
     private PlaybackQueue readQueue() {
@@ -249,6 +292,7 @@ public final class MusicPlaybackService extends Service {
         sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName()).putExtra(EXTRA_STATE, remember()));
         updateSession();
         showForeground();
+        checkSleep();
     }
 
     private String nativeUri = "";
@@ -287,6 +331,7 @@ public final class MusicPlaybackService extends Service {
                     .put("duration", nativePlayback.duration() / 1000.0)
                     .put("playing", nativePlayback.isPlaying()).put("mode", nativePlayback.queue().mode())
                     .put("at", SystemClock.elapsedRealtime()).put("time", System.currentTimeMillis())
+                    .put("sleep", sleep.toString())
                     .put("headset", NativePlayback.usesHeadset(this)).put("voice", NativePlayback.inVoiceMode(this))
                     .putOpt("interrupted", nativePlayback.isInterrupted() ? nativePlayback.describeInterruption() : null).toString();
             PlaybackStore.write(PlaybackStore.stateFile(this), state);

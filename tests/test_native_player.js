@@ -18,7 +18,7 @@ class HTMLMediaElement extends EventTarget {
 }
 let later = [];
 const create = new Function('HTMLMediaElement', 'Date', 'document', 'setInterval', 'setTimeout', 'window', '$', 'AndroidMusic',
-  `${source}\nreturn createNativePlayer;`)(HTMLMediaElement, FakeDate, {hidden: false}, () => {}, fn => later.push(fn), {}, null, undefined);
+  `${source}\nreturn Object.assign(createNativePlayer, {describeSleepTimer});`)(HTMLMediaElement, FakeDate, {hidden: false}, () => {}, fn => later.push(fn), {}, null, undefined);
 
 function setup() {
   later = [];
@@ -80,5 +80,13 @@ const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true,
   assert.deepStrictEqual([element.currentTime, element.paused, orders], [34, false, []]);
   player.syncQueue(); player.syncQueue(); state.queue = {index: 1}; player.syncQueue();
   assert.strictEqual(orders.length, 2, 'the queue is only sent when it changed');
+}
+{ // The sleep timer's list shows what is left of it.
+  const describe = create.describeSleepTimer;
+  assert.deepStrictEqual(describe('', 1000), {value: '0', left: ''});
+  assert.deepStrictEqual(describe('song', 1000), {value: '-1', left: ''});
+  assert.deepStrictEqual(describe(String(1000 + 30 * 60000), 1000), {value: 'left', left: '还剩 30 分钟'});
+  assert.deepStrictEqual(describe('31000', 1000), {value: 'left', left: '还剩不到 1 分钟'});
+  assert.deepStrictEqual(describe('1000', 1000), {value: '0', left: ''}, 'a timer that has run out is off');
 }
 console.log('native player ok');

@@ -95,6 +95,7 @@
     '本地离线播放器': 'Offline Music Player',
     '在线解析': 'Online', '自定义': 'Custom', '曲库': 'Library',
     '选择语言': 'Language', '帮助与快捷键': 'Help & Shortcuts',
+    '睡眠计时': 'Sleep timer', '不计时': 'Off', '播完这首就停': 'After this song', '还剩不到 1 分钟': 'Less than 1 minute left',
     'MusicDesk 使用帮助': 'MusicDesk Help', '关闭帮助': 'Close help', '关闭': 'Close',
     '关闭帮助': 'Close help', '在线解析与下载': 'Online Search & Download',
     '设置': 'Settings', '管理电脑服务连接、曲库访问权限和应用信息。': 'Manage computer connections, library access, and app information.',
@@ -537,6 +538,8 @@
     }
     const patterns = [
       [/^无法打开悬浮歌词窗口：(.+)$/, 'Could not open the floating lyrics window: $1', /^Could not open the floating lyrics window: (.+)$/, '无法打开悬浮歌词窗口：$1'],
+      [/^(\d+) 分钟后停止$/, 'In $1 minutes', /^In (\d+) minutes$/, '$1 分钟后停止'],
+      [/^还剩 (\d+) 分钟$/, '$1 minutes left', /^(\d+) minutes left$/, '还剩 $1 分钟'],
       [/^歌词来源：(LRCLIB|YouTube Music)$/, 'Lyrics from $1'],
       [/^已连接电脑服务：(\S+?)。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。$/, 'Connected to computer service: $1. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone.',
        /^Connected to computer service: (\S+?)\. Lookup, lyrics, download, conversion, and packaging run on the computer and the results are sent back to the phone\.$/, '已连接电脑服务：$1。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。'],
