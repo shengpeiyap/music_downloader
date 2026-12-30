@@ -13,9 +13,16 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.net.Uri;
 import android.os.SystemClock;
+import android.util.AtomicFile;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,6 +34,10 @@ import org.json.JSONObject;
  * leaves the app or locks the phone. The visible MainActivity listens for progress; without one the
  * result waits in {@link DownloadTracker} and a notification asks the user to come back and save it,
  * because Android does not let an app open the save dialog from the background.
+ *
+ * <p>Android may end even a foreground service when memory runs out. A playlist is therefore noted on
+ * disk and goes on when Android starts the service again, or else when the app is opened. Its result
+ * is kept there too until the page has shown it.
  */
 public final class DownloadService extends Service {
     interface Listener { void onDownloadChanged(); }
@@ -49,6 +60,7 @@ public final class DownloadService extends Service {
     // The running or last playlist; null once the page has shown how it ended.
     private static volatile BatchQueue batch;
     private static final long RETRY_PAUSE_MS = 20_000;
+    private static final String UNFINISHED = "unfinished";
     private long lastUpdate;
 
     static synchronized DownloadTracker tracker(Context context) {
@@ -79,6 +91,44 @@ public final class DownloadService extends Service {
         return error;
     }
 
+    /** Goes on with a playlist that Android cut off without starting this service again. Call it while the app is visible. */
+    static void resumeBatch(Context context) {
+        if (!reviveBatch(context) || !batchRunning()) return;  // a finished one only has to be shown
+        if (!launch(context, tracker(context)).isEmpty()) batch = null;
+    }
+
+    /** Reads the noted playlist; true when there was one that this process did not know yet. */
+    private static boolean reviveBatch(Context context) {
+        if (batch != null) return false;
+        AtomicFile file = batchNote(context);
+        Properties note = new Properties();
+        BatchQueue queue;
+        try (Reader reader = new InputStreamReader(file.openRead(), StandardCharsets.UTF_8)) {
+            note.load(reader);
+            queue = BatchQueue.fromNote(note);
+        } catch (IOException missing) { return false; }
+        catch (IllegalArgumentException damaged) { file.delete(); return false; }
+        if (queue.running() && !tracker(context).begin(queue.title)) return false;
+        String unfinished = note.getProperty(UNFINISHED);
+        if (unfinished != null) BatchFolder.removeUnfinished(context, Uri.parse(unfinished));
+        batch = queue;
+        return true;
+    }
+
+    private static AtomicFile batchNote(Context context) { return new AtomicFile(new File(context.getFilesDir(), "batch-download.properties")); }
+
+    /** @param unfinished the file a song is being copied to, or null */
+    private static synchronized void remember(Context context, BatchQueue queue, Uri unfinished) {
+        if (tracker(context).cancelled()) return;  // see forget()
+        Properties note = queue.toNote();
+        if (unfinished != null) note.setProperty(UNFINISHED, unfinished.toString());
+        StringWriter text = new StringWriter();
+        try { note.store(text, null); } catch (IOException impossible) { return; }
+        PlaybackStore.write(batchNote(context), text.toString());
+    }
+
+    private static synchronized void forget(Context context) { batchNote(context).delete(); }
+
     /** Progress of the playlist for the page, or null. */
     static JSONObject batchState(Context context) throws org.json.JSONException {
         BatchQueue queue = batch;
@@ -97,7 +147,7 @@ public final class DownloadService extends Service {
         if (!queue.currentLabel().isEmpty()) active.put(queue.currentLabel());
         return new JSONObject().put("state", queue.state()).put("title", queue.title).put("folder", queue.folder)
                 .put("total", queue.total).put("done", queue.done()).put("succeeded", queue.succeededCount())
-                .put("active", active).put("failed", failed).put("doubtful", doubtful).put("retrying", queue.retrying())
+                .put("active", active).put("failed", failed).put("doubtful", doubtful).put("retrying", queue.retrying()).put("resumed", queue.resumed())
                 .put("error", queue.error()).put("cancelling", queue.running() && state.cancelled());
     }
 
@@ -108,7 +158,11 @@ public final class DownloadService extends Service {
 
     static boolean batchRunning() { BatchQueue queue = batch; return queue != null && queue.running(); }
 
-    static void forgetFinishedBatch() { if (!batchRunning()) batch = null; }
+    static void forgetFinishedBatch(Context context) {
+        if (batchRunning()) return;
+        batch = null;
+        forget(context);
+    }
 
     private static String launch(Context context, DownloadTracker state) {
         Intent intent = new Intent(context, DownloadService.class).setAction(ACTION_START);
@@ -123,6 +177,7 @@ public final class DownloadService extends Service {
 
     static void cancel(Context context) {
         tracker(context).cancel();
+        forget(context);  // at once: a list the user stopped must not come back
         MAIN.post(DownloadService::notifyListener);
     }
 
@@ -149,20 +204,46 @@ public final class DownloadService extends Service {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_CANCEL.equals(action)) {
             state.cancel();
+            forget(this);
             if (state.phase() == DownloadTracker.Phase.RUNNING) showProgress(true); else stopSelf();
             notifyListener();
             return START_NOT_STICKY;
         }
-        if (!ACTION_START.equals(action)) { stopSelf(); return START_NOT_STICKY; }
+        // Without an intent Android has started the service again after ending the app.
+        boolean restarted = intent == null && reviveBatch(this) && batchRunning();
+        if (restarted && batch.needsRest()) {
+            remember(this, batch, null);
+            batch = null;
+            state.endBatch();
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.notify(RESULT_NOTIFICATION, builder().setContentTitle("手机内存不足，批量下载已暂停")
+                    .setContentText("打开 MusicDesk 就会接着下载").setAutoCancel(true).build());
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!ACTION_START.equals(action) && !restarted) {
+            if (state.phase() == DownloadTracker.Phase.RUNNING) return START_STICKY;  // the opened app was faster
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         clearResultNotification(this);
         Notification notification = progressNotification();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(PROGRESS_NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        else startForeground(PROGRESS_NOTIFICATION, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(PROGRESS_NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(PROGRESS_NOTIFICATION, notification);
+        } catch (RuntimeException refused) {
+            if (!restarted) throw refused;
+            // Not allowed from the background; the note stays for the next time the app is opened.
+            batch = null;
+            state.endBatch();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         String source = requestSource;
         String metadata = requestMetadata;
         BatchQueue queue = batch;
         EXECUTOR.execute(() -> run(source, metadata, queue));
-        return START_NOT_STICKY;
+        return queue == null ? START_NOT_STICKY : START_STICKY;
     }
 
     private void run(String source, String metadata, BatchQueue queue) {
@@ -182,7 +263,7 @@ public final class DownloadService extends Service {
             String message = failure.getMessage();
             if (state.cancelled()) message = "已取消下载。";
             else if (message == null || message.trim().isEmpty()) message = "本机 yt-dlp 下载失败。";
-            if (queue != null) { queue.abort(message); state.endBatch(); }
+            if (queue != null) { queue.abort(message); remember(this, queue, null); state.endBatch(); }
             state.fail(message);
         } finally {
             NativeTools.deleteChildren(workDir);
@@ -197,6 +278,7 @@ public final class DownloadService extends Service {
             BatchQueue.Song song;
             while (!state.cancelled() && (song = queue.next()) != null) {
                 wakeLock.acquire(WAKE_LIMIT_MS);  // the limit counts per song, not for the whole list
+                remember(this, queue, null);
                 state.nextSong(song.label());
                 MAIN.post(() -> showProgress(true));
                 DownloadTracker.Result ready;
@@ -215,16 +297,19 @@ public final class DownloadService extends Service {
                 } catch (Throwable failure) {  // one bad song must not stop the rest
                     if (state.cancelled()) break;
                     queue.failed(failure.getMessage());
+                    remember(this, queue, null);
                     continue;
                 }
                 // Do not quietly switch to another folder than the one the page shows.
                 if (!queue.folder.equals(BatchFolder.name(this))) throw new IOException("保存文件夹的权限已失效，请重新选择文件夹。");
-                String saved = BatchFolder.save(this, ready.file);  // a failure here would hit every song, so it ends the batch
-                savedSongs(this).edit().putString(SavedSongs.key(song), saved).apply();
+                String saved = BatchFolder.save(this, ready.file, file -> remember(this, queue, file));  // a failure here would hit every song, so it ends the batch
+                savedSongs(this).edit().putString(SavedSongs.key(song), saved).commit();
                 queue.succeeded(ready.suspiciousDuration);
+                remember(this, queue, null);
             }
         } while (!state.cancelled() && queue.startRetry());
         queue.finish(state.cancelled());
+        remember(this, queue, null);  // the app may be ended again before the page shows the result
         state.endBatch();
     }
 

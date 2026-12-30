@@ -355,7 +355,8 @@ function showBatchProgress(s) {
   s.failed.forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist ? item.artist + ' - ' : ''}${item.title}：${ui(friendlyMessage(item.error))}`; failedList.append(li); });
   (s.doubtful || []).forEach(item => { const li = document.createElement('li'); li.textContent = `${item.artist} - ${item.title}：${ui(`已下载，但时长不符（歌单 ${formatDuration(item.expected)}，下载到 ${formatDuration(item.actual)}），可能是其他版本，请试听确认。`)}`; failedList.append(li); });
   $('batchNotice').textContent = s.retrying && s.state === 'running' ? '正在逐首重试因限流失败的歌曲…'
-    : s.slowed ? 'YouTube 开始限流，已自动改为一次下载 1 首。' : '';
+    : s.slowed ? 'YouTube 开始限流，已自动改为一次下载 1 首。'
+    : s.resumed && s.state === 'running' ? 'App 曾被系统结束，已自动接着下载。' : '';
   if (s.state === 'running' || s.state === 'queued') {
     $('batchStatus').textContent = s.active.length
       ? `已完成 ${s.done} / ${s.total}，正在处理 ${s.active.length} 首：${s.active.join('、')}`
