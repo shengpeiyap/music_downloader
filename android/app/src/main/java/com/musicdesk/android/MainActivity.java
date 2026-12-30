@@ -243,6 +243,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         DownloadService.setListener(this::onDownloadChanged);
+        DownloadService.resumeBatch(this);
         onDownloadChanged();
         WebView currentWebView = webView;
         if (currentWebView != null) currentWebView.postDelayed(() -> {

@@ -783,6 +783,16 @@ class LocalTagMetadataTests(unittest.TestCase):
         download_service = (root / "android/app/src/main/java/com/musicdesk/android/DownloadService.java").read_text(encoding="utf-8")
         self.assertIn("wakeLock.acquire(WAKE_LIMIT_MS)", download_service)  # never without a limit
         self.assertIn("public void onTimeout(int startId, int fgsType)", download_service)
+        # A playlist goes on after Android ended the app, but not after the user cancelled it.
+        self.assertIn("queue == null ? START_NOT_STICKY : START_STICKY", download_service)
+        self.assertIn("intent == null && reviveBatch(this)", download_service)
+        self.assertIn("DownloadService.resumeBatch(this);", activity)
+        self.assertIn("if (tracker(context).cancelled()) return;", download_service)
+        self.assertEqual(download_service.count("tracker(context).cancel();\n        forget(context);")
+                         + download_service.count("state.cancel();\n            forget(this);"), 2)
+        # Half a song in the folder would look like a finished one, so it is noted before it is written.
+        folder = (root / "android/app/src/main/java/com/musicdesk/android/BatchFolder.java").read_text(encoding="utf-8")
+        self.assertEqual(folder.count("created.accept(target);\n            copy(context, song, target);"), 2)
         self.assertIn('android.permission.POST_NOTIFICATIONS', manifest)
         self.assertIn('setMediaSession(mediaSession.getSessionToken())', service)
         self.assertIn('onSkipToNext()', service)

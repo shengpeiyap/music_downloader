@@ -223,6 +223,8 @@
     '已有下载正在进行或等待保存，请先处理完。': 'A download is already running or waiting to be saved. Please finish it first.',
     '系统不允许启动后台下载，请保持应用打开后重试。': 'Android refused to start the background download. Keep the app open and try again.',
     '正在逐首重试因限流失败的歌曲…': 'Retrying throttled songs one at a time…',
+    'App 曾被系统结束，已自动接着下载。': 'Android closed the app, so the download went on by itself.',
+    '下载这首歌时 App 两次被系统结束，已跳过。': 'Android closed the app twice during this song, so it was skipped.',
     'YouTube 开始限流，已自动改为一次下载 1 首。': 'YouTube started throttling, so songs now download one at a time.',
     'YouTube 暂时限制了下载，请稍后再试。': 'YouTube is temporarily limiting downloads. Try again later.',
     '同时下载数量必须是 1 到 3。': 'Songs at the same time must be 1 to 3.',

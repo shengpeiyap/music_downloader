@@ -4,14 +4,18 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Properties;
 import java.util.regex.Pattern;
 
 /**
  * Progress of one playlist download. Songs run one at a time; those YouTube throttled (HTTP 403/429)
- * wait for a single second try at the end. No Android APIs, so JUnit can test it.
+ * wait for a single second try at the end. The queue can be written down and read again, because
+ * Android may end the app in the middle of a list. No Android APIs, so JUnit can test it.
  */
 final class BatchQueue {
     static final int MAX_SONGS = 200;
+    /** A song that keeps being cut off must not hold up the list for ever. */
+    private static final int MAX_CUT_OFFS = 2;
     private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final Pattern SPOTIFY_ID = Pattern.compile("[A-Za-z0-9]{22}");
     private static final Pattern THROTTLED = Pattern.compile("HTTP Error (403|429)", Pattern.CASE_INSENSITIVE);
@@ -59,6 +63,8 @@ final class BatchQueue {
     private final List<Failure> failed = new ArrayList<>();
     private final List<Doubt> doubtful = new ArrayList<>();
     private Song current;
+    private int cutOffs;                   // how often the app was ended during the current song
+    private boolean resumed;
     private int succeeded;
     private boolean retrying;
     private String state = "running";      // running | done | cancelled | error, as on the desktop
@@ -72,6 +78,74 @@ final class BatchQueue {
         this.waiting = new ArrayDeque<>(songs);
     }
 
+    private BatchQueue(Properties note) {
+        title = note.getProperty("title", "");
+        folder = note.getProperty("folder", "");
+        total = Integer.parseInt(note.getProperty("total", ""));
+        succeeded = Integer.parseInt(note.getProperty("succeeded", ""));
+        retrying = Boolean.parseBoolean(note.getProperty("retrying"));
+        cutOffs = Integer.parseInt(note.getProperty("cutOffs", "0"));
+        resumed = true;
+        waiting = new ArrayDeque<>();
+        for (int i = 0; note.containsKey("waiting." + i + ".id"); i++) waiting.add(readSong(note, "waiting." + i));
+        for (int i = 0; note.containsKey("retry." + i + ".id"); i++) retry.add(readSong(note, "retry." + i));
+        for (int i = 0; note.containsKey("failed." + i + ".id"); i++) {
+            failed.add(new Failure(readSong(note, "failed." + i), note.getProperty("failed." + i + ".error", "")));
+        }
+        for (int i = 0; note.containsKey("doubtful." + i + ".id"); i++) {
+            doubtful.add(new Doubt(readSong(note, "doubtful." + i), Integer.parseInt(note.getProperty("doubtful." + i + ".actual", ""))));
+        }
+        if (!note.containsKey("current.id")) return;
+        Song cutOff = readSong(note, "current");
+        if (++cutOffs < MAX_CUT_OFFS) waiting.addFirst(cutOff);
+        else {
+            failed.add(new Failure(cutOff, "下载这首歌时 App 两次被系统结束，已跳过。"));
+            cutOffs = 0;
+        }
+    }
+
+    /** The queue as {@link #toNote} wrote it, with the song that was cut off first in line. */
+    static BatchQueue fromNote(Properties note) { return new BatchQueue(note); }
+
+    synchronized Properties toNote() {
+        Properties note = new Properties();
+        note.setProperty("title", title);
+        note.setProperty("folder", folder);
+        note.setProperty("total", String.valueOf(total));
+        note.setProperty("succeeded", String.valueOf(succeeded));
+        note.setProperty("retrying", String.valueOf(retrying));
+        note.setProperty("cutOffs", String.valueOf(cutOffs));
+        if (current != null) writeSong(note, "current", current);
+        int i = 0;
+        for (Song song : waiting) writeSong(note, "waiting." + i++, song);
+        i = 0;
+        for (Song song : retry) writeSong(note, "retry." + i++, song);
+        i = 0;
+        for (Failure failure : failed) {
+            writeSong(note, "failed." + i, failure.song);
+            note.setProperty("failed." + i++ + ".error", failure.error);
+        }
+        i = 0;
+        for (Doubt doubt : doubtful) {
+            writeSong(note, "doubtful." + i, doubt.song);
+            note.setProperty("doubtful." + i++ + ".actual", String.valueOf(doubt.actual));
+        }
+        return note;
+    }
+
+    private static void writeSong(Properties note, String key, Song song) {
+        note.setProperty(key + ".source", song.spotify ? "spotify" : "youtube");
+        note.setProperty(key + ".id", song.id);
+        note.setProperty(key + ".title", song.title);
+        note.setProperty(key + ".artist", song.artist);
+        note.setProperty(key + ".duration", String.valueOf(song.duration));
+    }
+
+    private static Song readSong(Properties note, String key) {
+        return new Song(note.getProperty(key + ".source"), note.getProperty(key + ".id"), note.getProperty(key + ".title"),
+                note.getProperty(key + ".artist"), Integer.parseInt(note.getProperty(key + ".duration", "0")));
+    }
+
     /** The next song, or null when this round is over. */
     synchronized Song next() { return current = waiting.poll(); }
 
@@ -80,6 +154,7 @@ final class BatchQueue {
         succeeded++;
         if (suspiciousDuration > 0) doubtful.add(new Doubt(current, suspiciousDuration));
         current = null;
+        cutOffs = 0;
     }
 
     synchronized void failed(String message) {
@@ -87,6 +162,7 @@ final class BatchQueue {
         if (!retrying && THROTTLED.matcher(text).find()) retry.add(current);
         else failed.add(new Failure(current, text));
         current = null;
+        cutOffs = 0;
     }
 
     /** Queues the throttled songs once more; false when there is nothing to retry. */
@@ -109,6 +185,8 @@ final class BatchQueue {
     synchronized String state() { return state; }
     synchronized String error() { return error; }
     synchronized boolean retrying() { return retrying; }
+    /** Whether the app was ended meanwhile and this queue was read from its note. */
+    synchronized boolean resumed() { return resumed; }
     synchronized int succeededCount() { return succeeded; }
     synchronized int done() { return succeeded + failed.size(); }
     synchronized String currentLabel() { return current == null ? "" : current.label(); }

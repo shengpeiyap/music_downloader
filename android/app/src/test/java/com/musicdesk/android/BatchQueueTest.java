@@ -83,4 +83,68 @@ public class BatchQueueTest {
         assertThrows(IllegalArgumentException.class, () -> new BatchQueue("", "", Collections.emptyList()));
         assertThrows(IllegalArgumentException.class, () -> queue(201));
     }
+
+    @Test public void aListGoesOnWhereTheAppWasEnded() {
+        BatchQueue batch = queue(5);
+        batch.next(); batch.succeeded(0);
+        batch.next(); batch.succeeded(200);
+        batch.next(); batch.failed("Video unavailable");
+        batch.next(); batch.failed("HTTP Error 403");
+        batch.next();
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertTrue(again.running());
+        assertTrue(again.resumed());
+        assertEquals("List", again.title);
+        assertEquals("Music", again.folder);
+        assertEquals(5, again.total);
+        assertEquals(2, again.succeededCount());
+        assertEquals("Video unavailable", again.failures().get(0).error);
+        assertEquals(200, again.doubts().get(0).actual);
+        assertEquals("A - T4", again.next().label());  // cut off, so it starts over
+        again.succeeded(0);
+        assertNull(again.next());
+        assertTrue(again.startRetry());
+        assertEquals("T3", again.next().title);
+        again.succeeded(0);
+        assertEquals(5, again.done());
+    }
+
+    @Test public void aFinishedSongIsNotDownloadedAgain() {
+        BatchQueue batch = queue(2);
+        batch.next();
+        batch.succeeded(0);
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertEquals("T1", again.next().title);
+        assertNull(again.next());
+    }
+
+    @Test public void aSongThatIsCutOffTwiceIsSkipped() {
+        BatchQueue batch = queue(3);
+        batch.next();
+        batch = BatchQueue.fromNote(batch.toNote());
+        assertEquals("T0", batch.next().title);
+        batch = BatchQueue.fromNote(batch.toNote());
+        assertEquals("T0", batch.failures().get(0).song.title);
+        assertEquals("T1", batch.next().title);
+        batch = BatchQueue.fromNote(batch.toNote());  // the next song gets both of its chances
+        assertEquals("T1", batch.next().title);
+    }
+
+    @Test public void theSecondTryIsRememberedToo() {
+        BatchQueue batch = queue(1);
+        batch.next();
+        batch.failed("HTTP Error 429");
+        assertTrue(batch.startRetry());
+        batch.next();
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertTrue(again.retrying());
+        again.next();
+        again.failed("HTTP Error 429");
+        assertFalse(again.startRetry());
+        assertEquals(1, again.done());
+    }
+
+    @Test(expected = IllegalArgumentException.class) public void aDamagedNoteIsRefused() {
+        BatchQueue.fromNote(new java.util.Properties());
+    }
 }
