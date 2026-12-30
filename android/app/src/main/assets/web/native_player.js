@@ -61,8 +61,9 @@ function createNativePlayer(element, bridge, page) {
     const changed = state.uri !== uri, wasPaused = paused;
     uri = state.uri; duration = state.duration || 0; paused = !state.playing;
     position = state.position || 0; since = state.time || Date.now();
-    if (changed) page.showSong(uri);
+    // First the mode: showing another song sends the page's queue, and with it the page's mode.
     if (state.mode !== page.mode() && Date.now() - sentAt > SETTLE_MS) page.setMode(state.mode);
+    if (changed) page.showSong(uri);
     fire('durationchange');
     if (paused !== wasPaused) fire(paused ? 'pause' : 'play');
     fire('timeupdate');

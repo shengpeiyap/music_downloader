@@ -115,8 +115,10 @@ public final class MusicPlaybackService extends Service {
                 if (nativePlayback != null) showNative(); else noteSleep();
                 break;
             case ACTION_RELOAD_QUEUE:
-                PlaybackQueue queue = nativePlayback == null ? null : readQueue();
-                if (queue != null) nativePlayback.replaceQueue(queue);
+                PlaybackQueue queue = readQueue();
+                if (queue == null) break;
+                if (nativePlayback != null) nativePlayback.replaceQueue(queue);
+                else noteMode(queue.mode());
                 break;
             default:
                 stopNative();
@@ -229,6 +231,18 @@ public final class MusicPlaybackService extends Service {
             sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName())
                     .putExtra(EXTRA_STATE, state.put("playing", false).toString()));
         } catch (JSONException impossible) { /* no timer then */ }
+    }
+
+    /** The headset starts the music from the state file, so a mode chosen during a long pause belongs there. */
+    private void noteMode(String chosen) {
+        JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (state == null) return;
+        try { PlaybackStore.write(PlaybackStore.stateFile(this), state.put("mode", chosen).toString()); }
+        catch (JSONException impossible) { return; }
+        if (!resting) return;
+        mode = chosen;
+        updateSession();
+        showForeground();
     }
 
     private PlaybackQueue readQueue() {
