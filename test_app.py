@@ -2199,7 +2199,9 @@ class EqualizerWiringTests(unittest.TestCase):
         service = (java / "MusicPlaybackService.java").read_text(encoding="utf-8")
         self.assertIn('.putOpt("interrupted", nativePlayback.isInterrupted()', service)
         come_back = service.split("private boolean comeBack() {", 1)[1].split("\n    }\n", 1)[0]
-        self.assertIn('state.optBoolean("playing") || interrupted != null', come_back)
+        # A new call only makes music wait that was going to play; it must not start paused music.
+        self.assertIn('state.optBoolean("playing") || state.has("interrupted")', come_back)
+        self.assertIn('!state.optBoolean("voice") && NativePlayback.inVoiceMode(this)', come_back)
         # Android took 15.5 s in a stress test, so the page's 15 s limit is too short here.
         self.assertIn("age < COME_BACK_MS", come_back)
         self.assertNotIn("lastState", come_back)

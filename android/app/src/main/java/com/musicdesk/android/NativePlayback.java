@@ -121,6 +121,11 @@ final class NativePlayback {
         return false;
     }
 
+    static boolean inVoiceMode(Context context) {
+        int mode = ((AudioManager) context.getSystemService(Context.AUDIO_SERVICE)).getMode();
+        return mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_IN_CALL;
+    }
+
     PlaybackQueue queue() { return queue; }
 
     /** Take over a new order without touching the song, unless the page is behind and means another one. */

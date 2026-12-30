@@ -73,6 +73,15 @@ public class InterruptionsTest {
         assertFalse(state.causedByCall());
     }
 
+    @Test public void aWaitingPlayerStaysSilentDuringACallWhateverTheRuleForOthers() {
+        state.whenOthersPlay = PLAY;
+        state.audioMode(false, false, true);
+        state.goOnWaiting(true);
+        assertEquals(PAUSE, state.now());
+        state.audioMode(false, false, false);
+        assertEquals(PLAY, state.now());
+    }
+
     @Test public void aCallIsToldFromOtherSounds() {
         state.focus(Focus.BRIEF);
         assertFalse(state.causedByCall());
