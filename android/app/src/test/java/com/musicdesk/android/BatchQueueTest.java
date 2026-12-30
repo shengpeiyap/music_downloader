@@ -118,16 +118,49 @@ public class BatchQueueTest {
         assertNull(again.next());
     }
 
-    @Test public void aSongThatIsCutOffTwiceIsSkipped() {
-        BatchQueue batch = queue(3);
+    /** The app is ended while the next song downloads, then the list is read again. */
+    private static BatchQueue cutOff(BatchQueue batch) {
         batch.next();
-        batch = BatchQueue.fromNote(batch.toNote());
+        return BatchQueue.fromNote(batch.toNote());
+    }
+
+    @Test public void theListRestsWhenTheAppIsEndedAgainAndAgain() {
+        BatchQueue batch = cutOff(cutOff(queue(3)));
+        assertFalse(batch.needsRest());
+        batch = cutOff(batch);
+        assertTrue(batch.needsRest());
+        batch = BatchQueue.fromNote(batch.toNote());  // the user opens the app: no song was lost
+        assertTrue(batch.failures().isEmpty());
         assertEquals("T0", batch.next().title);
-        batch = BatchQueue.fromNote(batch.toNote());
+        batch.succeeded(0);
+        assertFalse(batch.needsRest());
+        assertFalse(cutOff(batch).needsRest());  // the next song starts counting anew
+    }
+
+    @Test public void aSongThatIsAlwaysCutOffIsSkippedInTheEnd() {
+        BatchQueue batch = queue(2);
+        for (int i = 0; i < 5; i++) batch = cutOff(batch);
+        assertTrue(batch.failures().isEmpty());
+        batch = cutOff(batch);
         assertEquals("T0", batch.failures().get(0).song.title);
+        assertFalse(batch.needsRest());
         assertEquals("T1", batch.next().title);
-        batch = BatchQueue.fromNote(batch.toNote());  // the next song gets both of its chances
-        assertEquals("T1", batch.next().title);
+    }
+
+    @Test public void theResultSurvivesUntilItIsShown() {
+        BatchQueue batch = queue(1);
+        batch.next();
+        batch.failed("Video unavailable");
+        batch.finish(false);
+        BatchQueue again = BatchQueue.fromNote(batch.toNote());
+        assertEquals("done", again.state());
+        assertFalse(again.needsRest());
+        assertEquals("Video unavailable", again.failures().get(0).error);
+        batch = queue(1);
+        batch.abort("folder is gone");
+        again = BatchQueue.fromNote(batch.toNote());
+        assertEquals("error", again.state());
+        assertEquals("folder is gone", again.error());
     }
 
     @Test public void theSecondTryIsRememberedToo() {

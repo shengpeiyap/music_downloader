@@ -14,8 +14,10 @@ import java.util.regex.Pattern;
  */
 final class BatchQueue {
     static final int MAX_SONGS = 200;
-    /** A song that keeps being cut off must not hold up the list for ever. */
-    private static final int MAX_CUT_OFFS = 2;
+    /** So often in a row means that the phone has no memory to spare; trying on only makes that worse. */
+    private static final int REST_AFTER = 3;
+    /** A song that brings the app down each time must not hold up the list for ever. */
+    private static final int MAX_CUT_OFFS = 6;
     private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final Pattern SPOTIFY_ID = Pattern.compile("[A-Za-z0-9]{22}");
     private static final Pattern THROTTLED = Pattern.compile("HTTP Error (403|429)", Pattern.CASE_INSENSITIVE);
@@ -85,6 +87,8 @@ final class BatchQueue {
         succeeded = Integer.parseInt(note.getProperty("succeeded", ""));
         retrying = Boolean.parseBoolean(note.getProperty("retrying"));
         cutOffs = Integer.parseInt(note.getProperty("cutOffs", "0"));
+        state = note.getProperty("state", "running");
+        error = note.getProperty("error", "");
         resumed = true;
         waiting = new ArrayDeque<>();
         for (int i = 0; note.containsKey("waiting." + i + ".id"); i++) waiting.add(readSong(note, "waiting." + i));
@@ -99,7 +103,7 @@ final class BatchQueue {
         Song cutOff = readSong(note, "current");
         if (++cutOffs < MAX_CUT_OFFS) waiting.addFirst(cutOff);
         else {
-            failed.add(new Failure(cutOff, "下载这首歌时 App 两次被系统结束，已跳过。"));
+            failed.add(new Failure(cutOff, "下载这首歌时 App 多次被系统结束，已跳过。"));
             cutOffs = 0;
         }
     }
@@ -114,6 +118,8 @@ final class BatchQueue {
         note.setProperty("total", String.valueOf(total));
         note.setProperty("succeeded", String.valueOf(succeeded));
         note.setProperty("retrying", String.valueOf(retrying));
+        note.setProperty("state", state);
+        note.setProperty("error", error);
         note.setProperty("cutOffs", String.valueOf(cutOffs));
         if (current != null) writeSong(note, "current", current);
         int i = 0;
@@ -179,12 +185,14 @@ final class BatchQueue {
     }
 
     /** Stops for a problem every other song would have too, such as a folder that is gone. */
-    synchronized void abort(String message) { state = "error"; error = message; current = null; }
+    synchronized void abort(String message) { state = "error"; error = message == null ? "" : message; current = null; }
 
     synchronized boolean running() { return "running".equals(state); }
     synchronized String state() { return state; }
     synchronized String error() { return error; }
     synchronized boolean retrying() { return retrying; }
+    /** Whether to wait for the user instead of going on in the background. */
+    synchronized boolean needsRest() { return running() && cutOffs > 0 && cutOffs % REST_AFTER == 0; }
     /** Whether the app was ended meanwhile and this queue was read from its note. */
     synchronized boolean resumed() { return resumed; }
     synchronized int succeededCount() { return succeeded; }

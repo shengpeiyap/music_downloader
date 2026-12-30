@@ -36,7 +36,8 @@ import org.json.JSONObject;
  * because Android does not let an app open the save dialog from the background.
  *
  * <p>Android may end even a foreground service when memory runs out. A playlist is therefore noted on
- * disk and goes on when Android starts the service again, or else when the app is opened.
+ * disk and goes on when Android starts the service again, or else when the app is opened. Its result
+ * is kept there too until the page has shown it.
  */
 public final class DownloadService extends Service {
     interface Listener { void onDownloadChanged(); }
@@ -92,9 +93,11 @@ public final class DownloadService extends Service {
 
     /** Goes on with a playlist that Android cut off without starting this service again. Call it while the app is visible. */
     static void resumeBatch(Context context) {
-        if (reviveBatch(context) && !launch(context, tracker(context)).isEmpty()) batch = null;
+        if (!reviveBatch(context) || !batchRunning()) return;  // a finished one only has to be shown
+        if (!launch(context, tracker(context)).isEmpty()) batch = null;
     }
 
+    /** Reads the noted playlist; true when there was one that this process did not know yet. */
     private static boolean reviveBatch(Context context) {
         if (batch != null) return false;
         AtomicFile file = batchNote(context);
@@ -105,7 +108,7 @@ public final class DownloadService extends Service {
             queue = BatchQueue.fromNote(note);
         } catch (IOException missing) { return false; }
         catch (IllegalArgumentException damaged) { file.delete(); return false; }
-        if (!tracker(context).begin(queue.title)) return false;
+        if (queue.running() && !tracker(context).begin(queue.title)) return false;
         String unfinished = note.getProperty(UNFINISHED);
         if (unfinished != null) BatchFolder.removeUnfinished(context, Uri.parse(unfinished));
         batch = queue;
@@ -155,7 +158,11 @@ public final class DownloadService extends Service {
 
     static boolean batchRunning() { BatchQueue queue = batch; return queue != null && queue.running(); }
 
-    static void forgetFinishedBatch() { if (!batchRunning()) batch = null; }
+    static void forgetFinishedBatch(Context context) {
+        if (batchRunning()) return;
+        batch = null;
+        forget(context);
+    }
 
     private static String launch(Context context, DownloadTracker state) {
         Intent intent = new Intent(context, DownloadService.class).setAction(ACTION_START);
@@ -203,7 +210,17 @@ public final class DownloadService extends Service {
             return START_NOT_STICKY;
         }
         // Without an intent Android has started the service again after ending the app.
-        boolean restarted = intent == null && reviveBatch(this);
+        boolean restarted = intent == null && reviveBatch(this) && batchRunning();
+        if (restarted && batch.needsRest()) {
+            remember(this, batch, null);
+            batch = null;
+            state.endBatch();
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.notify(RESULT_NOTIFICATION, builder().setContentTitle("手机内存不足，批量下载已暂停")
+                    .setContentText("打开 MusicDesk 就会接着下载").setAutoCancel(true).build());
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (!ACTION_START.equals(action) && !restarted) {
             if (state.phase() == DownloadTracker.Phase.RUNNING) return START_STICKY;  // the opened app was faster
             stopSelf();
@@ -246,7 +263,7 @@ public final class DownloadService extends Service {
             String message = failure.getMessage();
             if (state.cancelled()) message = "已取消下载。";
             else if (message == null || message.trim().isEmpty()) message = "本机 yt-dlp 下载失败。";
-            if (queue != null) { queue.abort(message); forget(this); state.endBatch(); }
+            if (queue != null) { queue.abort(message); remember(this, queue, null); state.endBatch(); }
             state.fail(message);
         } finally {
             NativeTools.deleteChildren(workDir);
@@ -292,7 +309,7 @@ public final class DownloadService extends Service {
             }
         } while (!state.cancelled() && queue.startRetry());
         queue.finish(state.cancelled());
-        forget(this);
+        remember(this, queue, null);  // the app may be ended again before the page shows the result
         state.endBatch();
     }
 

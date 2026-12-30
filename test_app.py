@@ -785,7 +785,10 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn("public void onTimeout(int startId, int fgsType)", download_service)
         # A playlist goes on after Android ended the app, but not after the user cancelled it.
         self.assertIn("queue == null ? START_NOT_STICKY : START_STICKY", download_service)
-        self.assertIn("intent == null && reviveBatch(this)", download_service)
+        self.assertIn("intent == null && reviveBatch(this) && batchRunning()", download_service)
+        # The result is noted as well: the app is often ended before the page could show it.
+        self.assertIn("queue.finish(state.cancelled());\n        remember(this, queue, null);", download_service)
+        self.assertIn("DownloadService.forgetFinishedBatch(this);", activity)
         self.assertIn("DownloadService.resumeBatch(this);", activity)
         self.assertIn("if (tracker(context).cancelled()) return;", download_service)
         self.assertEqual(download_service.count("tracker(context).cancel();\n        forget(context);")

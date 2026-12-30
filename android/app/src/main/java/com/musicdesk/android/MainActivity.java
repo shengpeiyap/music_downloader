@@ -558,7 +558,7 @@ public final class MainActivity extends Activity {
             JSONObject batch = DownloadService.batchState(this);
             if (batch != null) {
                 webView.evaluateJavascript("window.onAndroidBatchProgress && window.onAndroidBatchProgress(" + batch + ")", null);
-                DownloadService.forgetFinishedBatch();
+                DownloadService.forgetFinishedBatch(this);
             }
         } catch (org.json.JSONException impossible) { }
         DownloadTracker.Result result = DownloadService.tracker(this).take();
