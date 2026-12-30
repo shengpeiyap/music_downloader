@@ -86,6 +86,9 @@ img[src$="default_song_img.png"]{background:#f3f6f1;padding:12px}
 .player-control-buttons button.play-toggle{width:52px;height:52px;background:var(--green);color:#17200f;font-size:21px}
 .player-control-buttons button:disabled{opacity:.4;cursor:default}
 .player-timeline{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.sleep-timer-bar{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px;color:var(--muted);font-size:13px}
+.sleep-timer-bar[hidden]{display:none}
+.sleep-timer-bar select{width:auto;min-height:40px;font-size:13px}
 .player-timeline input{flex:1;min-width:0;accent-color:var(--green);padding:0}
 .custom-audio-editor{margin:-8px 0 20px;padding:16px;background:#0d110e;border:1px solid var(--line);border-radius:14px}
 .custom-audio-editor[hidden]{display:none}

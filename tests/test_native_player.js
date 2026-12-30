@@ -18,15 +18,15 @@ class HTMLMediaElement extends EventTarget {
 }
 let later = [];
 const create = new Function('HTMLMediaElement', 'Date', 'document', 'setInterval', 'setTimeout', 'window', '$', 'AndroidMusic',
-  `${source}\nreturn createNativePlayer;`)(HTMLMediaElement, FakeDate, {hidden: false}, () => {}, fn => later.push(fn), {}, null, undefined);
+  `${source}\nreturn Object.assign(createNativePlayer, {describeSleepTimer});`)(HTMLMediaElement, FakeDate, {hidden: false}, () => {}, fn => later.push(fn), {}, null, undefined);
 
-function setup() {
+function setup(onShow = () => {}) {
   later = [];
   const orders = [], events = [], shown = [], state = {mode: 'sequential', queue: {index: 0}};
   const bridge = new Proxy({}, {get: (_, name) => (...args) => { orders.push([name, ...args]); }});
   const element = new HTMLMediaElement();
   for (const type of ['play', 'pause', 'timeupdate']) element.addEventListener(type, () => events.push(type));
-  const player = create(element, bridge, {queue: () => state.queue, mode: () => state.mode, setMode: mode => { state.mode = mode; }, showSong: uri => shown.push(uri)});
+  const player = create(element, bridge, {queue: () => state.queue, mode: () => state.mode, setMode: mode => { state.mode = mode; }, showSong: uri => { shown.push(uri); onShow(uri, player); }});
   return {orders, events, shown, state, element, player};
 }
 const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true, mode: 'sequential', time: now, ...extra});
@@ -80,5 +80,27 @@ const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true,
   assert.deepStrictEqual([element.currentTime, element.paused, orders], [34, false, []]);
   player.syncQueue(); player.syncQueue(); state.queue = {index: 1}; player.syncQueue();
   assert.strictEqual(orders.length, 2, 'the queue is only sent when it changed');
+}
+{ // A mode chosen on the page reaches the player, and the player's next report keeps it.
+  const {orders, player, state} = setup();
+  player.restore('a', {position: 30, duration: 200, playing: true, time: now});
+  state.mode = 'repeat-one'; state.queue = {index: 0, mode: 'repeat-one'}; player.syncQueue();
+  assert.strictEqual(JSON.parse(orders[0][1]).mode, 'repeat-one');
+  player.report(report('a', {mode: 'repeat-one'}));
+  assert.strictEqual(state.mode, 'repeat-one');
+}
+{ // Song and mode changed while the page slept: it must not send its old mode back.
+  const {orders, shown, player, state} = setup((song, player) => { state.queue = {mode: state.mode}; player.syncQueue(); });
+  player.restore('a', {position: 30, duration: 200, playing: true, time: now});
+  player.report(report('b', {mode: 'repeat-one'}));
+  assert.deepStrictEqual([shown, JSON.parse(orders[0][1]).mode], [['b'], 'repeat-one']);
+}
+{ // The sleep timer's list shows what is left of it.
+  const describe = create.describeSleepTimer;
+  assert.deepStrictEqual(describe('', 1000), {value: '0', left: ''});
+  assert.deepStrictEqual(describe('song', 1000), {value: '-1', left: ''});
+  assert.deepStrictEqual(describe(String(1000 + 30 * 60000), 1000), {value: 'left', left: '还剩 30 分钟'});
+  assert.deepStrictEqual(describe('31000', 1000), {value: 'left', left: '还剩不到 1 分钟'});
+  assert.deepStrictEqual(describe('1000', 1000), {value: '0', left: ''}, 'a timer that has run out is off');
 }
 console.log('native player ok');

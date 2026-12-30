@@ -2219,7 +2219,16 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn("age < COME_BACK_MS", come_back)
         self.assertNotIn("lastState", come_back)
         self.assertIn('state.optBoolean("headset") && !NativePlayback.usesHeadset(this)', come_back)
+        # A sleep timer that ran out while the player was gone must not be followed by music all night.
+        self.assertIn('boolean asleep = sleep.due(System.currentTimeMillis());', come_back)
+        self.assertIn('recent && !wouldSurprise && !asleep && (', come_back)
+        self.assertIn('.put("sleep", sleep.toString())', service)
         self.assertIn('state.put("playing", false)', come_back)
+        # The play mode button has to reach the player, also while it rests after a long pause.
+        reload_queue = service.split("case ACTION_RELOAD_QUEUE:", 1)[1].split("default:", 1)[0]
+        self.assertIn("noteMode(queue.mode())", reload_queue)
+        mode_button = page_source().split("$('playbackModeBtn').addEventListener('click'", 1)[1].split("\n});", 1)[0]
+        self.assertIn("syncAndroidMediaSession(true);", mode_button)
         player = (java / "NativePlayback.java").read_text(encoding="utf-8")
         # The call still has the sound at that moment, and asking for it would take it away.
         waiting = player.split("if (interrupted == null) wanted = requestFocus();", 1)[1].split("open(position);", 1)[0]

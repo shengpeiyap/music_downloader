@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -35,6 +36,8 @@ final class NativePlayback {
     private PlaybackQueue queue;
     private final Context context;
     private final Listener listener;
+    private final BooleanSupplier stopAfterSong;
+    private float fade = 1;
     private final AudioManager audio;
     private final AudioManager.OnAudioFocusChangeListener focusListener = this::onFocusChange;
     private AudioFocusRequest focusRequest;
@@ -63,11 +66,16 @@ final class NativePlayback {
     private long startAt;
     private int failures;
 
-    /** interrupted is what describeInterruption() said before Android ended the last player, or null. */
-    NativePlayback(Context context, PlaybackQueue queue, long position, JSONObject interrupted, Listener listener) {
+    /**
+     * @param interrupted what describeInterruption() said before Android ended the last player, or null
+     * @param stopAfterSong asked when a song has ended
+     */
+    NativePlayback(Context context, PlaybackQueue queue, long position, JSONObject interrupted, BooleanSupplier stopAfterSong,
+                   Listener listener) {
         this.context = context;
         this.queue = queue;
         this.listener = listener;
+        this.stopAfterSong = stopAfterSong;
         audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         IntentFilter noisy = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(unplugged, noisy, Context.RECEIVER_NOT_EXPORTED);
@@ -168,6 +176,23 @@ final class NativePlayback {
         listener.onChanged();
     }
 
+    /** 1 is the usual volume. A silent player keeps its volume until it starts again, or its last sounds would be loud. */
+    void fade(float volume) {
+        if (fade == volume) return;
+        fade = volume;
+        if (prepared && player.isPlaying()) setVolume();
+    }
+
+    private void setVolume() {
+        float volume = interruptions.now() == Interruptions.Act.DUCK ? DUCKED * fade : fade;
+        player.setVolume(volume, volume);
+    }
+
+    private void ended() {
+        if (stopAfterSong.getAsBoolean()) wanted = false;  // the next song is opened, but waits for "play"
+        next(true);
+    }
+
     void next(boolean ended) {
         if (queue.next(ended)) open(0);
         else if (ended) pause();
@@ -207,7 +232,7 @@ final class NativePlayback {
             if (startAt > 0) ready.seekTo((int) startAt);
             apply();
         });
-        opening.setOnCompletionListener(done -> { if (done == player) next(true); });
+        opening.setOnCompletionListener(done -> { if (done == player) ended(); });
         opening.setOnErrorListener((broken, what, extra) -> {
             if (broken == player) skipBroken();
             return true;
@@ -284,8 +309,7 @@ final class NativePlayback {
     private void apply() {
         Interruptions.Act act = interruptions.now();
         if (prepared) {
-            float volume = act == Interruptions.Act.DUCK ? DUCKED : 1;
-            player.setVolume(volume, volume);
+            setVolume();
             boolean play = wanted && act != Interruptions.Act.PAUSE;
             if (play && !player.isPlaying()) player.start();
             else if (!play && player.isPlaying()) player.pause();

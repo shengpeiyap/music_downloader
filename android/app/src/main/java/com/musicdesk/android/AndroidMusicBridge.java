@@ -423,6 +423,10 @@ final class AndroidMusicBridge {
         if (host.musicNeedsNoPage) order(MusicPlaybackService.ACTION_RELOAD_INTERRUPTIONS, 0);
     }
 
+    /** @param minutes 0 switches the timer off, -1 stops the music after the current song */
+    @JavascriptInterface
+    public void setSleepTimer(int minutes) { order(MusicPlaybackService.ACTION_SLEEP_TIMER, minutes * 60.0); }
+
     @JavascriptInterface
     public boolean hasCallPermission() { return CallWatcher.allowed(host); }
 

@@ -1363,6 +1363,8 @@ $('playbackModeBtn').addEventListener('click', () => {
   updatePlaybackOrder(localTracks[currentTrackIdx] || playbackQueue[0]);
   syncPlayerControls();
   persistAndroidPlayback(true);
+  // The native player picks the next song by itself, and its next report would undo a mode it never heard of.
+  syncAndroidMediaSession(true);
 });
 $('playerSongViewBtn').addEventListener('click', () => setPlayerContentView('song'));
 $('playerLyricsViewBtn').addEventListener('click', () => setPlayerContentView('lyrics'));
