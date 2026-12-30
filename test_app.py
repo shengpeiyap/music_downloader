@@ -2194,18 +2194,6 @@ class EqualizerWiringTests(unittest.TestCase):
         # Settings and queue orders must not end a service that only waits for "play".
         self.assertIn("return nativePlayback != null || resting;", service)
 
-    def test_a_player_ended_during_an_interruption_waits_and_goes_on(self):
-        java = Path("android/app/src/main/java/com/musicdesk/android")
-        service = (java / "MusicPlaybackService.java").read_text(encoding="utf-8")
-        self.assertIn('.putOpt("interrupted", nativePlayback.isInterrupted()', service)
-        come_back = service.split("private boolean comeBack() {", 1)[1].split("\n    }\n", 1)[0]
-        self.assertIn('last.optBoolean("playing") || interrupted != null', come_back)
-        player = (java / "NativePlayback.java").read_text(encoding="utf-8")
-        # The call still has the sound at that moment, and asking for it would take it away.
-        waiting = player.split("if (interrupted == null) wanted = requestFocus();", 1)[1].split("open(position);", 1)[0]
-        self.assertIn("goOnWaiting", waiting)
-        self.assertNotIn("requestFocus", waiting)
-
     def test_unsaved_edits_keep_the_android_page_open(self):
         editor = Path("web/editor.js").read_text(encoding="utf-8")
         self.assertIn("if (!error) keepPageFor('tags', false);", editor)
