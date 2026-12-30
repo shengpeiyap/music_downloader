@@ -47,7 +47,7 @@ public final class MusicPlaybackService extends Service {
     private static final long REST_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
     /** On a phone short of memory Android may take minutes to start the service again. */
-    private static final long STILL_INTERRUPTED_MS = 5 * 60_000L;
+    private static final long COME_BACK_MS = 5 * 60_000L;
     public static final String ACTION_UPDATE = "com.musicdesk.android.UPDATE_PLAYBACK";
     public static final String ACTION_MEDIA_COMMAND = "com.musicdesk.android.MEDIA_COMMAND";
     public static final String ACTION_STOP = "com.musicdesk.android.STOP_PLAYBACK";
@@ -167,10 +167,18 @@ public final class MusicPlaybackService extends Service {
         nativeUri = track.uri;
         loadArtwork(track.uri);
         try {
-            JSONObject last = new JSONObject(PlaybackStore.lastState(this));
+            // The clock starts again with the phone, so a state from before that may look newer than now.
             long age = SystemClock.elapsedRealtime() - state.optLong("at");
-            JSONObject interrupted = age >= 0 && age < STILL_INTERRUPTED_MS ? state.optJSONObject("interrupted") : null;
-            if (last.optBoolean("playing") || interrupted != null) openWhereItStopped(interrupted);
+            boolean recent = age >= 0 && age < COME_BACK_MS;
+            // Nobody was there to pause the music when the headset went away.
+            boolean wouldSurprise = state.optBoolean("headset") && !NativePlayback.usesHeadset(this);
+            JSONObject interrupted = state.optJSONObject("interrupted");
+            if (recent && !wouldSurprise && (state.optBoolean("playing") || interrupted != null)) openWhereItStopped(interrupted);
+            else {
+                // Decided once: it must not start at the next restart either.
+                state.remove("interrupted");
+                PlaybackStore.write(PlaybackStore.stateFile(this), state.put("playing", false).toString());
+            }
         } catch (JSONException impossible) { /* stay paused */ }
         return true;
     }
@@ -274,6 +282,7 @@ public final class MusicPlaybackService extends Service {
                     .put("duration", nativePlayback.duration() / 1000.0)
                     .put("playing", nativePlayback.isPlaying()).put("mode", nativePlayback.queue().mode())
                     .put("at", SystemClock.elapsedRealtime()).put("time", System.currentTimeMillis())
+                    .put("headset", NativePlayback.usesHeadset(this))
                     .putOpt("interrupted", nativePlayback.isInterrupted() ? nativePlayback.describeInterruption() : null).toString();
             PlaybackStore.write(PlaybackStore.stateFile(this), state);
             return state;
