@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import java.util.List;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Plays a queue with Android's own player, so that music needs no WebView. Main thread only. */
@@ -50,6 +51,8 @@ final class NativePlayback {
     private Object modeListener;
     private int quietChecks;
     private int usualOthers;
+    /** After a restart during a call: only its end counts, as the game or app itself may go on making sounds. */
+    private boolean ignoreOthers;
     private Object playersListener;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable watch = this::watch;
@@ -59,7 +62,8 @@ final class NativePlayback {
     private long startAt;
     private int failures;
 
-    NativePlayback(Context context, PlaybackQueue queue, long position, Listener listener) {
+    /** interrupted is what describeInterruption() said before Android ended the last player, or null. */
+    NativePlayback(Context context, PlaybackQueue queue, long position, JSONObject interrupted, Listener listener) {
         this.context = context;
         this.queue = queue;
         this.listener = listener;
@@ -86,7 +90,14 @@ final class NativePlayback {
             playersListener = changed;
         }
         readAudioMode();
-        wanted = requestFocus();
+        if (interrupted == null) wanted = requestFocus();
+        else {
+            // Asking for the sound now would take it from the call or app that still has it.
+            ignoreOthers = interrupted.optBoolean("call");
+            usualOthers = interrupted.optInt("others");
+            interruptions.goOnWaiting(ignoreOthers);
+            wanted = true;
+        }
         open(position);
     }
 
@@ -104,12 +115,18 @@ final class NativePlayback {
     boolean isPlaying() { return wanted && !isInterrupted(); }
     /** Silent now, but the music goes on by itself afterwards. */
     boolean isInterrupted() { return wanted && interruptions.now() == Interruptions.Act.PAUSE; }
+    JSONObject describeInterruption() throws JSONException {
+        return new JSONObject().put("call", interruptions.causedByCall()).put("others", usualOthers);
+    }
     long position() { return prepared ? player.getCurrentPosition() : startAt; }
     long duration() { return prepared ? Math.max(0, player.getDuration()) : 0; }
 
     void play() {
         boolean allowed = requestFocus();
-        if (allowed) interruptions.overrule();
+        if (allowed) {
+            interruptions.overrule();
+            ignoreOthers = false;
+        }
         wanted = allowed || interruptions.inCall();
         if (wanted && player == null) open(0);
         else apply();
@@ -260,12 +277,15 @@ final class NativePlayback {
         Interruptions.Act before = interruptions.now();
         readAudioMode();
         if (interruptions.focus() == Interruptions.Focus.GONE) {
-            quietChecks = !interruptions.inCall() && othersAreQuiet() ? quietChecks + 1 : 0;
+            quietChecks = !interruptions.inCall() && (ignoreOthers || othersAreQuiet()) ? quietChecks + 1 : 0;
             // Twice in a row, because the other app may just be between two songs. Asking for the sound
             // again matters: without it Android would not tell about the next interruption.
             if (quietChecks >= 2) {
                 quietChecks = 0;
-                if (requestFocus()) interruptions.focus(Interruptions.Focus.HELD);
+                if (requestFocus()) {
+                    interruptions.focus(Interruptions.Focus.HELD);
+                    ignoreOthers = false;
+                }
             }
         }
         if (interruptions.now() != before || interruptions.focus() == Interruptions.Focus.HELD) apply();

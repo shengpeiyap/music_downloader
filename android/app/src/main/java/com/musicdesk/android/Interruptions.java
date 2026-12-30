@@ -10,6 +10,7 @@ final class Interruptions {
     Act whenOthersPlay = Act.PAUSE;
     private Focus focus = Focus.HELD;
     private boolean ringMode, callMode, voiceMode, phoneRings, phoneCall, ringOverruled;
+    private boolean causedByCall;
 
     /** What the sound system says; it stays silent about a ringing phone that is muted. */
     void audioMode(boolean ringing, boolean inCall, boolean inVoiceChat) {
@@ -17,6 +18,7 @@ final class Interruptions {
         callMode = inCall;
         voiceMode = inVoiceChat;
         forgetOldRing();
+        noteCall();
     }
 
     /** What the phone itself says; needs the user's permission. */
@@ -24,9 +26,24 @@ final class Interruptions {
         phoneRings = ringing;
         phoneCall = inCall;
         forgetOldRing();
+        noteCall();
     }
 
-    void focus(Focus now) { focus = now; }
+    void focus(Focus now) {
+        focus = now;
+        noteCall();
+    }
+
+    /** Android ended the player during an interruption. The new one was never told who has the sound. */
+    void goOnWaiting(boolean call) {
+        focus = Focus.GONE;
+        causedByCall = call;
+        noteCall();
+    }
+
+    /** True until the sound is back, even if the call itself is over by then. */
+    boolean causedByCall() { return causedByCall; }
+
     Focus focus() { return focus; }
 
     /** The user pressed play although the phone rings. */
@@ -49,6 +66,11 @@ final class Interruptions {
     static Act act(String name, Act otherwise) {
         for (Act act : Act.values()) if (act.name().equalsIgnoreCase(name)) return act;
         return otherwise;
+    }
+
+    private void noteCall() {
+        if (inCall()) causedByCall = true;
+        else if (focus == Focus.HELD) causedByCall = false;
     }
 
     private void forgetOldRing() { if (!ringMode && !phoneRings) ringOverruled = false; }

@@ -46,6 +46,8 @@ public final class MusicPlaybackService extends Service {
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
     private static final long REST_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
+    /** On a phone short of memory Android may take minutes to start the service again. */
+    private static final long STILL_INTERRUPTED_MS = 5 * 60_000L;
     public static final String ACTION_UPDATE = "com.musicdesk.android.UPDATE_PLAYBACK";
     public static final String ACTION_MEDIA_COMMAND = "com.musicdesk.android.MEDIA_COMMAND";
     public static final String ACTION_STOP = "com.musicdesk.android.STOP_PLAYBACK";
@@ -84,9 +86,9 @@ public final class MusicPlaybackService extends Service {
     /** Returns false when the order needed a running player or a queue and there is none. */
     private boolean obey(String action, long time) {
         switch (action) {
-            case ACTION_PLAY_QUEUE: return open(readQueue(), 0);
+            case ACTION_PLAY_QUEUE: return open(readQueue(), 0, null);
             case ACTION_NATIVE_PLAY:
-                if (nativePlayback == null) return open(readQueue(), time);
+                if (nativePlayback == null) return open(readQueue(), time, null);
                 nativePlayback.play();
                 return true;
             case ACTION_NATIVE_PAUSE:
@@ -117,18 +119,18 @@ public final class MusicPlaybackService extends Service {
         return nativePlayback != null || resting;
     }
 
-    private boolean open(PlaybackQueue queue, long time) {
+    private boolean open(PlaybackQueue queue, long time, JSONObject interrupted) {
         if (queue == null) return nativePlayback != null;
         stopNative();
         resting = false;
-        nativePlayback = new NativePlayback(this, queue, time, this::showNative);
+        nativePlayback = new NativePlayback(this, queue, time, interrupted, this::showNative);
         showNative();
         handler.postDelayed(rememberRegularly, REMEMBER_EVERY_MS);
         return true;
     }
 
     /** The player may have moved on since the page wrote the queue, so its own last state decides. */
-    private boolean openWhereItStopped() {
+    private boolean openWhereItStopped(JSONObject interrupted) {
         PlaybackQueue queue = readQueue();
         JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
         if (queue == null || state == null) return false;
@@ -139,12 +141,13 @@ public final class MusicPlaybackService extends Service {
             double length = state.optDouble("duration", 0);
             if (length > 0 && seconds > length - 1) seconds = 0;
         }
-        return open(queue, (long) (seconds * 1000));
+        return open(queue, (long) (seconds * 1000), interrupted);
     }
 
     /**
      * Android ended the process to get memory, even though it was showing its notification, and has now
-     * started the service again. Music that was playing a moment ago goes on; otherwise wait for "play".
+     * started the service again. Music that was playing a moment ago goes on, and music that
+     * a call or another app had silenced goes on after that; otherwise wait for "play".
      */
     private boolean comeBack() {
         PlaybackQueue queue = PlaybackStore.enabled(this) ? readQueue() : null;
@@ -164,7 +167,10 @@ public final class MusicPlaybackService extends Service {
         nativeUri = track.uri;
         loadArtwork(track.uri);
         try {
-            if (new JSONObject(PlaybackStore.lastState(this)).optBoolean("playing")) openWhereItStopped();
+            JSONObject last = new JSONObject(PlaybackStore.lastState(this));
+            long age = SystemClock.elapsedRealtime() - state.optLong("at");
+            JSONObject interrupted = age >= 0 && age < STILL_INTERRUPTED_MS ? state.optJSONObject("interrupted") : null;
+            if (last.optBoolean("playing") || interrupted != null) openWhereItStopped(interrupted);
         } catch (JSONException impossible) { /* stay paused */ }
         return true;
     }
@@ -267,7 +273,8 @@ public final class MusicPlaybackService extends Service {
                     .put("uri", nativePlayback.queue().current().uri).put("position", nativePlayback.position() / 1000.0)
                     .put("duration", nativePlayback.duration() / 1000.0)
                     .put("playing", nativePlayback.isPlaying()).put("mode", nativePlayback.queue().mode())
-                    .put("at", SystemClock.elapsedRealtime()).put("time", System.currentTimeMillis()).toString();
+                    .put("at", SystemClock.elapsedRealtime()).put("time", System.currentTimeMillis())
+                    .putOpt("interrupted", nativePlayback.isInterrupted() ? nativePlayback.describeInterruption() : null).toString();
             PlaybackStore.write(PlaybackStore.stateFile(this), state);
             return state;
         } catch (JSONException impossible) { return ""; }
@@ -429,7 +436,7 @@ public final class MusicPlaybackService extends Service {
     private void sendCommand(String command) {
         if (resting) {
             if ("pause".equals(command) || "toggle_mode".equals(command)) return;
-            if (!openWhereItStopped()) { end(); return; }
+            if (!openWhereItStopped(null)) { end(); return; }
             if ("play".equals(command)) return;  // opening starts the music
         }
         if (nativePlayback != null) {
