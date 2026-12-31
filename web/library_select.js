@@ -102,9 +102,10 @@ new MutationObserver(() => { if (selectedTracks) paintSelection(); }).observe($(
   const list = $('localTrackList');
   let press = null, swallowClick = false;
   const cancelPress = () => { if (press) clearTimeout(press.timer); press = null; };
+  // A long press often ends without a click; the next touch anywhere is a new one.
+  document.addEventListener('pointerdown', () => { swallowClick = false; }, true);
   list.addEventListener('pointerdown', event => {
     cancelPress();
-    swallowClick = false;
     const row = event.target.closest('[data-track-idx]');
     if (!row || selectedTracks || event.pointerType === 'mouse' || !event.isPrimary || event.target.closest('button')) return;
     const track = localTracks[row.dataset.trackIdx];
@@ -114,6 +115,7 @@ new MutationObserver(() => { if (selectedTracks) paintSelection(); }).observe($(
       swallowClick = true;  // lifting the finger must neither play the song nor unselect it
       if (window.AndroidMusic) AndroidMusic.longPressFeedback();
       startSelecting(track);
+      window.getSelection().removeAllRanges();
     }, LONG_PRESS_MS)};
   });
   list.addEventListener('pointermove', event => {
@@ -121,7 +123,8 @@ new MutationObserver(() => { if (selectedTracks) paintSelection(); }).observe($(
   });
   // The browser cancels the pointer as soon as the finger scrolls the list.
   ['pointerup', 'pointercancel'].forEach(type => list.addEventListener(type, cancelPress));
-  list.addEventListener('contextmenu', event => { if (press || swallowClick) event.preventDefault(); });
+  // On the document: the list has moved, so the finger may be over something else by now.
+  document.addEventListener('contextmenu', event => { if (press || swallowClick) event.preventDefault(); });
   list.addEventListener('dragstart', event => { if (press || swallowClick) event.preventDefault(); });
   // Before the row's own click, which plays the song.
   list.addEventListener('click', event => {

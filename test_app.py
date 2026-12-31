@@ -2232,6 +2232,7 @@ class EqualizerWiringTests(unittest.TestCase):
         bridge = (java / "AndroidMusicBridge.java").read_text(encoding="utf-8")
         self.assertIn("public void longPressFeedback()", bridge)
         self.assertIn("else if (selectedTracks) stopSelecting();", page_source())
+        self.assertIn("body.android-app #playlistCard,body.android-app .android-mini-player,body.android-app .header-bar{-webkit-user-select:none", page_source())
         # The notification has the same two buttons, for the native player and for the page.
         for command in ("toggle_shuffle", "toggle_repeat"):
             self.assertIn(f"command === '{command}'", page_source())

@@ -387,6 +387,9 @@ body.desktop-app .playlist-card.is-selecting .playlist-header{display:flex!impor
 body.desktop-app .playlist-card.is-selecting .playlist-header>:not(#searchLocal){display:none}
 body.android-app .select-actions{padding-bottom:10px}
 #localTrackList .track-item{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* The list moves up when selecting starts, so the finger may then be over other text, which Android would mark */
+body.android-app #playlistCard,body.android-app .android-mini-player,body.android-app .header-bar{-webkit-user-select:none;user-select:none}
+body.android-app #searchLocal{-webkit-user-select:text;user-select:text}
 .is-selecting .track-item::after{content:'';flex:none;width:22px;height:22px;margin-left:auto;border:2px solid var(--muted);border-radius:50%}
 .is-selecting .track-item.library-group-item::after{display:none}
 .is-selecting .track-item.selected{background:#1b2a15!important}
