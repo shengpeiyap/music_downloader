@@ -13,15 +13,20 @@ let playbackQueue = [];
 let playbackOrder = [];
 let displayedTrackIndices = [];
 let parsedLocalLyrics = [];
-const PLAYBACK_MODES = ['sequential', 'repeat-one', 'repeat-all', 'shuffle'];
-const PLAYBACK_MODE_LABELS = {sequential: '顺序播放', 'repeat-one': '单曲循环', 'repeat-all': '列表循环', shuffle: '随机播放'};
+// Shuffle and repeat are separate buttons but one value: saved states, the Android player and its
+// notification pass it on as a whole, and a "shuffle" saved by older versions keeps its meaning.
+const PLAYBACK_MODES = ['sequential', 'repeat-all', 'repeat-one', 'shuffle', 'shuffle+repeat-all', 'shuffle+repeat-one'];
+const PLAYBACK_REPEATS = ['', 'repeat-all', 'repeat-one'];
+const PLAYBACK_REPEAT_LABELS = {'': '循环：关', 'repeat-all': '列表循环', 'repeat-one': '单曲循环'};
 const PLAYBACK_MODE_ICONS = {
-  sequential: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h2v3H4zM9 7.5h11M4 11h2v3H4zM9 12.5h11M4 16h2v3H4zM9 17.5h11"/></svg>',
-  'repeat-one': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/><text x="12" y="15" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor" stroke="none">1</text></svg>',
+  '': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>',
   'repeat-all': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>',
+  'repeat-one': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/><text x="12" y="15" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor" stroke="none">1</text></svg>',
   shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5m0-5-6 6M3 7h2c5 0 7 10 12 10h4m-5-4 5 4-5 4M3 17h2c1.7 0 3-1.5 4.2-3.2"/></svg>'
 };
 let playbackMode = 'sequential';
+const isShuffling = () => playbackMode.startsWith('shuffle');
+const repeatKind = () => PLAYBACK_REPEATS.find(kind => kind && playbackMode.endsWith(kind)) || '';
 let libraryCategory = 'songs';
 let libraryGroup = '';
 let favoriteTrackKeys = new Set();
@@ -811,7 +816,7 @@ function playLocalTrack(idx, keepQueue = false, alreadyPlaying = false) {
     const visible = displayedTrackIndices.map(index => localTracks[index]).filter(Boolean);
     playbackQueue = visible.includes(localTracks[idx]) ? visible : [localTracks[idx]];
     updatePlaybackOrder(localTracks[idx]);
-  } else if (!keepQueue && playbackMode === 'shuffle') {
+  } else if (!keepQueue && isShuffling()) {
     updatePlaybackOrder(localTracks[idx]);
   }
   const player = $('localAudioPlayer');
@@ -915,13 +920,22 @@ function formatPlayerTime(seconds) {
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
 
+function showModeButton(id, icon, label, on) {
+  const button = $(id);
+  // This runs several times a second: replacing the icon between press and release would lose the click.
+  if (button.dataset.label !== label) { button.dataset.label = label; button.innerHTML = icon; }
+  button.classList.toggle('is-on', on);
+  button.title = ui(label);
+  button.setAttribute('aria-label', ui(label));
+}
+
 function syncPlayerControls() {
   const player = $('localAudioPlayer');
   const hasTrack = currentTrackIdx >= 0 && currentTrackIdx < localTracks.length;
   const queue = getPlaybackOrder();
   const position = queue.indexOf(localTracks[currentTrackIdx]);
-  $('previousTrackBtn').disabled = !hasTrack || (playbackMode !== 'shuffle' && position <= 0 && player.currentTime <= 3);
-  $('nextTrackBtn').disabled = !hasTrack || (playbackMode === 'sequential' && position >= queue.length - 1);
+  $('previousTrackBtn').disabled = !hasTrack || (repeatKind() !== 'repeat-all' && position <= 0 && player.currentTime <= 3);
+  $('nextTrackBtn').disabled = !hasTrack || (repeatKind() !== 'repeat-all' && position >= queue.length - 1);
   $('togglePlaybackBtn').disabled = !hasTrack;
   $('togglePlaybackBtn').textContent = player.paused ? '▶' : 'Ⅱ';
   $('togglePlaybackBtn').classList.toggle('is-playing', !player.paused);
@@ -933,10 +947,8 @@ function syncPlayerControls() {
   seek.disabled = !hasTrack || !Number.isFinite(player.duration) || player.duration <= 0;
   seek.max = Number.isFinite(player.duration) ? player.duration : 0;
   if (!seek.matches(':active')) seek.value = Number.isFinite(player.currentTime) ? player.currentTime : 0;
-  $('playbackModeBtn').textContent = PLAYBACK_MODE_LABELS[playbackMode];
-  $('playbackModeBtn').innerHTML = PLAYBACK_MODE_ICONS[playbackMode];
-  $('playbackModeBtn').title = ui(`当前：${PLAYBACK_MODE_LABELS[playbackMode]}，点击切换`);
-  $('playbackModeBtn').setAttribute('aria-label', ui(`当前：${PLAYBACK_MODE_LABELS[playbackMode]}，点击切换`));
+  showModeButton('shuffleBtn', PLAYBACK_MODE_ICONS.shuffle, isShuffling() ? '随机播放：开' : '随机播放：关', isShuffling());
+  showModeButton('repeatBtn', PLAYBACK_MODE_ICONS[repeatKind()], PLAYBACK_REPEAT_LABELS[repeatKind()], !!repeatKind());
   $('miniPlayBtn').textContent = player.paused ? '▶' : 'Ⅱ';
   $('miniPlayBtn').setAttribute('aria-label', ui(player.paused ? '播放' : '暂停'));
   syncAndroidMediaSession();
@@ -1098,8 +1110,9 @@ function nextLocalTrack() {
   if (!queue.length || position < 0) return;
   if (position + 1 < queue.length) {
     playLocalTrack(localTracks.indexOf(queue[position + 1]), true);
-  } else if (playbackMode === 'repeat-all') {
-    playLocalTrack(localTracks.indexOf(queue[0]), true);
+  } else if (repeatKind() === 'repeat-all') {
+    if (isShuffling()) startNewRound(currentTrack);
+    playLocalTrack(localTracks.indexOf(getPlaybackOrder()[0]), true);
   }
 }
 
@@ -1109,7 +1122,7 @@ function previousLocalTrack() {
   const queue = getPlaybackOrder();
   const position = queue.indexOf(localTracks[currentTrackIdx]);
   if (position > 0) playLocalTrack(localTracks.indexOf(queue[position - 1]), true);
-  else if (playbackMode === 'repeat-all' && queue.length) playLocalTrack(localTracks.indexOf(queue[queue.length - 1]), true);
+  else if (repeatKind() === 'repeat-all' && queue.length) playLocalTrack(localTracks.indexOf(queue[queue.length - 1]), true);
 }
 
 function renderQueue() {
@@ -1182,7 +1195,7 @@ function startPlayAll(order) {
 
 function getPlaybackOrder() {
   const queue = playbackQueue.length ? playbackQueue : localTracks;
-  if (playbackMode !== 'shuffle') return queue;
+  if (!isShuffling()) return queue;
   playbackOrder = playbackOrder.filter(track => queue.includes(track));
   const missing = queue.filter(track => !playbackOrder.includes(track));
   playbackOrder.push(...missing);
@@ -1191,7 +1204,7 @@ function getPlaybackOrder() {
 
 function updatePlaybackOrder(firstTrack = null) {
   const queue = playbackQueue.length ? playbackQueue : localTracks;
-  if (playbackMode !== 'shuffle') {
+  if (!isShuffling()) {
     playbackOrder = queue.slice();
     return;
   }
@@ -1199,6 +1212,12 @@ function updatePlaybackOrder(firstTrack = null) {
   const remaining = queue.filter(track => track !== first);
   shuffleTracks(remaining);
   playbackOrder = first ? [first, ...remaining] : remaining;
+}
+
+/** Every song was played once: shuffle again, but not so that the last song follows itself. */
+function startNewRound(lastTrack) {
+  const others = (playbackQueue.length ? playbackQueue : localTracks).filter(track => track !== lastTrack);
+  updatePlaybackOrder(others[Math.floor(Math.random() * others.length)] || lastTrack);
 }
 
 function shuffleTracks(tracks) {
@@ -1358,14 +1377,20 @@ function clearQueue() {
   persistAndroidPlayback(true);
 }
 
-$('playbackModeBtn').addEventListener('click', () => {
-  playbackMode = PLAYBACK_MODES[(PLAYBACK_MODES.indexOf(playbackMode) + 1) % PLAYBACK_MODES.length];
-  updatePlaybackOrder(localTracks[currentTrackIdx] || playbackQueue[0]);
+function changePlaybackMode(shuffle, repeat) {
+  const reorder = shuffle !== isShuffling();
+  playbackMode = [shuffle && 'shuffle', repeat].filter(Boolean).join('+') || 'sequential';
+  // Only for the shuffle button: changing the repeat must not start the shuffled round again.
+  if (reorder) updatePlaybackOrder(localTracks[currentTrackIdx] || playbackQueue[0]);
   syncPlayerControls();
   persistAndroidPlayback(true);
   // The native player picks the next song by itself, and its next report would undo a mode it never heard of.
   syncAndroidMediaSession(true);
-});
+}
+const toggleShuffle = () => changePlaybackMode(!isShuffling(), repeatKind());
+const toggleRepeat = () => changePlaybackMode(isShuffling(), PLAYBACK_REPEATS[(PLAYBACK_REPEATS.indexOf(repeatKind()) + 1) % PLAYBACK_REPEATS.length]);
+$('shuffleBtn').addEventListener('click', toggleShuffle);
+$('repeatBtn').addEventListener('click', toggleRepeat);
 $('playerSongViewBtn').addEventListener('click', () => setPlayerContentView('song'));
 $('playerLyricsViewBtn').addEventListener('click', () => setPlayerContentView('lyrics'));
 $('playerCollapseBtn').addEventListener('click', () => showAndroidLocalTab('library'));
@@ -1438,13 +1463,8 @@ window.onAndroidMediaCommand = (command, position) => {
   else if (command === 'next') nextLocalTrack();
   else if (command === 'previous') previousLocalTrack();
   else if (command === 'seek_to' && Number.isFinite(position) && position >= 0) player.currentTime = position / 1000;
-  else if (command === 'toggle_mode') {
-    playbackMode = PLAYBACK_MODES[(PLAYBACK_MODES.indexOf(playbackMode) + 1) % PLAYBACK_MODES.length];
-    updatePlaybackOrder();
-    syncPlayerControls();
-    persistAndroidPlayback(true);
-    syncAndroidMediaSession(true);
-  }
+  else if (command === 'toggle_shuffle') toggleShuffle();
+  else if (command === 'toggle_repeat') toggleRepeat();
 };
 
 function renderLocalLyrics(lrcText) {
@@ -1486,7 +1506,7 @@ $('localAudioPlayer').addEventListener('timeupdate', () => {
 
 // 自动顺序播放下一首
 $('localAudioPlayer').addEventListener('ended', () => {
-  if (playbackMode === 'repeat-one') {
+  if (repeatKind() === 'repeat-one') {
     $('localAudioPlayer').currentTime = 0;
     $('localAudioPlayer').play().catch(() => syncPlayerControls());
   } else nextLocalTrack();

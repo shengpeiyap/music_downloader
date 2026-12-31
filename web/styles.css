@@ -124,7 +124,10 @@ img[src$="default_song_img.png"]{background:#f3f6f1;padding:12px}
 .floating-lyrics-bar[hidden]{display:none}
 .floating-lyrics-bar button{margin:0;padding:8px 14px;border:1px solid #37433a;background:#29332c;color:var(--text);font-size:13px}
 .floating-lyrics-bar button.active{border-color:var(--green);color:var(--green)}
-.playback-mode-button{background:transparent!important;color:var(--green)!important;font-size:12px!important;width:auto!important;border-radius:8px!important;padding:8px 10px!important}
+.playback-mode-button{position:relative;display:grid;place-items:center;background:transparent!important;color:var(--muted)!important}
+.playback-mode-button.is-on{color:var(--green)!important}
+/* Not only a colour: the dot also tells on from off. */
+.playback-mode-button.is-on::after{content:'';position:absolute;bottom:2px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
 .playback-mode-button svg{display:block;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .android-mini-player{display:none}
 .queue-backdrop{position:fixed;inset:0;background:#0009;z-index:70;display:flex;align-items:flex-end}

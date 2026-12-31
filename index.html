@@ -354,10 +354,11 @@
         <div class="player-controls">
           <audio id="localAudioPlayer" preload="metadata" style="display:none"></audio>
           <div class="player-control-buttons">
-            <button id="playbackModeBtn" class="playback-mode-button" type="button" title="切换播放模式">顺序播放</button>
+            <button id="shuffleBtn" class="playback-mode-button" type="button" aria-label="随机播放：关"></button>
             <button id="previousTrackBtn" type="button" aria-label="上一首" title="上一首" disabled>⏮</button>
             <button id="togglePlaybackBtn" class="play-toggle" type="button" aria-label="播放" title="播放" disabled>▶</button>
             <button id="nextTrackBtn" type="button" aria-label="下一首" title="下一首" disabled>⏭</button>
+            <button id="repeatBtn" class="playback-mode-button" type="button" aria-label="循环：关"></button>
             <button id="openQueueBtn" type="button" aria-label="播放队列" title="播放队列">☷</button>
           </div>
           <div class="player-timeline">

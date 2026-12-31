@@ -8,7 +8,7 @@ function createNativePlayer(element, bridge, page) {
   const webCall = (name, ...args) => HTMLMediaElement.prototype[name].apply(element, args);
   const SETTLE_MS = 1000;
   let active = false, uri = '', paused = true, position = 0, since = 0, duration = 0;
-  let expected = null, sentQueue = '', sentAt = 0;
+  let expected = null, sentQueue = '', sentAt = 0, round = 0;
 
   const currentTime = () => {
     const seconds = paused ? position : position + Math.max(0, Date.now() - since) / 1000;
@@ -50,7 +50,7 @@ function createNativePlayer(element, bridge, page) {
     uri = song; duration = 0;
   }
 
-  /** Reports of the player: {uri, position, duration, playing, mode, time}. */
+  /** Reports of the player: {uri, position, duration, playing, mode, round, time}. */
   function report(state) {
     if (!active) return;
     if (expected) {
@@ -62,7 +62,10 @@ function createNativePlayer(element, bridge, page) {
     uri = state.uri; duration = state.duration || 0; paused = !state.playing;
     position = state.position || 0; since = state.time || Date.now();
     // First the mode: showing another song sends the page's queue, and with it the page's mode.
-    if (state.mode !== page.mode() && Date.now() - sentAt > SETTLE_MS) page.setMode(state.mode);
+    if (state.mode !== page.mode() && Date.now() - sentAt > SETTLE_MS) page.setMode(state.mode, uri);
+    // It has shuffled for another round; in the page's old order the song may be near the end.
+    else if (state.round > round) page.newRound(uri);
+    round = state.round || 0;
     if (changed) page.showSong(uri);
     fire('durationchange');
     if (paused !== wasPaused) fire(paused ? 'pause' : 'play');
@@ -89,7 +92,7 @@ function createNativePlayer(element, bridge, page) {
     restore(song, state) {
       enter(song);
       position = Number(state.position) || 0; since = state.time || Date.now();
-      duration = Number(state.duration) || 0; paused = !state.playing;
+      duration = Number(state.duration) || 0; paused = !state.playing; round = state.round || 0;
       fire('durationchange', 'timeupdate', ...(paused ? [] : ['play']));
     },
     /** Keep the player's queue in step with the page's; it needs it once the page is closed. */
@@ -117,19 +120,22 @@ const nativePlayer = window.AndroidMusic && AndroidMusic.nativePlaybackEnabled &
   ? createNativePlayer($('localAudioPlayer'), AndroidMusic, {
     queue() {
       const order = getPlaybackOrder().filter(track => track.contentUri);
+      const places = new Map((playbackQueue.length ? playbackQueue : localTracks).map((track, place) => [track, place]));
       return {
         index: order.indexOf(localTracks[currentTrackIdx]), mode: playbackMode,
-        tracks: order.map(track => ({uri: track.contentUri, title: track.title, artist: track.artist, album: track.album}))
+        // place: where the song is in the list itself, for when shuffle is switched off in the notification.
+        tracks: order.map(track => ({uri: track.contentUri, title: track.title, artist: track.artist, album: track.album, place: places.get(track)}))
       };
     },
     mode: () => playbackMode,
-    setMode(mode) {
+    setMode(mode, uri) {
       if (!PLAYBACK_MODES.includes(mode)) return;
       playbackMode = mode;
-      updatePlaybackOrder(localTracks[currentTrackIdx]);
+      updatePlaybackOrder(localTracks.find(track => track.contentUri === uri));
       syncPlayerControls();
       persistAndroidPlayback(true);
     },
+    newRound: uri => updatePlaybackOrder(localTracks.find(track => track.contentUri === uri)),
     showSong(uri) {
       const idx = localTracks.findIndex(track => track.contentUri === uri);
       if (idx >= 0) playLocalTrack(idx, true, true);
