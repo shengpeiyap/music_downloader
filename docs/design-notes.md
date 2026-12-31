@@ -41,6 +41,23 @@
 - **`ListingManager` 允许多个任务同时存在**，因为读列表是只读的，不像下载那样抢网络和磁盘。
 - **`spotdl.exe` 缺语言文件。** 漏掉 `--collect-all ytmusicapi` 时，`save` 会报 `No translation file found for domain: 'base'` 并崩溃，`--version` 却正常，所以一直没被发现。
 
+## 便携版的下载工具
+
+2026-12-31 在模拟的“新电脑”里实测便携版（没有 FFmpeg，路径带空格和中文，系统代码页是 cp1252），发现几个平时看不到的问题：
+
+- **没装 FFmpeg 就完全不能下载。** 包里有 FFmpeg，但文件名是 `ffmpeg-win-x86_64-v….exe`，把它的文件夹加进 PATH 没有用。yt-dlp 要给 `--ffmpeg-location`，SpotDL 要给 `--ffmpeg`。
+- **SpotDL 下载成功却报失败。** PyInstaller 程序不理会 `PYTHONUTF8` / `PYTHONIOENCODING`，打印日文歌名时抛 `UnicodeEncodeError`，以错误码结束。启动器自己把输出改成 UTF-8。
+- **Spotify 列表读不出来。** `curl_cffi` 用系统代码页编码证书的路径，路径里有代码页没有的字就会失败。启动器改用 8.3 短路径；磁盘关掉了短路径时仍会失败。
+- **查歌太慢。** 单文件的 `yt-dlp.exe` 每次启动约 5 秒，改成文件夹后约 1 秒。MusicBrainz 经常回 503，`musicbrainzngs` 默认重试 8 次、间隔越来越长，实测等了 61 秒；现在最多试 4 次，共等 6 秒。逐个找专辑封面限 8 秒。
+
+## Spotify 单曲链接的歌手和专辑
+
+2026-12-31 发现贴 YOASOBI《アイドル》的链接，下载的歌却写成别人的名字。Spotify 的 oEmbed 不给歌手，嵌入页的 `<meta>` 标签也没有了，程序就只按歌名查 MusicBrainz，拿到同名的另一首歌。
+
+- 现在以歌曲页 `open.spotify.com/track/<id>` 的 `<meta>` 标签为准，歌手、专辑、年份、曲目号和 640 px 封面都有。**请求时不能冒充浏览器**：用浏览器的 User-Agent 只会拿到没有这些标签的空页面。
+- 信息齐全时不再查 MusicBrainz：它按歌名搜，常常挑中合辑，把合辑的名字和封面写上去。
+- 歌曲页读不到时退回 oEmbed 和嵌入页的 `__NEXT_DATA__`。仍不知道歌手就保留“未知艺人”，不要只凭歌名猜。
+
 ## yt-dlp 与 YouTube 403
 
 YouTube 会不定期更换播放器。旧版 yt-dlp（及配套的 `yt-dlp-ejs`）解不开新验证时，下载会时好时坏地报 403，装了 Deno 也会出现同样的警告。`yt-dlp[default]` 里的 `[default]` 会带上版本匹配的 `yt-dlp-ejs`，所以提高下限就够了。

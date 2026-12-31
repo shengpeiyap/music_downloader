@@ -1,6 +1,11 @@
 """Desktop metadata lookup adapters for MusicBrainz, Spotify, and yt-dlp."""
 from __future__ import annotations
 
+import time
+
+
+COVER_SEARCH_SECONDS = 8  # A popular song has dozens of releases, and most have no cover.
+
 
 class MetadataService:
     """Run metadata lookups against the compatibility app's shared dependencies."""
@@ -69,7 +74,7 @@ class MetadataService:
         s = self.services
         meta = {"title": "", "artist": "", "album": "", "year": "", "thumbnail": None}
         try:
-            cmd = s.find_executable("yt-dlp") + ["--dump-json", "--no-playlist", url]
+            cmd = s.find_executable("yt-dlp") + s.get_ytdlp_js_runtime_args() + ["--dump-json", "--no-playlist", url]
             proc = s.subprocess.run(
                 cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                 env=s.get_env_with_utf8(), shell=False, timeout=45,
@@ -186,6 +191,33 @@ class MetadataService:
             print(f"[MusicDesk] Spotify oEmbed 解析提示: {exc}")
         return meta
 
+    def fetch_spotify_track_page(self, track_id: str) -> dict:
+        """Read a song's own page: the only public one that also names the album.
+
+        Spotify describes the song in <meta> tags for programs that make link previews. A browser's
+        User-Agent gets an empty page that fills itself in later, so do not pretend to be one here.
+        """
+        s = self.services
+        meta = {"title": "", "artist": "", "album": "", "year": "", "track_num": "", "thumbnail": None}
+        try:
+            request = s.urllib.request.Request(f"https://open.spotify.com/track/{track_id}", headers={"User-Agent": "MusicDesk/1.0"})
+            with s.urllib.request.urlopen(request, timeout=8) as response:
+                page = response.read().decode("utf-8", errors="ignore")
+            tags = {}
+            for name, content in s.re.findall(r'<meta (?:property|name)="([^"]+)" content="([^"]*)"', page):
+                tags.setdefault(name, s.html_module.unescape(content).strip())
+            meta["title"] = tags.get("og:title", "")
+            # "Artist · Album · Song · 1987"; an album name may contain the separator itself.
+            parts = tags.get("og:description", "").split(" · ")
+            if len(parts) >= 4 and s.re.fullmatch(r"\d{4}", parts[-1]):
+                meta["artist"], meta["album"], meta["year"] = parts[0], " · ".join(parts[1:-2]), parts[-1]
+            meta["artist"] = tags.get("music:musician_description") or meta["artist"]
+            meta["track_num"] = tags.get("music:album:track", "")
+            meta["thumbnail"] = tags.get("og:image") or None
+        except Exception as exc:
+            print(f"[MusicDesk] Spotify 歌曲页解析提示: {exc}")
+        return meta
+
     def fetch_spotify_embed_html(self, track_id: str) -> dict:
         s = self.services
         meta = {"title": "", "artist": "", "thumbnail": None}
@@ -204,6 +236,11 @@ class MetadataService:
                 if title_m: meta["title"] = s.html_module.unescape(title_m.group(1)).strip()
                 if artist_m: meta["artist"] = s.html_module.unescape(artist_m.group(1)).strip()
                 if img_m: meta["thumbnail"] = img_m.group(1).strip()
+                data_m = s.re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, s.re.S)
+                if data_m:  # where the page keeps them now
+                    song = s.json.loads(data_m.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
+                    meta["title"] = meta["title"] or str(song.get("title") or "").strip()
+                    meta["artist"] = meta["artist"] or str(song["artists"][0]["name"]).strip()
         except Exception:
             pass
         return meta
@@ -245,7 +282,10 @@ class MetadataService:
 
             candidate_releases = sorted(album_releases, key=lambda r: r["year"] or "9999") + \
                                  sorted(single_releases, key=lambda r: r["year"] or "9999")
+            give_up_at = time.monotonic() + COVER_SEARCH_SECONDS
             for rel in candidate_releases:
+                if time.monotonic() > give_up_at:
+                    break
                 rel_id, album_name, year = rel["id"], rel["title"], rel["year"]
                 cover_url = None
                 try:
@@ -273,10 +313,14 @@ class MetadataService:
         link = s.parse_share_url(raw_url)
         title, artist, album, year, track_num, thumbnail = "未知标题", "未知艺人", "", "", "", None
         if link["provider"] == "spotify":
-            oembed_data = s.fetch_spotify_oembed(link["url"])
-            if oembed_data.get("title"): title = oembed_data["title"]
-            if oembed_data.get("artist"): artist = oembed_data["artist"]
-            if oembed_data.get("thumbnail"): thumbnail = oembed_data["thumbnail"]
+            song = s.fetch_spotify_track_page(link["id"])
+            title, artist, thumbnail = song.get("title") or title, song.get("artist") or artist, song.get("thumbnail")
+            album, year, track_num = song.get("album") or "", song.get("year") or "", song.get("track_num") or ""
+            if title == "未知标题" or not thumbnail:
+                oembed_data = s.fetch_spotify_oembed(link["url"])
+                if title == "未知标题" and oembed_data.get("title"): title = oembed_data["title"]
+                if artist == "未知艺人" and oembed_data.get("artist"): artist = oembed_data["artist"]
+                if not thumbnail: thumbnail = oembed_data.get("thumbnail")
             if title == "未知标题" or artist == "未知艺人":
                 embed_data = s.fetch_spotify_embed_html(link["id"])
                 if title == "未知标题" and embed_data.get("title"): title = embed_data["title"]
@@ -300,7 +344,10 @@ class MetadataService:
                 except Exception:
                     pass
         artist = s.re.sub(r"\s*-\s*Topic$", "", artist, flags=s.re.IGNORECASE).strip()
-        if title and title != "未知标题":
+        # Spotify's own answer is complete, and exact: a search by name often picks a compilation. Without
+        # the singer such a search returns any song of that title, and would tag this one as somebody else's.
+        ask_catalog = link["provider"] != "spotify" or (artist != "未知艺人" and not (album and thumbnail))
+        if ask_catalog and title and title != "未知标题":
             mb_meta = s.lookup_musicbrainz_metadata(title, artist, known_album=album)
             if mb_meta.get("artist") and (artist == "未知艺人" or artist == title): artist = mb_meta["artist"]
             if mb_meta.get("album"): album = mb_meta["album"]

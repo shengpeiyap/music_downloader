@@ -227,7 +227,9 @@ class DownloadsService:
     def find_executable(self, name: str) -> list[str]:
         python_exe = self.services.Path(self.services.sys.executable)
         exe_name = f'{name}.exe' if self.services.os.name == 'nt' else name
-        local_path = python_exe.parent / exe_name
+        # The portable build keeps each tool in a folder of its own; a single file would unpack itself
+        # on every start, which takes about five seconds.
+        local_paths = (python_exe.parent / name / exe_name, python_exe.parent / exe_name)
         module_name = {'yt-dlp': 'yt_dlp', 'spotdl': 'spotdl'}.get(name)
         if module_name and (not getattr(self.services.sys, 'frozen', False)):
             try:
@@ -235,8 +237,9 @@ class DownloadsService:
                     return [self.services.sys.executable, '-m', module_name]
             except (ImportError, ValueError):
                 pass
-        if local_path.exists():
-            return [str(local_path)]
+        for local_path in local_paths:
+            if local_path.exists():
+                return [str(local_path)]
         which_path = self.services.shutil.which(name)
         if which_path:
             return [which_path]
@@ -253,6 +256,11 @@ class DownloadsService:
             if runtime_path:
                 return ['--js-runtimes', f'{runtime}:{runtime_path}']
         return []
+
+    def ffmpeg_args(self, option: str) -> list[str]:
+        """Name the bundled FFmpeg: its file is not called ffmpeg.exe, so the tools do not find it on PATH."""
+        ffmpeg = self.services.find_ffmpeg_exe()
+        return [option, ffmpeg] if ffmpeg else []
 
     def log_downloader_failure(self, engine: str, proc: subprocess.CompletedProcess[str]) -> None:
         """Expose a short actionable error in the server console without dumping huge logs."""
@@ -297,7 +305,7 @@ class DownloadsService:
                 search_query = 'music'
             target_url = (duration and self.find_youtube_match(search_query, clean_title, duration)) or f'ytsearch1:{search_query}'
             print(f'[yt-dlp 引擎] 检索关键词: {search_query}')
-        cmd = self.services.find_executable('yt-dlp') + self.services.get_ytdlp_js_runtime_args() + ['-x', '--audio-format', 'mp3', '--no-playlist', '--print', 'after_move:filepath', '--print', 'webpage_url', '--print-to-file', 'after_move:%(.{title,channel,uploader})j', str(base_dir / SOURCE_INFO_NAME), '-o', str(base_dir / 'ytdlp_%(id)s.%(ext)s'), '--', target_url]
+        cmd = self.services.find_executable('yt-dlp') + self.services.get_ytdlp_js_runtime_args() + self.ffmpeg_args('--ffmpeg-location') + ['-x', '--audio-format', 'mp3', '--no-playlist', '--print', 'after_move:filepath', '--print', 'webpage_url', '--print-to-file', 'after_move:%(.{title,channel,uploader})j', str(base_dir / SOURCE_INFO_NAME), '-o', str(base_dir / 'ytdlp_%(id)s.%(ext)s'), '--', target_url]
         print(f'[MusicDesk 调度] 尝试 [yt-dlp] 抓取音频...')
         self.services.sys.stdout.flush()
         proc = self.services.subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=300)
@@ -334,7 +342,7 @@ class DownloadsService:
     def fetch_with_spotdl(self, url: str, base_dir: Path) -> tuple[Path | None, str]:
         print(f'[MusicDesk 调度] 尝试 [spotdl] 下载...')
         self.services.sys.stdout.flush()
-        cmd = self.services.find_executable('spotdl') + ['download', url.strip()]
+        cmd = self.services.find_executable('spotdl') + ['download', url.strip()] + self.ffmpeg_args('--ffmpeg')
         proc = self.services.subprocess.run(cmd, cwd=str(base_dir), capture_output=True, text=True, encoding='utf-8', errors='replace', env=self.services.get_env_with_utf8(), shell=False, timeout=300)
         if proc.returncode == 0:
             mp3_files = list(base_dir.glob('*.mp3'))
