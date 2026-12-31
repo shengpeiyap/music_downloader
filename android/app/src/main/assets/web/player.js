@@ -10,6 +10,8 @@ let parsedLyrics = [];
 let localTracks = []; // [{file, title, artist, album, cover, lrc}, ...]
 let currentTrackIdx = -1;
 let playbackQueue = [];
+// An empty queue otherwise means that nothing was chosen yet, and then the whole library counts as the queue.
+let queueCleared = false;
 let playbackOrder = [];
 let displayedTrackIndices = [];
 let parsedLocalLyrics = [];
@@ -120,7 +122,7 @@ function persistAndroidPlayback(force = false) {
   lastSavedPlaybackBucket = bucket;
   const state = {
     uri: track ? localTrackKey(track) : '', position: seconds, wasPlaying: !!track && !player.paused,
-    queue: playbackQueue.map(localTrackKey),
+    queue: playbackQueue.map(localTrackKey), queueCleared,
     desktopFiles: localTracks.map(item => item.desktopPath).filter(Boolean),
     view: androidView, contentView: androidContentView, category: libraryCategory,
     group: libraryGroup, search: $('searchLocal').value, mode: playbackMode
@@ -152,6 +154,7 @@ function tryRestoreSavedPlayback() {
   playbackQueue = Array.isArray(state.queue)
     ? restoredQueue
     : displayedTrackIndices.map(index => localTracks[index]).filter(Boolean);
+  queueCleared = !!state.queueCleared && !playbackQueue.length && idx < 0;
   if (idx >= 0 && !playbackQueue.includes(localTracks[idx])) playbackQueue.unshift(localTracks[idx]);
   updatePlaybackOrder(idx >= 0 ? localTracks[idx] : playbackQueue[0]);
   pendingSavedPlayback = null;
@@ -841,6 +844,7 @@ $('searchLocal').addEventListener('input', (e) => { renderLocalPlaylist(e.target
 // alreadyPlaying: the Android player moved on by itself, the page only has to show the song.
 function playLocalTrack(idx, keepQueue = false, alreadyPlaying = false) {
   if (idx < 0 || idx >= localTracks.length) return;
+  queueCleared = false;
   if (!playbackQueue.includes(localTracks[idx])) {
     const visible = displayedTrackIndices.map(index => localTracks[index]).filter(Boolean);
     playbackQueue = visible.includes(localTracks[idx]) ? visible : [localTracks[idx]];
@@ -1160,7 +1164,7 @@ function previousLocalTrack() {
 }
 
 function renderQueue() {
-  const queue = playbackQueue.length ? playbackQueue : localTracks;
+  const queue = shownQueue();
   $('queueTitle').textContent = `播放列表（${queue.length} 首）`;
   $('queueList').innerHTML = queue.map(track => {
     const idx = localTracks.indexOf(track);
@@ -1245,8 +1249,10 @@ function startPlayAll(order) {
   playLocalTrack(localTracks.indexOf(playbackQueue[0]), true);
 }
 
+function shownQueue() { return playbackQueue.length || queueCleared ? playbackQueue : localTracks; }
+
 function getPlaybackOrder() {
-  const queue = playbackQueue.length ? playbackQueue : localTracks;
+  const queue = shownQueue();
   if (!isShuffling()) return queue;
   playbackOrder = playbackOrder.filter(track => queue.includes(track));
   const missing = queue.filter(track => !playbackOrder.includes(track));
@@ -1255,7 +1261,7 @@ function getPlaybackOrder() {
 }
 
 function updatePlaybackOrder(firstTrack = null) {
-  const queue = playbackQueue.length ? playbackQueue : localTracks;
+  const queue = shownQueue();
   if (!isShuffling()) {
     playbackOrder = queue.slice();
     return;
@@ -1268,7 +1274,7 @@ function updatePlaybackOrder(firstTrack = null) {
 
 /** Every song was played once: shuffle again, but not so that the last song follows itself. */
 function startNewRound(lastTrack) {
-  const others = (playbackQueue.length ? playbackQueue : localTracks).filter(track => track !== lastTrack);
+  const others = shownQueue().filter(track => track !== lastTrack);
   updatePlaybackOrder(others[Math.floor(Math.random() * others.length)] || lastTrack);
 }
 
@@ -1407,7 +1413,31 @@ function finishPlayAllTouch() {
 playAllSheet.addEventListener('touchend', finishPlayAllTouch, {passive: true});
 playAllSheet.addEventListener('touchcancel', finishPlayAllTouch, {passive: true});
 
+/** Empties the queue and stops the music. The library stays. */
 function clearQueue() {
+  const player = $('localAudioPlayer'), track = localTracks[currentTrackIdx];
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  if (track && track.objectUrl) { URL.revokeObjectURL(track.objectUrl); track.objectUrl = null; }
+  if (track && track.contentUri && track.androidCachedUrl && window.AndroidMusic) {
+    AndroidMusic.releaseAudio(track.contentUri);
+    track.androidCachedUrl = null;
+  }
+  playbackQueue = [];
+  playbackOrder = [];
+  queueCleared = true;
+  $('androidScopeNote').style.display = 'none';  // the song may still have been loading
+  showNoTrack();
+  renderLocalPlaylist($('searchLocal').value);
+  renderQueue();
+  updateMiniPlayer();
+  syncPlayerControls();
+  closeQueue();
+  persistAndroidPlayback(true);
+}
+
+function clearLibrary() {
   $('localAudioPlayer').pause();
   localTracks.forEach(track => {
     if (track.objectUrl) URL.revokeObjectURL(track.objectUrl);
@@ -1478,6 +1508,8 @@ $('clearQueueBtn').addEventListener('click', () => {
   if (document.body.classList.contains('desktop-app')) {
     if (!localTracks.length || !window.confirm(ui('清空曲库？电脑上的文件不会删除。'))) return;
     if (window.indexedDB) clearSavedFileHandles().catch(() => {});  // or a browser brings them all back
+    clearLibrary();
+    return;
   }
   clearQueue();
 });

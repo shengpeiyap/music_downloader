@@ -754,7 +754,7 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn('wasPlaying: !!track && !player.paused', persistence)
         self.assertIn('function renderQueue()', page)
         queue_renderer = page.split('function renderQueue()', 1)[1].split('function openPlayAllChoice()', 1)[0]
-        self.assertIn('const queue = playbackQueue.length ? playbackQueue : localTracks;', queue_renderer)
+        self.assertIn('const queue = shownQueue();', queue_renderer)
         self.assertIn('// Initialize the playback mode control immediately on every platform', page)
         # The playback-mode control is initialized at the end of player.js before the equalizer.
         player_script = Path("web/player.js").read_text(encoding="utf-8")

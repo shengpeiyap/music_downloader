@@ -120,7 +120,7 @@ const nativePlayer = window.AndroidMusic && AndroidMusic.nativePlaybackEnabled &
   ? createNativePlayer($('localAudioPlayer'), AndroidMusic, {
     queue() {
       const order = getPlaybackOrder().filter(track => track.contentUri);
-      const places = new Map((playbackQueue.length ? playbackQueue : localTracks).map((track, place) => [track, place]));
+      const places = new Map(shownQueue().map((track, place) => [track, place]));
       return {
         index: order.indexOf(localTracks[currentTrackIdx]), mode: playbackMode,
         // place: where the song is in the list itself, for when shuffle is switched off in the notification.
