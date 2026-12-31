@@ -200,7 +200,7 @@
               <summary><span class="acc-title">歌词</span><span class="acc-value" id="lyricsSummary">未填写</span></summary>
               <div class="acc-body"><div style="margin-bottom:12px">
               <label for="tagLyrics" class="sr-only">歌词内容</label>
-              <select id="tagLyricsFormat" aria-label="歌词来源格式" style="margin-bottom:8px"><option value="auto">自动识别</option><option value="lrc">标准 LRC</option><option value="enhanced-lrc">增强 LRC（逐词时间）</option><option value="plain">纯文本</option><option value="srt">SRT 字幕</option><option value="vtt">WebVTT 字幕</option></select>
+              <select id="tagLyricsFormat" class="ui-text" aria-label="歌词来源格式" style="margin-bottom:8px"><option value="auto">自动识别</option><option value="lrc">标准 LRC</option><option value="enhanced-lrc">增强 LRC（逐词时间）</option><option value="plain">纯文本</option><option value="srt">SRT 字幕</option><option value="vtt">WebVTT 字幕</option></select>
               <button id="aiLyricsBtn" type="button" hidden style="margin-bottom:8px">AI 生成歌词（实验性）</button>
               <small id="aiLyricsHint" class="hint" hidden></small>
               <textarea id="tagLyrics" placeholder="可以粘贴 LRC 格式或纯文本歌词..."></textarea>
@@ -383,7 +383,7 @@
           </div>
           <div id="sleepTimerBar" class="sleep-timer-bar" hidden>
             <label for="sleepTimerSelect">睡眠计时</label>
-            <select id="sleepTimerSelect">
+            <select id="sleepTimerSelect" class="ui-text">
               <option value="0">不计时</option>
               <option value="15">15 分钟后停止</option>
               <option value="30">30 分钟后停止</option>
@@ -424,10 +424,10 @@
       <h2>悬浮歌词</h2>
       <div class="settings-row"><label for="floatingLyricsToggle">在其他窗口上面显示歌词</label><input id="floatingLyricsToggle" class="switch" type="checkbox" role="switch"></div>
       <div class="settings-row"><label for="floatingLyricsMode">显示内容</label>
-        <select id="floatingLyricsMode" class="language-select"><option value="translation">当前句和翻译</option><option value="next">当前句和下一句</option><option value="single">只有当前句</option></select></div>
+        <select id="floatingLyricsMode" class="language-select ui-text"><option value="translation">当前句和翻译</option><option value="next">当前句和下一句</option><option value="single">只有当前句</option></select></div>
       <div class="settings-row"><label for="floatingLyricsSize">字号</label><input id="floatingLyricsSize" type="range" min="20" max="48"></div>
       <div class="settings-row"><label for="floatingLyricsColor">文字颜色</label>
-        <select id="floatingLyricsColor" class="language-select"><option value="#b8f36b">绿色</option><option value="#ffffff">白色</option><option value="#ffd666">黄色</option><option value="#8fd3ff">蓝色</option></select></div>
+        <select id="floatingLyricsColor" class="language-select ui-text"><option value="#b8f36b">绿色</option><option value="#ffffff">白色</option><option value="#ffd666">黄色</option><option value="#8fd3ff">蓝色</option></select></div>
       <div class="settings-row"><label for="floatingLyricsBack">底色深浅</label><input id="floatingLyricsBack" type="range" min="0" max="90"></div>
       <p class="settings-about">拖动歌词可以移动，点一下会出现按钮。锁定后点击会穿过歌词，要在播放器里解锁。暂停时自动隐藏。</p>
       <p id="floatingLyricsStatus" class="status ui-text" aria-live="polite"></p>
@@ -436,7 +436,7 @@
       <h2>音效</h2>
       <div class="settings-row"><label for="eqEnabled">启用均衡器（音乐播放器）</label><input id="eqEnabled" class="switch" type="checkbox" role="switch"></div>
       <div class="settings-row"><label for="eqPreset">预设</label>
-        <select id="eqPreset" class="language-select"><option value="flat">原声</option><option value="bass">低音增强</option><option value="vocal">人声突出</option><option value="treble">高音增强</option><option value="soft">柔和</option><option value="custom">自定义</option></select></div>
+        <select id="eqPreset" class="language-select ui-text"><option value="flat">原声</option><option value="bass">低音增强</option><option value="vocal">人声突出</option><option value="treble">高音增强</option><option value="soft">柔和</option><option value="custom">自定义</option></select></div>
       <div id="eqBands" class="eq-bands"></div>
       <p class="settings-about" id="eqNote">只对播放器里的歌曲生效；调节后立即听到效果。</p>
     </section>

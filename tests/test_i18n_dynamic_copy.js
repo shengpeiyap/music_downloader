@@ -77,5 +77,20 @@ for (const sample of samples) {
   const out = t(sample);
   assert.ok(!cjk.test(out), `still Chinese: ${sample} -> ${out}`);
 }
+// The page translator skips menus, because a menu can hold the user's own text. One with our words
+// needs the ui-text class, or it stays Chinese in English mode.
+const page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+let menus = 0;
+for (const [, attributes, content] of page.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
+  const id = attributes.match(/id="([^"]+)"/)[1];
+  if (id === 'languageSelect' || /\bhidden\b/.test(attributes) || !cjk.test(content)) continue;
+  menus++;
+  assert.match(attributes, /class="[^"]*\bui-text\b/, `${id} is never translated`);
+  for (const [, option, text] of content.matchAll(/<option\b([^>]*)>([^<]*)/g)) {
+    assert.ok(!cjk.test(t(text)), `still Chinese: ${id}: ${text}`);
+    if (cjk.test(text)) assert.match(option, /value="/, `${id}: translating ${text} would change its value`);
+  }
+}
+assert.ok(menus >= 8, `only ${menus} menus found`);
 assert.equal(t('例如：3 或 3/12'), 'e.g. 3 or 3/12');
 console.log('dynamic i18n checks passed');
