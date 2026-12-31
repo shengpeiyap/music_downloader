@@ -19,7 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +40,8 @@ final class LibraryStore {
 
     private final Context context;
     private final LibraryIndex index = new LibraryIndex();
+    private final PhoneFolders phoneFolders = new PhoneFolders();
+    private boolean usesPhoneList;
     private boolean loaded;
 
     private LibraryStore(Context context) { this.context = context; }
@@ -61,6 +65,13 @@ final class LibraryStore {
             Set<String> saved = savedFolders();
             saved.add(tree.toString());
             preferences().edit().putStringSet(PREF_SAVED_FOLDERS, saved).apply();
+            load();
+            // Picking a folder by hand is a clear wish to see it, also when it was hidden before.
+            String path = PhoneFolders.pathOfDocument(tree.toString().replaceFirst("/tree/", "/document/"));
+            if (!path.isEmpty() && phoneFolders.hides(path)) {
+                phoneFolders.choose(Collections.singletonMap(path, true));
+                savePhoneFolders();
+            }
         }
     }
 
@@ -101,6 +112,7 @@ final class LibraryStore {
         try {
             List<String> prefixes = new ArrayList<>();
             for (String folder : savedFolders()) prefixes.add(prefix(Uri.parse(folder)));
+            if (usesPhoneList) prefixes.add(PhoneMusic.PREFIX);
             index.keepFolders(prefixes);
         } catch (RuntimeException unusualAddress) { /* rather show too much than lose songs */ }
         return toJson(index.visible());
@@ -109,7 +121,10 @@ final class LibraryStore {
     static final class Changes {
         final JSONArray songs;
         final JSONArray gone;
-        Changes(JSONArray songs, JSONArray gone) { this.songs = songs; this.gone = gone; }
+        /** Folders that appeared on the phone since the last time. */
+        final List<String> newFolders;
+        Changes(JSONArray songs, JSONArray gone) { this(songs, gone, Collections.emptyList()); }
+        Changes(JSONArray songs, JSONArray gone, List<String> newFolders) { this.songs = songs; this.gone = gone; this.newFolders = newFolders; }
     }
 
     /** Reads a folder again. Takes long, so never on the main thread. */
@@ -133,6 +148,90 @@ final class LibraryStore {
             return new Changes(toJson(index.visible(result.songs)), new JSONArray(result.gone));
         }
     }
+
+    // ---- The phone's own list of music ----
+
+    synchronized boolean usesPhoneList() { load(); return usesPhoneList; }
+
+    /** The folders with audio files and whether they are, or would be, in the library. Null when the list cannot be read. */
+    JSONArray phoneFolders() {
+        List<PhoneFolders.Audio> files = PhoneMusic.list(context);
+        if (files == null) return null;
+        synchronized (this) {
+            load();
+            Set<String> inLibrary = new HashSet<>();
+            for (LibraryIndex.Song song : index.visible()) if (!song.path.isEmpty()) inLibrary.add(PhoneFolders.key(PhoneFolders.folderOf(song.path)));
+            JSONArray folders = new JSONArray();
+            try {
+                for (PhoneFolders.Folder folder : PhoneFolders.group(files)) {
+                    // What is in the library already must not leave it because of a guess.
+                    boolean shown = usesPhoneList && phoneFolders.isChosen(folder.path) ? phoneFolders.shows(folder)
+                            : inLibrary.contains(PhoneFolders.key(folder.path)) || phoneFolders.shows(folder);
+                    folders.put(new JSONObject().put("path", folder.path).put("songs", folder.songs).put("shown", shown));
+                }
+            } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+            return folders;
+        }
+    }
+
+    /** Starts using the phone's list, or stops with null. Returns false when that could not be saved. */
+    synchronized boolean choosePhoneFolders(Map<String, Boolean> chosen) {
+        load();
+        boolean before = usesPhoneList;
+        Map<String, Boolean> choices = phoneFolders.choices();
+        usesPhoneList = chosen != null;
+        if (chosen != null) phoneFolders.choose(chosen);
+        boolean saved = savePhoneFolders();
+        if (!saved) {
+            usesPhoneList = before;
+            phoneFolders.replace(choices);
+        }
+        index.useFolders(usesPhoneList ? phoneFolders : null);
+        return saved;
+    }
+
+    /** Reads the phone's list again. {@code shown} are the songs the page has now. */
+    Changes scanPhone(Set<String> shown) {
+        List<PhoneFolders.Audio> files = usesPhoneList() ? PhoneMusic.list(context) : null;
+        synchronized (this) {
+            load();
+            List<String> newFolders = new ArrayList<>();
+            if (!usesPhoneList) index.removeFolder(PhoneMusic.PREFIX);
+            else if (files != null) {
+                Set<String> folders = new HashSet<>();
+                Map<String, Boolean> additions = new HashMap<>();
+                for (PhoneFolders.Folder folder : PhoneFolders.group(files)) {
+                    if (!phoneFolders.shows(folder)) continue;
+                    folders.add(PhoneFolders.key(folder.path));
+                    if (!phoneFolders.isChosen(folder.path)) additions.put(folder.path, true);
+                }
+                if (!additions.isEmpty()) {
+                    phoneFolders.choose(additions);
+                    savePhoneFolders();
+                    for (String path : additions.keySet()) newFolders.add(path.substring(path.indexOf(':') + 1));
+                }
+                index.remove(PhoneFolders.gone(index.inFolder(PhoneMusic.PREFIX).values(), files));
+                List<LibraryIndex.Song> songs = new ArrayList<>();
+                List<String> elsewhere = new ArrayList<>();
+                for (PhoneFolders.Audio file : files) {
+                    boolean wanted = folders.contains(PhoneFolders.key(PhoneFolders.folderOf(file.song.path)));
+                    if (wanted && songs.size() < LibraryScan.MAX_SONGS) songs.add(file.song);
+                    else elsewhere.add(file.song.uri);
+                }
+                index.remove(elsewhere);
+                index.add(songs);
+            }
+            saveIndex();
+            Set<String> now = index.visibleAddresses();
+            List<LibraryIndex.Song> added = index.visible();
+            added.removeIf(song -> shown.contains(song.uri));
+            JSONArray gone = new JSONArray();
+            for (String uri : shown) if (!now.contains(uri)) gone.put(uri);
+            return new Changes(toJson(added), gone, newFolders);
+        }
+    }
+
+    synchronized Set<String> visibleAddresses() { load(); return index.visibleAddresses(); }
 
     // ---- Hidden songs ----
 
@@ -165,9 +264,32 @@ final class LibraryStore {
 
     private AtomicFile hiddenFile() { return new AtomicFile(new File(context.getFilesDir(), "musicdesk-hidden-songs.json")); }
 
+    private AtomicFile phoneFoldersFile() { return new AtomicFile(new File(context.getFilesDir(), "musicdesk-phone-folders.json")); }
+
+    private void loadPhoneFolders() {
+        try {
+            JSONObject saved = new JSONObject(new String(phoneFoldersFile().readFully(), StandardCharsets.UTF_8));
+            JSONObject folders = saved.getJSONObject("folders");
+            Map<String, Boolean> choices = new HashMap<>();
+            for (Iterator<String> paths = folders.keys(); paths.hasNext(); ) {
+                String path = paths.next();
+                choices.put(path, folders.getBoolean(path));
+            }
+            phoneFolders.replace(choices);
+            usesPhoneList = saved.getBoolean("on");
+        } catch (IOException | JSONException neverUsed) { /* the user has not asked for it yet */ }
+        index.useFolders(usesPhoneList ? phoneFolders : null);
+    }
+
+    private boolean savePhoneFolders() {
+        try { return write(phoneFoldersFile(), new JSONObject().put("on", usesPhoneList).put("folders", new JSONObject(phoneFolders.choices()))); }
+        catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+    }
+
     private void load() {
         if (loaded) return;
         loaded = true;
+        loadPhoneFolders();
         index.add(read(indexFile()));
         index.hideAll(read(hiddenFile()));
     }
@@ -182,13 +304,14 @@ final class LibraryStore {
                 JSONObject record = records.optJSONObject(i);
                 if (record == null || record.optString("uri").isEmpty()) continue;
                 songs.add(new LibraryIndex.Song(record.optString("uri"), record.optString("name"), record.optString("folderPath"),
-                        record.optLong("modified", -1), record.optString("title"), record.optString("artist"), record.optString("album")));
+                        record.optLong("modified", -1), record.optString("title"), record.optString("artist"), record.optString("album"),
+                        record.optString("path", PhoneFolders.pathOfDocument(record.optString("uri")))));
             }
         } catch (IOException | JSONException missing) { /* the next scan fills it again */ }
         return songs;
     }
 
-    private static boolean write(AtomicFile file, JSONArray records) {
+    private static boolean write(AtomicFile file, Object records) {
         FileOutputStream output = null;
         try {
             output = file.startWrite();
@@ -205,8 +328,11 @@ final class LibraryStore {
         JSONArray records = new JSONArray();
         try {
             for (LibraryIndex.Song song : songs) {
-                records.put(new JSONObject().put("uri", song.uri).put("name", song.name).put("folderPath", song.folderPath)
-                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album));
+                JSONObject record = new JSONObject().put("uri", song.uri).put("name", song.name).put("folderPath", song.folderPath)
+                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album);
+                // The address of a song from the phone's list does not tell where the file is.
+                if (song.uri.startsWith(PhoneMusic.PREFIX)) record.put("path", song.path);
+                records.put(record);
             }
         } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
         return records;

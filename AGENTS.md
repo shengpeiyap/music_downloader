@@ -50,6 +50,7 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   native_player.js    #   Android 原生播放的遥控层：沿用 <audio> 元件，把操作转给播放进程（在 player.js 之前加载）
   player.js           #   曲库、播放队列、播放器与恢复逻辑
   library_select.js   #   曲库里“下一首播放”和多选（长按或歌曲菜单进入；在 player.js 之后加载）
+  find_music.js       #   Android：扫描手机里的音乐，选择哪些文件夹进曲库
   floating_lyrics.js  #   电脑版悬浮歌词：算出当前句，交给 Python 显示（在 player.js 之后加载）
   desktop_shell.js    #   电脑和浏览器的布局：左侧导航、每页都有的底部播放条（见 §3.17，手机上不起作用）
   desktop_download.js #   电脑和浏览器的下载页：一个输入框，选项收进“下载选项”（手机上不起作用）
@@ -89,6 +90,8 @@ android/app/src/main/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存；接线 AndroidMusicBridge
     AndroidMusicBridge.java  # window.AndroidMusic 的全部 @JavascriptInterface 方法；持有 MainActivity host 引用
     LibraryStore.java     # 音乐文件夹、曲库缓存和已隐藏的歌曲；整个进程共用一份
+    PhoneMusic.java       # 读取系统的音频清单（需要“读取音频”权限）
+    PhoneFolders.java     # 哪些文件夹进曲库、路径对照去重；不依赖 Android，可用 JUnit 测试
     LibraryScan.java      # 扫描一个文件夹并判断哪些歌已删除；不依赖 Android，可用 JUnit 测试
     LibraryIndex.java     # 曲库里的歌和隐藏规则；不依赖 Android，可用 JUnit 测试
     DownloadService.java  # 前台下载服务：下载、转码、写标签、通知与取消（见 §3.15）
@@ -263,9 +266,10 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 
 ### 3.18 手机曲库
 
+- 扫描手机里的音乐只用系统清单（MediaStore），用户同意后才启用。没勾选的文件夹连同以后新建的子文件夹都不出现。同一文件在清单和手动添加的文件夹里地址不同，要按路径去重，并保留**先知道的那个地址**：收藏和队列靠它对应。
 - “没扫描到”不等于“已删除”。权限失效、读取失败、还在加载、扫描中断或超过 5000 首时，都不能从曲库移除歌曲；判断集中在 `LibraryScan`。
 - “从曲库隐藏”只记在 App 里，不动文件，可以在设置里恢复。真正删除文件是另一个功能（见 `docs/android-native-ui.md`），必须先确认并写明歌名。
-- 曲库文件 `musicdesk-library-index.json` 的格式要能读旧版本。歌曲属于哪个文件夹由地址开头判断，不另存字段。
+- 曲库文件 `musicdesk-library-index.json` 的格式要能读旧版本。歌曲属于哪个文件夹由地址开头判断，不另存字段；只有系统清单里的歌多存一个 `path`。
 
 ---
 
@@ -278,7 +282,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 17 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 18 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

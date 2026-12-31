@@ -194,13 +194,17 @@ const GUIDE_STEPS = [
 ];
 let guideIndex = 0;
 function guideSeen() { try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (_) { return true; } }
+/** On the phone the tour ends with finding the music that is already there. */
+const guideFindsMusic = () => !!(window.AndroidMusic && AndroidMusic.findMusicFolders) && guideIndex === GUIDE_STEPS.length - 1;
 function renderGuide() {
   const step = GUIDE_STEPS[guideIndex];
   const phone = !!window.AndroidMusic && !androidApiConnected;
   $('guideStep').textContent = (guideIndex + 1) + ' / ' + GUIDE_STEPS.length;
   $('guideTitle').textContent = step.title;
   $('guideBody').textContent = phone && step.bodyPhone ? step.bodyPhone : step.body;
-  $('guideNext').textContent = guideIndex === GUIDE_STEPS.length - 1 ? '开始使用' : '下一步';
+  if (guideFindsMusic()) $('guideBody').textContent = '先找出手机里已有的歌，再由你选择哪些文件夹要显示。也可以以后在“添加”里再扫描。';
+  $('guideSkip').textContent = guideFindsMusic() ? '先不扫描' : '跳过';
+  $('guideNext').textContent = guideFindsMusic() ? '扫描手机里的音乐' : guideIndex === GUIDE_STEPS.length - 1 ? '开始使用' : '下一步';
   document.querySelectorAll('.guide-dots i').forEach((dot, i) => dot.classList.toggle('on', i === guideIndex));
   switchTab(step.tab);
 }
@@ -287,7 +291,12 @@ function initSettings() {
   });
   $('openSettingsHelpBtn').addEventListener('click', () => $('helpDialog').showModal());
   $('guideNext').addEventListener('click', () => {
-    if (guideIndex >= GUIDE_STEPS.length - 1) { closeGuide(); return; }
+    if (guideIndex >= GUIDE_STEPS.length - 1) {
+      const findMusic = guideFindsMusic();
+      closeGuide();
+      if (findMusic) { switchTab('local'); showAndroidLocalTab('library'); openFindMusic(); }
+      return;
+    }
     guideIndex += 1; renderGuide();
   });
   $('guideSkip').addEventListener('click', closeGuide);

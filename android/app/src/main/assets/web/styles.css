@@ -276,6 +276,15 @@ body.android-app .help-shortcuts{display:none}
 .guide-actions button{margin:0;min-height:44px}
 .guide-skip{background:transparent;color:var(--muted);border:0;padding:0 8px;font-size:14px}
 @media (min-width:769px){.guide-backdrop{align-items:center;padding:0}}
+.find-music-card{max-height:calc(100dvh - 48px)}
+.find-music-card p{min-height:0}
+.find-music-list{overflow-y:auto;padding-right:8px;overscroll-behavior:contain;border-block:1px solid var(--line)}
+.find-music-list[hidden]{display:none}
+.find-music-row{display:flex;align-items:center;gap:12px;min-height:48px;margin:0;padding:6px 2px;color:var(--text);font-size:15px}
+.find-music-row input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--green)}
+.find-music-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.find-music-count{flex:none;color:var(--muted);font-size:13px}
+.find-music-total{color:var(--muted);font-size:13px}
 
 /* ===== Download settings: bottom sheet on narrow screens, side panel on wide ===== */
 .online-layout{display:block}

@@ -317,6 +317,7 @@
           <div class="add-menu">
             <button id="addMusicBtn" type="button" aria-haspopup="menu" aria-expanded="false" style="margin:0;padding:8px 14px;font-size:12px">＋ 添加</button>
             <div id="addMusicMenu" class="add-menu-list" role="menu" hidden>
+              <button id="findMusicBtn" type="button" role="menuitem" hidden>扫描手机里的音乐</button>
               <button id="selectDirBtn" type="button" role="menuitem">选择文件夹</button>
               <button id="selectFilesBtn" type="button" role="menuitem">选择歌曲</button>
             </div>
@@ -501,7 +502,8 @@
     </section>
     <section class="card settings-card android-setting">
       <h2>曲库与权限</h2>
-      <p class="hint">MusicDesk 仅访问你选择的文件夹。撤销授权后，下次启动将不再自动载入该文件夹；当前已载入的曲目会保留到本次使用结束。</p>
+      <p class="hint">扫描只读取手机里的音频文件，也可以只添加你选择的文件夹。撤销文件夹授权后，下次启动将不再自动载入该文件夹；当前已载入的曲目会保留到本次使用结束。</p>
+      <div id="musicScanRow" class="settings-row" hidden><div><strong>手机里的音乐</strong><div id="musicScanStatus" class="settings-about" aria-live="polite"></div></div><div class="settings-folder-actions"><button id="musicScanChoose" type="button">扫描</button><button id="musicScanStop" type="button" class="lrc-btn" hidden>停用</button></div></div>
       <button id="addAndroidFolderBtn" type="button">添加音乐文件夹</button>
       <div id="androidSettingsFolders" class="settings-folder-list"><p class="status">正在读取已授权文件夹…</p></div>
       <details id="androidHiddenSongs" class="acc" hidden>
@@ -567,6 +569,19 @@
         </div>
       </div>
     </div>
+  <div id="findMusicBackdrop" class="guide-backdrop" hidden>
+    <div class="guide-card find-music-card" role="dialog" aria-modal="true" aria-labelledby="findMusicTitle">
+      <h2 id="findMusicTitle">手机里的音乐</h2>
+      <p id="findMusicText" aria-live="polite"></p>
+      <div id="findMusicList" class="find-music-list" hidden></div>
+      <div id="findMusicTotal" class="find-music-total" role="status" hidden></div>
+      <div class="guide-actions">
+        <button id="findMusicCancel" class="guide-skip" type="button">取消</button>
+        <button id="findMusicSettings" type="button" hidden>打开系统设置</button>
+        <button id="findMusicDone" type="button" hidden>完成</button>
+      </div>
+    </div>
+  </div>
   <div id="libraryMessage" class="library-message" role="status"></div>
   <div id="trackMenuBackdrop" class="queue-backdrop" hidden>
     <section id="trackMenuSheet" class="queue-sheet play-all-sheet" role="dialog" aria-modal="true" aria-labelledby="trackMenuTitle">
@@ -593,6 +608,7 @@
 <script src="web/native_player.js"></script>
 <script src="web/player.js"></script>
 <script src="web/library_select.js"></script>
+<script src="web/find_music.js"></script>
 <script src="web/floating_lyrics.js"></script>
 <script src="web/desktop_shell.js"></script>
 <script src="web/desktop_download.js"></script>

@@ -22,6 +22,7 @@ node tests/test_android_library.js
 node tests/test_library_sort.js
 node tests/test_native_player.js
 node tests/test_library_select.js
+node tests/test_find_music.js
 node tests/test_playback_modes.js
 node tests/test_floating_lyrics.js
 node tests/test_desktop_settings.js
