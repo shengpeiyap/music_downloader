@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
+    <!-- Only asked for when the user wants a ringing phone to lower or pause the music. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -27,8 +31,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- A process of its own: the page's process can then be closed while the music goes on. -->
         <service
             android:name=".MusicPlaybackService"
+            android:process=":player"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service

@@ -21,10 +21,10 @@ final class PlaybackStore {
 
     private PlaybackStore() { }
 
-    /** Native playback is still being tested: debug builds only, and off until switched on. */
+    /** On unless the user went back to playing in the page, because a phone may have trouble with it. */
     static boolean enabled(Context context) {
-        return BuildConfig.DEBUG && context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(PREF_ENABLED, false);
+        return context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PREF_ENABLED, true);
     }
 
     static void setEnabled(Context context, boolean enabled) {

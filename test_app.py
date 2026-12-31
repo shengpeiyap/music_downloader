@@ -2189,15 +2189,26 @@ class EqualizerWiringTests(unittest.TestCase):
             values = re.findall(r'value="(\w+)"', page.split(f'<select id="{select}"', 1)[1].split("</select>", 1)[0])
             self.assertEqual(set(values), acts)
             self.assertEqual(values[0], first)
-        # The release does not play natively yet and must not ask for a permission it has no use for.
-        self.assertNotIn("READ_PHONE_STATE", Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8"))
-        self.assertIn("READ_PHONE_STATE", Path("android/app/src/debug/AndroidManifest.xml").read_text(encoding="utf-8"))
 
     def test_a_settings_order_does_not_stop_a_waiting_play_order(self):
         service = Path("android/app/src/main/java/com/musicdesk/android/MusicPlaybackService.java").read_text(encoding="utf-8")
         orders = service.split("if (!obey(", 1)[1].split("} else if", 1)[0]
         self.assertIn("stopSelf(startId);", orders)
         self.assertNotIn("stopSelf();", orders)
+
+    def test_native_playback_is_the_same_in_release_and_debug_builds(self):
+        android = Path("android/app/src")
+        manifest = (android / "main/AndroidManifest.xml").read_text(encoding="utf-8")
+        # Without its own process the player would end together with the page, which is what it is there to avoid.
+        self.assertRegex(manifest, r'android:name="\.MusicPlaybackService"\s+android:process=":player"')
+        self.assertIn("android.permission.READ_PHONE_STATE", manifest)
+        self.assertFalse((android / "debug/AndroidManifest.xml").exists(), "a debug-only manifest hides what the release lacks")
+        store = (android / "main/java/com/musicdesk/android/PlaybackStore.java").read_text(encoding="utf-8")
+        self.assertNotIn("BuildConfig.DEBUG", store)
+        self.assertIn(".getBoolean(PREF_ENABLED, true)", store)
+        page = page_source(Path("index.html"))
+        self.assertIn('id="pagePlaybackToggle"', page)
+        self.assertIn("AndroidMusic.setNativePlaybackEnabled(!event.target.checked)", page)
 
     def test_a_long_pause_keeps_the_media_session_for_the_headset(self):
         service = Path("android/app/src/main/java/com/musicdesk/android/MusicPlaybackService.java").read_text(encoding="utf-8")

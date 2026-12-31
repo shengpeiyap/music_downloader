@@ -174,6 +174,18 @@ if (nativePlayer) {
   showSleepTimer();
 }
 
+// The way back for phones that have trouble with the native player.
+if (window.AndroidMusic && AndroidMusic.nativePlaybackEnabled) {
+  $('playbackWayCard').hidden = false;
+  $('pagePlaybackToggle').checked = !nativePlayer;
+  $('pagePlaybackToggle').addEventListener('change', event => {
+    $('localAudioPlayer').pause();
+    AndroidMusic.stopPlayback();
+    AndroidMusic.setNativePlaybackEnabled(!event.target.checked);
+    location.reload();
+  });
+}
+
 // What the music does when something else wants to be heard. Only the native player can tell.
 if (nativePlayer) {
   let rules = {ringing: 'play', others: 'pause'};
