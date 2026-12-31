@@ -140,6 +140,10 @@ def fetch_spotify_oembed(raw_url: str) -> dict:
     return _metadata_service.fetch_spotify_oembed(raw_url)
 
 
+def fetch_spotify_track_page(track_id: str) -> dict:
+    return _metadata_service.fetch_spotify_track_page(track_id)
+
+
 def fetch_spotify_embed_html(track_id: str) -> dict:
     return _metadata_service.fetch_spotify_embed_html(track_id)
 

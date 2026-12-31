@@ -1522,13 +1522,51 @@ class ShareUrlTests(unittest.TestCase):
         self.assertEqual(result["artist"], "Artist Name")
         self.assertEqual(result["thumbnail"], "https://img.example/cover.jpg")
 
+    def test_spotify_embed_page_keeps_the_singer_in_its_data(self):
+        song = {"title": "アイドル", "artists": [{"name": "YOASOBI"}, {"name": "Guest"}]}
+        data = json.dumps({"props": {"pageProps": {"state": {"data": {"entity": song}}}}})
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = f'<script id="__NEXT_DATA__" type="application/json">{data}</script>'.encode()
+        with patch("app.urllib.request.urlopen", return_value=response):
+            result = fetch_spotify_embed_html("abc123")
+        self.assertEqual((result["title"], result["artist"]), ("アイドル", "YOASOBI"))
+
+    def test_spotify_song_page_names_everything_so_nothing_is_guessed(self):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = (
+            '<meta property="og:title" content="Song &amp; More"/>'
+            '<meta property="og:description" content="Main, Guest · Album · Part 2 · Song · 1987"/>'
+            '<meta property="og:image" content="https://i.scdn.co/image/big"/>'
+            '<meta name="music:album:track" content="3"/>'
+            '<meta name="music:musician_description" content="Main"/>').encode()
+        with patch("app.urllib.request.urlopen", return_value=response) as ask, \
+             patch("app.lookup_musicbrainz_metadata") as catalog:
+            result = lookup_metadata("https://open.spotify.com/track/abc123")
+        catalog.assert_not_called()  # it would put a compilation's name and cover on the song
+        self.assertEqual({key: result[key] for key in ("title", "artist", "album", "year", "track_num", "thumbnail")}, {
+            "title": "Song & More", "artist": "Main", "album": "Album · Part 2", "year": "1987", "track_num": "3",
+            "thumbnail": "https://i.scdn.co/image/big"})
+        self.assertNotIn("Mozilla", ask.call_args.args[0].get_header("User-agent"))  # browsers get an empty page
+
+    def test_spotify_song_without_a_known_singer_is_not_given_someone_elses_name(self):
+        empty = {"title": "", "artist": "", "thumbnail": None}
+        for artist, asked in (("", False), ("YOASOBI", True)):
+            with self.subTest(artist=artist), patch("app.fetch_spotify_track_page", return_value=empty), \
+                 patch("app.fetch_spotify_oembed", return_value={"title": "アイドル", "artist": "", "thumbnail": "https://img.example/c.jpg"}), \
+                 patch("app.fetch_spotify_embed_html", return_value={**empty, "artist": artist}), \
+                 patch("app.lookup_musicbrainz_metadata", return_value={"artist": "しろもん", "album": "Album", "year": "1990"}) as catalog:
+                result = lookup_metadata("https://open.spotify.com/track/abc123")
+            self.assertEqual(catalog.called, asked)
+            self.assertEqual((result["artist"], result["album"]), (artist or "未知艺人", "Album" if asked else ""))
+
     def test_musicbrainz_can_fill_unknown_artist(self):
-        with patch("app.fetch_spotify_oembed", return_value={"title": "Song", "artist": "", "thumbnail": "https://img.example/cover.jpg"}), \
-             patch("app.fetch_spotify_embed_html", return_value={"title": "Song", "artist": "", "thumbnail": None}), \
+        with patch("app.fetch_youtube_rich_metadata", return_value={"title": "Song", "artist": "", "thumbnail": "https://img.example/cover.jpg"}), \
              patch("app.lookup_musicbrainz_metadata", return_value={
                  "artist": "Artist", "album": "Album", "year": "2000", "track_num": "", "cover_url": None
              }) as lookup:
-            result = lookup_metadata("https://open.spotify.com/track/abc123")
+            result = lookup_metadata("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         lookup.assert_called_once_with("Song", "\u672a\u77e5\u827a\u4eba", known_album="")
         self.assertEqual(result["artist"], "Artist")
 
