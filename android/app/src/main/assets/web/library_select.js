@@ -18,7 +18,7 @@ function playNext(tracks) {
     return rest;
   };
   const order = getPlaybackOrder();
-  playbackQueue = move(playbackQueue.length ? playbackQueue : localTracks);
+  playbackQueue = move(shownQueue());
   playbackOrder = move(order);
   queueChanged();
   showLibraryMessage(songs.length === 1 ? `下一首播放：${songs[0].title}` : `接下来播放这 ${songs.length} 首`);

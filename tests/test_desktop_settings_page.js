@@ -78,22 +78,22 @@ assert.match(player, /select_music_folder\(\)\.then\(records => addDesktopAudioR
   assert.equal(await rememberDirectory(folder('B')), 'dir:two');
   assert.equal(saved.length, 3);
 
-  // Clearing asks first on a computer and also forgets the folders; the phone clears at once, as before.
+  // Clearing asks first on a computer and also forgets the folders; the phone's button only empties the queue.
   const at = player.indexOf("$('clearQueueBtn').addEventListener");
   const handler = player.slice(at, player.indexOf('\n});', at) + 4);
   const clear = (desktop, answer, tracks = [1]) => {
     const log = [];
     let click;
-    new Function('$', 'document', 'window', 'localTracks', 'ui', 'clearSavedFileHandles', 'clearQueue', handler)(
+    new Function('$', 'document', 'window', 'localTracks', 'ui', 'clearSavedFileHandles', 'clearQueue', 'clearLibrary', handler)(
       () => ({addEventListener: (_, fn) => { click = fn; }}), {body: {classList: {contains: () => desktop}}},
       {indexedDB: {}, confirm: () => { log.push('ask'); return answer; }}, tracks, text => text,
-      async () => { log.push('forget'); }, () => log.push('clear'));
+      async () => { log.push('forget'); }, () => log.push('queue'), () => log.push('library'));
     click();
     return log;
   };
-  assert.deepEqual(clear(true, true), ['ask', 'forget', 'clear']);
+  assert.deepEqual(clear(true, true), ['ask', 'forget', 'library']);
   assert.deepEqual(clear(true, false), ['ask']);
   assert.deepEqual(clear(true, true, []), []);
-  assert.deepEqual(clear(false, false), ['clear']);
+  assert.deepEqual(clear(false, false), ['queue']);
   console.log('desktop settings page OK');
 })();

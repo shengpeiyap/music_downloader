@@ -102,7 +102,7 @@ android/app/src/main/
     DownloadProgress.java # Python 回报下载进度的接口
     NativeTools.java      # 桥接和服务共用的 Python / FFmpeg 工具
     LocalMediaRoutes.java # 缓存音频的 https 地址与 Range 解析（见 §3.4）
-    MusicPlaybackService.java  # 前台播放通知与媒体按键；原生播放（测试中，仅调试版可开启）
+    MusicPlaybackService.java  # 前台播放通知与媒体按键；原生播放；在独立进程 `:player` 里运行
     NativePlayback.java   # 用安卓自带播放器播放队列，不需要网页
     NativeEqualizer.java  # 原生播放的五段均衡器和限幅器；频段要和 web/equalizer.js 的 EQ_BANDS 一致
     Interruptions.java    # 来电、通话和其他声音打断时怎么处理；不依赖 Android，可用 JUnit 测试
@@ -282,7 +282,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 18 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 19 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 

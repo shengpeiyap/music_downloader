@@ -417,7 +417,7 @@ final class AndroidMusicBridge {
     @JavascriptInterface
     public boolean nativePlaybackEnabled() { return PlaybackStore.enabled(host); }
 
-    /** For debug builds; there is no switch on the page yet. The page has to be loaded again. */
+    /** The page has to be loaded again afterwards. */
     @JavascriptInterface
     public void setNativePlaybackEnabled(boolean enabled) { PlaybackStore.setEnabled(host, enabled); }
 

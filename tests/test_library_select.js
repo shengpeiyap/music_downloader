@@ -13,14 +13,14 @@ const between = (source, start, end) => {
 const code = [
   between(player, 'const PLAYBACK_MODES', 'let libraryCategory'),
   between(player, 'function nextLocalTrack()', 'function previousLocalTrack()'),
-  between(player, 'function getPlaybackOrder()', "$('playAllSequentialBtn')"),
+  between(player, 'function shownQueue()', "$('playAllSequentialBtn')"),
   between(select, '/** The given songs come right after', 'let libraryMessageTimer'),
 ].join('\n');
 
 function setup(count, mode = 'sequential', current = 0, hide = null) {
   const tracks = Array.from({length: count}, (_, i) => ({title: `T${i}`, contentUri: `uri${i}`}));
   return {tracks, ...new Function('localTracks', 'mode', 'current', 'hide', `
-    let playbackQueue = localTracks.slice(), playbackOrder = [], currentTrackIdx = current;
+    let playbackQueue = localTracks.slice(), playbackOrder = [], queueCleared = false, currentTrackIdx = current;
     const messages = [], removed = [], sent = [];
     const $ = () => ({hidden: true}), renderQueue = () => {}, syncPlayerControls = () => {}, persistAndroidPlayback = () => {};
     const canHideTrack = () => !!hide, AndroidMusic = {hideSong: hide}, hiddenTrackKeys = new Set(), refreshAndroidHiddenSongs = () => { messages.push('settings refreshed'); };

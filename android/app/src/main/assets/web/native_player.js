@@ -120,7 +120,7 @@ const nativePlayer = window.AndroidMusic && AndroidMusic.nativePlaybackEnabled &
   ? createNativePlayer($('localAudioPlayer'), AndroidMusic, {
     queue() {
       const order = getPlaybackOrder().filter(track => track.contentUri);
-      const places = new Map((playbackQueue.length ? playbackQueue : localTracks).map((track, place) => [track, place]));
+      const places = new Map(shownQueue().map((track, place) => [track, place]));
       return {
         index: order.indexOf(localTracks[currentTrackIdx]), mode: playbackMode,
         // place: where the song is in the list itself, for when shuffle is switched off in the notification.
@@ -172,6 +172,18 @@ if (nativePlayer) {
   setInterval(() => { if (!document.hidden) showSleepTimer(); }, 5000);
   $('sleepTimerBar').hidden = false;
   showSleepTimer();
+}
+
+// The way back for phones that have trouble with the native player.
+if (window.AndroidMusic && AndroidMusic.nativePlaybackEnabled) {
+  $('playbackWayCard').hidden = false;
+  $('pagePlaybackToggle').checked = !nativePlayer;
+  $('pagePlaybackToggle').addEventListener('change', event => {
+    $('localAudioPlayer').pause();
+    AndroidMusic.stopPlayback();
+    AndroidMusic.setNativePlaybackEnabled(!event.target.checked);
+    location.reload();
+  });
 }
 
 // What the music does when something else wants to be heard. Only the native player can tell.

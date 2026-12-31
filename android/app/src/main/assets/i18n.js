@@ -2,6 +2,8 @@
   'use strict';
 
   const translations = {
+    '后台播放': 'Background playback', '使用旧的播放方式': 'Use the old way of playing',
+    '只有播放不正常时才需要打开。旧方式更占内存，锁屏后较容易被系统关闭，也没有睡眠计时。切换时会停止播放。': 'Only needed when playback misbehaves. The old way uses more memory, is more likely to be closed while the phone is locked, and has no sleep timer. Switching stops the music.',
     '扫描手机里的音乐': 'Find music on this phone', '手机里的音乐': 'Music on this phone', '先不扫描': 'Not now', '停用': 'Turn off', '扫描': 'Scan', '存储卡': 'SD card', '手机根目录': 'Phone storage',
     '正在查找手机里的音乐…': 'Looking for music on this phone…', '手机里没有找到音频文件。': 'No audio files were found on this phone.',
     '暂时读不到手机的音频清单，请稍后再试。': 'The list of audio files cannot be read right now. Please try again later.',

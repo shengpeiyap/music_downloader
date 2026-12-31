@@ -12,14 +12,14 @@ const between = (start, end) => {
 const code = [
   between('const PLAYBACK_MODES', 'let libraryCategory'),
   between('function nextLocalTrack()', 'function renderQueue()'),
-  between('function getPlaybackOrder()', "$('playAllSequentialBtn')"),
+  between('function shownQueue()', "$('playAllSequentialBtn')"),
   between('function changePlaybackMode(', "$('shuffleBtn')"),
 ].join('\n');
 
 function setup(count, mode = 'sequential') {
   const tracks = Array.from({length: count}, (_, i) => ({title: `T${i}`}));
   return new Function('localTracks', 'mode', `
-    let playbackQueue = localTracks.slice(), playbackOrder = [], currentTrackIdx = 0, plays = 0;
+    let playbackQueue = localTracks.slice(), playbackOrder = [], queueCleared = false, currentTrackIdx = 0, plays = 0;
     const $ = () => ({currentTime: 0});
     const syncPlayerControls = () => {}, persistAndroidPlayback = () => {}, syncAndroidMediaSession = () => {};
     const playLocalTrack = idx => { currentTrackIdx = idx; plays++; };
