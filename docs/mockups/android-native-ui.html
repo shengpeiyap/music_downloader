@@ -87,8 +87,10 @@ figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
 .seek::after{content:"";flex:62;height:4px;border-radius:2px;background:#3a463f}
 .times{display:flex;justify-content:space-between;margin-top:-10px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .keys{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
-.keys .icon{width:56px;height:56px}
+.keys .icon{width:48px;height:56px;position:relative}
 .keys .icon svg{width:28px;height:28px}
+.keys .set{color:var(--green)}
+.keys .set::after{content:"";position:absolute;bottom:6px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:var(--green)}
 .keys .play{width:72px;height:72px;border-radius:50%;background:var(--green);color:var(--on-green)}
 .keys .play svg{width:34px;height:34px}
 
@@ -111,6 +113,18 @@ figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
 .sheet .text{height:48px;padding:0 12px;color:var(--green);font-weight:600}
 .sheet .row.now{background:#26351c}
 
+.pickbar{flex:none;height:56px;padding:0 4px;display:flex;align-items:center}
+.pickbar h2{flex:1;margin:0 8px;font-size:20px}
+.pickbar .text{height:48px;padding:0 12px;color:var(--green);font-weight:600}
+.pick{flex:none;width:24px;height:24px;margin:0 12px;border:2px solid var(--muted);border-radius:50%;display:flex;align-items:center;justify-content:center}
+.pick svg{display:none;width:18px;height:18px;stroke-width:3.500}
+.row.picked{background:#26351c}
+.picked .pick{border-color:var(--green);background:var(--green);color:var(--on-green)}
+.picked .pick svg{display:block}
+.acts{flex:none;height:76px;padding:0 12px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);background:var(--raised)}
+.acts button{flex:1;height:52px;border-radius:12px;border:1px solid #3a463f;font-size:14px;font-weight:600}
+.acts .go{border-color:var(--green);background:var(--green);color:var(--on-green)}
+
 .empty{flex:1;padding:0 32px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .empty .art{width:96px;height:96px;border-radius:24px}
 .empty .art svg{width:44px;height:44px}
@@ -130,6 +144,8 @@ figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
 <symbol id="next" viewBox="0 0 24 24"><path d="M5 5v14l10.500-7zM17 5h2.500v14H17z"/></symbol>
 <symbol id="prev" viewBox="0 0 24 24"><path d="M19 5v14L8.500 12zM4.500 5H7v14H4.500z"/></symbol>
 <symbol id="repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></symbol>
+<symbol id="shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5m0-5-6 6M3 7h2c5 0 7 10 12 10h4m-5-4 5 4-5 4M3 17h2c1.700 0 3-1.500 4.200-3.200"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8"/></symbol>
 <symbol id="move" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
 <symbol id="queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h10M17.500 13.500v6l4.500-3z"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -179,7 +195,7 @@ figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
 <div class="song"><div class="art big"><svg><use href="#note"/></svg></div>
 <div class="name"><div><h3>海边的第七个夏天</h3><p class="cut">林小满 · 潮汐日记</p></div><button class="icon liked" aria-label="取消收藏"><svg style="fill:currentColor"><use href="#heart"/></svg></button></div></div>
 <div class="controls"><div class="seek"><i></i></div><div class="times"><span>1:32</span><span>4:03</span></div>
-<div class="keys"><button class="icon" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="暂停"><svg class="solid"><use href="#pause"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
+<div class="keys"><button class="icon set" aria-label="随机播放：开"><svg><use href="#shuffle"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="暂停"><svg class="solid"><use href="#pause"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon set" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
 <div class="gesture clear"></div>
 </div>
 </figure>
@@ -192,7 +208,7 @@ figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
 <div class="song"><div class="art big c"><svg><use href="#note"/></svg></div>
 <div class="name"><div><h3>如果明天下雨我们就把整座城市的伞都借给云朵（现场完整版）</h3><p class="cut">纸飞机乐队 feat. 很长很长名字的合作歌手与弦乐团 · 雨季</p></div><button class="icon" aria-label="收藏歌曲"><svg><use href="#heart"/></svg></button></div></div>
 <div class="controls"><div class="seek"><i></i></div><div class="times"><span>2:41</span><span>7:05</span></div>
-<div class="keys"><button class="icon" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="播放"><svg class="solid"><use href="#play"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
+<div class="keys"><button class="icon set" aria-label="随机播放：开"><svg><use href="#shuffle"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="播放"><svg class="solid"><use href="#play"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon set" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
 <div class="gesture clear"></div>
 </div>
 </figure>
@@ -212,7 +228,7 @@ figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
 <p>None of them will sail the same<em>没有哪一只走同样的路</em></p>
 </div>
 <div class="controls"><div class="seek"><i></i></div><div class="times"><span>1:32</span><span>4:03</span></div>
-<div class="keys"><button class="icon" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="暂停"><svg class="solid"><use href="#pause"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
+<div class="keys"><button class="icon set" aria-label="随机播放：开"><svg><use href="#shuffle"/></svg></button><button class="icon" aria-label="上一首"><svg class="solid"><use href="#prev"/></svg></button><button class="icon play" aria-label="暂停"><svg class="solid"><use href="#pause"/></svg></button><button class="icon" aria-label="下一首"><svg class="solid"><use href="#next"/></svg></button><button class="icon set" aria-label="列表循环"><svg><use href="#repeat"/></svg></button><button class="icon" aria-label="播放队列"><svg><use href="#queue"/></svg></button></div></div>
 <div class="gesture clear"></div>
 </div>
 </figure>
@@ -242,7 +258,28 @@ figcaption span{display:block;color:var(--muted);font-size:14px;min-height:42px}
 </figure>
 
 <figure>
-<figcaption><b>6 空曲库</b><span>第一次打开。没有歌时不显示搜索、分类和迷你播放器。</span></figcaption>
+<figcaption><b>6 多选</b><span>长按一首歌进入；点歌勾选，返回键退出。底部的操作代替迷你播放器。</span></figcaption>
+<div class="phone" id="select">
+<div class="status"><span>9:41</span><i></i></div>
+<div class="pickbar"><button class="icon" aria-label="退出多选"><svg><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2>已选 2 首</h2><button class="text">全选</button></div>
+<div class="search"><svg><use href="#find"/></svg>搜索歌名、歌手、专辑</div>
+<div class="chips"><button class="on"><span>歌曲</span></button><button><span>歌手</span></button><button><span>专辑</span></button><button><span>文件夹</span></button><button><span>收藏</span></button></div>
+<div class="grow">
+<div class="row picked"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">半夜的便利店</strong><small class="cut">纸飞机乐队 · 路灯</small></div><span class="pick"><svg><use href="#check"/></svg></span></div>
+<div class="row now"><div class="art"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">海边的第七个夏天</strong><small class="cut">林小满 · 潮汐日记</small></div><span class="pick"><svg><use href="#check"/></svg></span></div>
+<div class="row"><div class="art c"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">如果明天下雨我们就把整座城市的伞都借给云朵（现场完整版）</strong><small class="cut">纸飞机乐队 feat. 很长很长名字的合作歌手与弦乐团 · 雨季</small></div><span class="pick"><svg><use href="#check"/></svg></span></div>
+<div class="row picked"><div class="art d"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">山谷来信</strong><small class="cut">北窗 · 未知专辑</small></div><span class="pick"><svg><use href="#check"/></svg></span></div>
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">夜航 2</strong><small class="cut">北窗 · 夜航</small></div><span class="pick"><svg><use href="#check"/></svg></span></div>
+<div class="row"><div class="art b"><svg><use href="#note"/></svg></div><div class="t"><strong class="cut">夜航 10</strong><small class="cut">北窗 · 夜航</small></div><span class="pick"><svg><use href="#check"/></svg></span></div>
+</div>
+<div class="acts"><button class="go">播放所选</button><button>下一首播放</button><button>从曲库隐藏</button></div>
+<div class="nav"><button class="on"><svg><use href="#t-lib"/></svg>播放</button><button><svg><use href="#t-down"/></svg>下载</button><button><svg><use href="#t-edit"/></svg>编辑</button><button><svg><use href="#t-set"/></svg>设置</button></div>
+<div class="gesture"></div>
+</div>
+</figure>
+
+<figure>
+<figcaption><b>7 空曲库</b><span>第一次打开。没有歌时不显示搜索、分类和迷你播放器。</span></figcaption>
 <div class="phone" id="empty">
 <div class="status"><span>9:41</span><i></i></div>
 <div class="top"><h2>曲库</h2></div>
