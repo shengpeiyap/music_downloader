@@ -14,11 +14,14 @@ MusicDesk brings local playback, metadata lookup, lyric handling, audio conversi
 
 ## Features
 
-- Local music library and player with search, favorites, playback queue, playback modes, and lyrics display.
+- Local music library and player with search, favorites, playback queue, shuffle and repeat, an equalizer, and bilingual lyrics.
+- Playlist downloads: paste a YouTube or Spotify playlist or album link, pick the songs, and each one is saved to the library. Works on Windows and Android.
+- Windows desktop window: floating lyrics, plus optional AI lyric transcription (a draft to correct) and Discord playback status.
+- Android: background playback with the system's own player, a sleep timer, and a search for music on the phone with a choice of folders to show.
 - Metadata and lyric lookup from public data sources, plus public information from supported YouTube and Spotify links.
 - Audio conversion to MP3, WAV, FLAC, OGG, or M4A; metadata, cover, and lyric editing; audio export.
-- Desktop downloads through yt-dlp and SpotDL. Android capabilities and formats depend on local dependencies or an explicitly connected desktop service.
-- Android folder import and playback, with optional LAN access to selected desktop processing features.
+- Desktop downloads through yt-dlp and SpotDL. Android saves MP3 on its own; other formats need a connected desktop.
+- Optional LAN access from Android to selected desktop processing features.
 
 Metadata, embedded artwork, and synchronized lyrics are not supported uniformly across every media container. Third-party services, network policies, and format changes can affect lookup and downloads.
 
@@ -65,15 +68,11 @@ Install dependencies from `requirements.txt` and use Node.js 20, then run from t
 ```powershell
 python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
-node tests/test_android_search_fallback.js
-node tests/test_android_processing_route.js
-node tests/test_android_ui_gates.js
-node tests/test_library_sort.js
-node tests/test_friendly_message.js
-node tests/test_i18n_connection_copy.js
-node tests/test_i18n_dynamic_copy.js
-node tests/test_download_settings_gating.js
+python tests/test_batch_queue.py
+python tools/sync_android_assets.py --check
 ```
+
+Every `.js` file in `tests/` runs with `node` as well; the [contribution guide](CONTRIBUTING.md) has the full list.
 
 GitHub Actions also compiles the Android Java app. To build it locally, run `gradlew.bat assembleDebug` from `android`. Test counts are intentionally omitted here because they change as coverage evolves; see the current CI run for results.
 
