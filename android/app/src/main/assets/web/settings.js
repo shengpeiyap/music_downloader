@@ -121,6 +121,26 @@ function refreshAndroidSettingsFolders() {
   }));
 }
 
+function refreshAndroidHiddenSongs() {
+  if (!window.AndroidMusic || !AndroidMusic.getHiddenSongs) return;
+  let songs = [];
+  try { songs = JSON.parse(AndroidMusic.getHiddenSongs() || '[]'); } catch (_) {}
+  $('androidHiddenSongs').hidden = !songs.length;
+  $('hiddenSongsSummary').textContent = `已隐藏的歌曲（${songs.length} 首）`;
+  $('hiddenSongsStatus').textContent = '';
+  $('hiddenSongsList').innerHTML = songs.map((song, index) => `<div class="settings-row"><div class="hidden-song-name"><strong>${escapeHTML(song.title || song.name)}</strong><div class="settings-about">${escapeHTML(song.artist || '')}</div></div><button type="button" class="ui-text" data-index="${index}">恢复</button></div>`).join('');
+  $('hiddenSongsList').querySelectorAll('button').forEach(button =>
+    button.addEventListener('click', () => restoreHiddenSongs([songs[Number(button.dataset.index)].uri])));
+  $('restoreAllSongsBtn').onclick = () => restoreHiddenSongs(songs.map(song => song.uri));
+}
+
+function restoreHiddenSongs(uris) {
+  uris.forEach(uri => hiddenTrackKeys.delete(uri));
+  if (AndroidMusic.restoreHiddenSongs(JSON.stringify(uris)) === 'true') { refreshAndroidHiddenSongs(); return; }
+  uris.forEach(uri => hiddenTrackKeys.add(uri));
+  $('hiddenSongsStatus').textContent = '无法保存这次更改，请重试。';
+}
+
 function refreshAndroidPermissionStatus() {
   if (!window.AndroidMusic) return;
   $('notificationPermissionStatus').textContent = AndroidMusic.hasNotificationPermission() === 'true'
@@ -132,6 +152,7 @@ function refreshAndroidSettings() {
   if (!window.AndroidMusic) return;
   $('appVersionLabel').textContent = `当前版本：${AndroidMusic.getAppVersion()}`;
   refreshAndroidSettingsFolders();
+  refreshAndroidHiddenSongs();
   refreshAndroidPermissionStatus();
 }
 window.refreshAndroidSettings = refreshAndroidSettings;

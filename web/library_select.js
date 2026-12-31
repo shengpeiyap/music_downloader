@@ -41,7 +41,20 @@ function queueChanged() {
   syncAndroidMediaSession(true);  // the native player picks the next song by itself
 }
 
-function removeTracks(tracks) {
+/** False only when the phone could not save it; the song then stays, as with the song menu. */
+function hideForGood(track) {
+  if (!canHideTrack(track)) return true;
+  if (AndroidMusic.hideSong(track.contentUri) !== 'true') return false;
+  hiddenTrackKeys.add(track.contentUri);
+  return true;
+}
+
+function removeTracks(chosen) {
+  const tracks = chosen.filter(hideForGood);
+  const hidden = tracks.filter(canHideTrack).length;
+  if (hidden) refreshAndroidHiddenSongs();
+  if (tracks.length < chosen.length) showLibraryMessage('无法保存这次更改，有些歌没有隐藏。');
+  else if (hidden) showLibraryMessage(`已隐藏 ${hidden} 首。可以在“设置 → 曲库与权限”里恢复。`);
   const current = localTracks[currentTrackIdx];
   // The current song last: removing it starts another one, which must not be one that goes next.
   const ordered = tracks.filter(track => track !== current).concat(tracks.includes(current) ? current : []);
@@ -92,6 +105,7 @@ function paintSelection() {
   $('selectCount').textContent = `已选 ${selectedTracks.size} 首`;
   $('selectAllBtn').textContent = shown.length && shown.every(track => selectedTracks.has(track)) ? '取消全选' : '全选';
   $('selectAllBtn').disabled = !shown.length;
+  $('selectRemoveBtn').textContent = shown.some(canHideTrack) ? '从曲库隐藏' : '从列表移除';
   ['selectPlayBtn', 'selectNextBtn', 'selectRemoveBtn'].forEach(id => { $(id).disabled = !selectedTracks.size; });
 }
 

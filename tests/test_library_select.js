@@ -17,12 +17,13 @@ const code = [
   between(select, '/** The given songs come right after', 'let libraryMessageTimer'),
 ].join('\n');
 
-function setup(count, mode = 'sequential', current = 0) {
-  const tracks = Array.from({length: count}, (_, i) => ({title: `T${i}`}));
-  return {tracks, ...new Function('localTracks', 'mode', 'current', `
+function setup(count, mode = 'sequential', current = 0, hide = null) {
+  const tracks = Array.from({length: count}, (_, i) => ({title: `T${i}`, contentUri: `uri${i}`}));
+  return {tracks, ...new Function('localTracks', 'mode', 'current', 'hide', `
     let playbackQueue = localTracks.slice(), playbackOrder = [], currentTrackIdx = current;
     const messages = [], removed = [], sent = [];
     const $ = () => ({hidden: true}), renderQueue = () => {}, syncPlayerControls = () => {}, persistAndroidPlayback = () => {};
+    const canHideTrack = () => !!hide, AndroidMusic = {hideSong: hide}, hiddenTrackKeys = new Set(), refreshAndroidHiddenSongs = () => { messages.push('settings refreshed'); };
     const syncAndroidMediaSession = force => sent.push(force);
     const showLibraryMessage = text => messages.push(text);
     const playLocalTrack = idx => { currentTrackIdx = idx; };
@@ -32,7 +33,7 @@ function setup(count, mode = 'sequential', current = 0) {
     updatePlaybackOrder(localTracks[current]);
     return {playNext, playOnly, removeTracks, next: nextLocalTrack, messages, removed, sent,
       now: () => (localTracks[currentTrackIdx] || {}).title, queue: () => playbackQueue.map(track => track.title).join(' ')};
-  `)(tracks, mode, current)};
+  `)(tracks, mode, current, hide)};
 }
 const upcoming = (list, count) => Array.from({length: count}, () => { list.next(); return list.now(); });
 
@@ -75,5 +76,13 @@ const upcoming = (list, count) => Array.from({length: count}, () => { list.next(
   const list = setup(4, 'sequential', 1);
   list.removeTracks([list.tracks[1], list.tracks[3], list.tracks[0]]);
   assert.deepStrictEqual(list.removed, [['T3', true], ['T0', true], ['T1', false]]);
+}
+{ // In the phone's own folders they are hidden for good; a song that could not be saved as hidden stays.
+  const list = setup(4, 'sequential', 0, uri => String(uri !== 'uri2'));
+  list.removeTracks([list.tracks[1], list.tracks[2]]);
+  assert.deepStrictEqual([list.removed, list.messages], [[['T1', false]], ['settings refreshed', '无法保存这次更改，有些歌没有隐藏。']]);
+  const all = setup(4, 'sequential', 0, () => 'true');
+  all.removeTracks([all.tracks[1], all.tracks[2]]);
+  assert.deepStrictEqual([all.removed.length, all.messages], [2, ['settings refreshed', '已隐藏 2 首。可以在“设置 → 曲库与权限”里恢复。']]);
 }
 console.log('Library selection tests passed');

@@ -1,0 +1,283 @@
+package com.musicdesk.android;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.UriPermission;
+import android.database.Cursor;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import android.util.AtomicFile;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The music folders the user has chosen, the songs in them and the hidden songs. One per process, so
+ * that a scan left over from a closed screen cannot write an old index over a newer one. Folders are
+ * read without holding the lock.
+ */
+final class LibraryStore {
+    private static final String PREF_SAVED_FOLDERS = "saved-folder-uris";
+    private static LibraryStore instance;
+
+    private final Context context;
+    private final LibraryIndex index = new LibraryIndex();
+    private boolean loaded;
+
+    private LibraryStore(Context context) { this.context = context; }
+
+    static synchronized LibraryStore get(Context context) {
+        if (instance == null) instance = new LibraryStore(context.getApplicationContext());
+        return instance;
+    }
+
+    // ---- Folders ----
+
+    Set<String> savedFolders() {
+        return new HashSet<>(preferences().getStringSet(PREF_SAVED_FOLDERS, Collections.emptySet()));
+    }
+
+    /** Keeps the access the picker granted, so that the folder can be read again after a restart. */
+    void rememberFolder(Uri tree, int grantedFlags) {
+        context.getContentResolver().takePersistableUriPermission(tree,
+                grantedFlags & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+        synchronized (this) {
+            Set<String> saved = savedFolders();
+            saved.add(tree.toString());
+            preferences().edit().putStringSet(PREF_SAVED_FOLDERS, saved).apply();
+        }
+    }
+
+    boolean forgetFolder(String folder) {
+        synchronized (this) {
+            Set<String> saved = savedFolders();
+            if (!saved.remove(folder)) return false;
+            preferences().edit().putStringSet(PREF_SAVED_FOLDERS, saved).apply();
+            load();
+            try {
+                index.removeFolder(prefix(Uri.parse(folder)));
+                saveIndex();
+            } catch (RuntimeException notAFolderAddress) { /* then no song belongs to it */ }
+        }
+        Uri tree = Uri.parse(folder);
+        for (UriPermission permission : context.getContentResolver().getPersistedUriPermissions()) {
+            if (!permission.getUri().equals(tree)) continue;
+            int flags = (permission.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                    | (permission.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+            try { if (flags != 0) context.getContentResolver().releasePersistableUriPermission(tree, flags); }
+            catch (SecurityException ignored) { }
+        }
+        return true;
+    }
+
+    boolean isReadable(String folder) {
+        for (UriPermission permission : context.getContentResolver().getPersistedUriPermissions()) {
+            if (permission.getUri().toString().equals(folder) && permission.isReadPermission()) return true;
+        }
+        return false;
+    }
+
+    // ---- Songs ----
+
+    /** The songs of the last visit, without those of folders that were removed since. */
+    synchronized JSONArray restore() {
+        load();
+        try {
+            List<String> prefixes = new ArrayList<>();
+            for (String folder : savedFolders()) prefixes.add(prefix(Uri.parse(folder)));
+            index.keepFolders(prefixes);
+        } catch (RuntimeException unusualAddress) { /* rather show too much than lose songs */ }
+        return toJson(index.visible());
+    }
+
+    static final class Changes {
+        final JSONArray songs;
+        final JSONArray gone;
+        Changes(JSONArray songs, JSONArray gone) { this.songs = songs; this.gone = gone; }
+    }
+
+    /** Reads a folder again. Takes long, so never on the main thread. */
+    Changes scan(Uri tree) {
+        boolean saved = savedFolders().contains(tree.toString());
+        LibraryScan.Result result;
+        try {
+            Map<String, LibraryIndex.Song> known;
+            synchronized (this) {
+                load();
+                known = index.inFolder(prefix(tree));
+            }
+            result = LibraryScan.run(new DocumentFolder(context, tree), known);
+        } catch (RuntimeException notAFolderAddress) { result = new LibraryScan.Result(); }
+        synchronized (this) {
+            // The user may have removed the folder in the meantime.
+            if (saved && !savedFolders().contains(tree.toString())) return new Changes(new JSONArray(), new JSONArray());
+            index.add(result.songs);
+            index.remove(result.gone);
+            saveIndex();
+            return new Changes(toJson(index.visible(result.songs)), new JSONArray(result.gone));
+        }
+    }
+
+    // ---- Hidden songs ----
+
+    synchronized boolean hide(String uri) {
+        load();
+        if (!index.hide(uri)) return false;
+        if (write(hiddenFile(), toJson(index.hidden()))) return true;
+        index.unhide(Collections.singletonList(uri));  // it would be back after a restart
+        return false;
+    }
+
+    /** Returns the songs that can be shown again now, or null when the change could not be saved. */
+    synchronized JSONArray unhide(Collection<String> uris) {
+        load();
+        List<LibraryIndex.Song> before = index.hidden();
+        List<LibraryIndex.Song> back = index.unhide(uris);
+        if (write(hiddenFile(), toJson(index.hidden()))) return toJson(back);
+        index.hideAll(before);
+        return null;
+    }
+
+    synchronized JSONArray hidden() {
+        load();
+        return toJson(index.hidden());
+    }
+
+    // ---- Files ----
+
+    private AtomicFile indexFile() { return new AtomicFile(new File(context.getFilesDir(), "musicdesk-library-index.json")); }
+
+    private AtomicFile hiddenFile() { return new AtomicFile(new File(context.getFilesDir(), "musicdesk-hidden-songs.json")); }
+
+    private void load() {
+        if (loaded) return;
+        loaded = true;
+        index.add(read(indexFile()));
+        index.hideAll(read(hiddenFile()));
+    }
+
+    private void saveIndex() { write(indexFile(), toJson(index.all())); }
+
+    private static List<LibraryIndex.Song> read(AtomicFile file) {
+        List<LibraryIndex.Song> songs = new ArrayList<>();
+        try {
+            JSONArray records = new JSONArray(new String(file.readFully(), StandardCharsets.UTF_8));
+            for (int i = 0; i < records.length(); i++) {
+                JSONObject record = records.optJSONObject(i);
+                if (record == null || record.optString("uri").isEmpty()) continue;
+                songs.add(new LibraryIndex.Song(record.optString("uri"), record.optString("name"), record.optString("folderPath"),
+                        record.optLong("modified", -1), record.optString("title"), record.optString("artist"), record.optString("album")));
+            }
+        } catch (IOException | JSONException missing) { /* the next scan fills it again */ }
+        return songs;
+    }
+
+    private static boolean write(AtomicFile file, JSONArray records) {
+        FileOutputStream output = null;
+        try {
+            output = file.startWrite();
+            output.write(records.toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(output);
+            return true;
+        } catch (IOException failure) {
+            if (output != null) file.failWrite(output);
+            return false;
+        }
+    }
+
+    private static JSONArray toJson(List<LibraryIndex.Song> songs) {
+        JSONArray records = new JSONArray();
+        try {
+            for (LibraryIndex.Song song : songs) {
+                records.put(new JSONObject().put("uri", song.uri).put("name", song.name).put("folderPath", song.folderPath)
+                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album));
+            }
+        } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+        return records;
+    }
+
+    private SharedPreferences preferences() { return context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE); }
+
+    /** What the addresses of all songs in this folder start with. */
+    private static String prefix(Uri tree) {
+        return DocumentsContract.buildTreeDocumentUri(tree.getAuthority(), DocumentsContract.getTreeDocumentId(tree)) + "/document/";
+    }
+
+    // ---- Reading a folder ----
+
+    private static final class DocumentFolder implements LibraryScan.Folder {
+        private final Context context;
+        private final ContentResolver resolver;
+        private final Uri tree;
+
+        DocumentFolder(Context context, Uri tree) {
+            this.context = context;
+            this.resolver = context.getContentResolver();
+            this.tree = tree;
+        }
+
+        @Override public String rootId() { return DocumentsContract.getTreeDocumentId(tree); }
+
+        @Override public String uri(String id) { return DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(); }
+
+        @Override public LibraryScan.Listing children(String id) throws IOException {
+            List<LibraryScan.Entry> entries = new ArrayList<>();
+            boolean complete;
+            String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_LAST_MODIFIED};
+            try (Cursor cursor = resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)) {
+                if (cursor == null) throw new IOException("folder cannot be read");
+                Bundle extras = cursor.getExtras();
+                complete = extras == null || !extras.getBoolean(DocumentsContract.EXTRA_LOADING) && extras.getString(DocumentsContract.EXTRA_ERROR) == null;
+                while (cursor.moveToNext()) {
+                    String mime = cursor.getString(2);
+                    long modified = cursor.getColumnCount() > 3 && !cursor.isNull(3) ? cursor.getLong(3) : 0;
+                    entries.add(new LibraryScan.Entry(cursor.getString(0), cursor.getString(1), mime, Document.MIME_TYPE_DIR.equals(mime), modified));
+                }
+            }
+            return new LibraryScan.Listing(entries, complete);
+        }
+
+        @Override public LibraryIndex.Song read(LibraryScan.Entry entry, String uri, String folderPath) {
+            String title = null, artist = null, album = null;
+            MediaMetadataRetriever metadata = new MediaMetadataRetriever();
+            try {
+                metadata.setDataSource(context, Uri.parse(uri));
+                title = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+                artist = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                album = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
+            } catch (RuntimeException ignored) {
+                // The file name is still good enough when the tags cannot be read.
+            } finally {
+                try { metadata.release(); } catch (IOException ignored) { }
+            }
+            return new LibraryIndex.Song(uri, entry.name, folderPath, entry.modified,
+                    text(title, entry.name.replaceFirst("(?i)\\.[^.]+$", "")), text(artist, "未知歌手"), text(album, "未知专辑"));
+        }
+
+        private static String text(String value, String fallback) { return value == null || value.trim().isEmpty() ? fallback : value; }
+
+        @Override public boolean exists(String uri) {
+            try (Cursor cursor = resolver.query(Uri.parse(uri), new String[]{Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
+                return cursor != null && cursor.moveToFirst();
+            } catch (RuntimeException missing) { return false; }
+        }
+
+        @Override public boolean cancelled() { return Thread.currentThread().isInterrupted(); }
+    }
+}
