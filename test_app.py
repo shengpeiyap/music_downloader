@@ -843,7 +843,7 @@ class LocalTagMetadataTests(unittest.TestCase):
             "currentTimeLabel", "durationLabel",
         ):
             self.assertIn(f'id="{control_id}"', page)
-        self.assertIn("function removeLocalTrack(idx)", page)
+        self.assertIn("function removeLocalTrack(idx, moreToCome = false)", page)
         self.assertIn("URL.revokeObjectURL(removed.objectUrl)", page)
 
     def test_navigation_is_the_same_four_destinations_on_web_and_android(self):
@@ -2228,6 +2228,10 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn("noteMode(queue.mode())", reload_queue)
         change = page_source().split("function changePlaybackMode(", 1)[1].split("\n}", 1)[0]
         self.assertIn("syncAndroidMediaSession(true);", change)
+        # A long press in the library: the phone answers with a short vibration, and "back" ends the selection first.
+        bridge = (java / "AndroidMusicBridge.java").read_text(encoding="utf-8")
+        self.assertIn("public void longPressFeedback()", bridge)
+        self.assertIn("else if (selectedTracks) stopSelecting();", page_source())
         # The notification has the same two buttons, for the native player and for the page.
         for command in ("toggle_shuffle", "toggle_repeat"):
             self.assertIn(f"command === '{command}'", page_source())

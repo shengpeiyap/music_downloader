@@ -3,6 +3,8 @@
 
   const translations = {
     '从列表移除': 'Remove from list',
+    '下一首播放': 'Play next', '选择多首': 'Select songs', '播放所选': 'Play selected',
+    '退出多选': 'Stop selecting', '全选': 'Select all', '取消全选': 'Deselect all',
     '取消': 'Cancel',
     '收起，回到曲库': 'Collapse and return to library',
     '收起': 'Collapse',
@@ -596,6 +598,10 @@
       [/^内嵌歌词：(.+?) · (.+?)(（已修改，保存后写入）)?$/, 'Embedded lyrics: $1 · $2$3', /^Embedded lyrics: (.+?) · (.+?)( \(edited; written when you save\))?$/, '内嵌歌词：$1 · $2'],
       [/^正在按优先级 \((.+)\) 下载音频并自动内嵌 LRC 歌词，请稍候\.\.\.$/, 'Downloading audio by priority ($1) and embedding LRC lyrics…'],
       [/^(.+)，需要连接电脑$/, '$1, needs a connected computer'],
+      [/^已选 (\d+) 首$/, '$1 selected', /^(\d+) selected$/, '已选 $1 首'],
+      [/^下一首播放：(.+)$/, 'Playing next: $1'],
+      [/^接下来播放这 (\d+) 首$/, 'Playing these $1 next'],
+      [/^从列表移除这 (\d+) 首？文件不会删除。$/, 'Remove these $1 songs from the list? The files stay.'],
       [/^更多操作：(.+)$/, 'More actions: $1'],
       [/^已填 (\d+) 项$/, '$1 filled', /^(\d+) filled$/, '已填 $1 项'],
       [/^(\d+) 行$/, '$1 lines', /^(\d+) lines$/, '$1 行'],

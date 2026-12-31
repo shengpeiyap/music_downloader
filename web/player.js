@@ -713,7 +713,7 @@ function renderLocalPlaylist(filterText = "") {
     const activeCls = origIdx === currentTrackIdx ? "active" : "";
     const coverSrc = track.cover || DEFAULT_COVER;
     return `
-      <div class="track-item ${activeCls}" onclick="playLocalTrack(${origIdx})">
+      <div class="track-item ${activeCls}" data-track-idx="${origIdx}" onclick="playLocalTrack(${origIdx})">
         <img id="track-img-${origIdx}" data-artwork-idx="${origIdx}" src="${escapeHTML(coverSrc)}" alt="封面">
         <div class="track-item-info">
           <strong id="track-title-${origIdx}">${escapeHTML(track.title)}</strong>
@@ -882,7 +882,8 @@ function playLocalTrack(idx, keepQueue = false, alreadyPlaying = false) {
   persistAndroidPlayback(true);
 }
 
-function removeLocalTrack(idx) {
+// moreToCome: the lists are drawn once, after the last of several songs.
+function removeLocalTrack(idx, moreToCome = false) {
   if (idx < 0 || idx >= localTracks.length) return;
   const wasCurrent = idx === currentTrackIdx;
   const [removed] = localTracks.splice(idx, 1);
@@ -907,6 +908,7 @@ function removeLocalTrack(idx) {
   } else if (idx < currentTrackIdx) {
     currentTrackIdx--;
   }
+  if (moreToCome) return;
   renderLocalPlaylist($('searchLocal').value);
   renderQueue();
   syncPlayerControls();
@@ -1150,6 +1152,7 @@ function openTrackMenu(index) {
   trackMenuIndex = index;
   trackMenuOpener = document.activeElement;
   $('trackMenuTitle').textContent = track.title;
+  $('trackMenuSelect').hidden = !$('queueBackdrop').hidden;  // selecting happens in the library, below the queue
   $('trackMenuBackdrop').hidden = false;
   requestAnimationFrame(() => { $('trackMenuSheet').classList.add('open'); $('trackMenuCancel').focus(); });
   if (window.AndroidMusic) AndroidMusic.setQueueOpen(true);
@@ -1248,12 +1251,13 @@ function closeQueue() {
     else if (!$('guideBackdrop').hidden) closeGuide();
     else if (!$('playAllBackdrop').hidden) closePlayAllChoice();
     else if ($('downloadSettingsPanel').classList.contains('open')) closeDownloadSettings();
+    else if (selectedTracks) stopSelecting();
     return;
   }
   $('queueSheet').classList.remove('open');
   $('queueSheet').style.transform = '';
   $('queueSheet').style.transition = '';
-  if (window.AndroidMusic) AndroidMusic.setQueueOpen(false);
+  if (window.AndroidMusic) AndroidMusic.setQueueOpen(!!selectedTracks);  // the selection below it is next
   if (queueCloseTimer) clearTimeout(queueCloseTimer);
   queueCloseTimer = setTimeout(() => { $('queueBackdrop').hidden = true; }, 240);
 }
