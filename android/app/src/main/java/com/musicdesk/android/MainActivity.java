@@ -63,6 +63,7 @@ public final class MainActivity extends Activity {
     private static final int NATIVE_DOWNLOAD_REQUEST = 4108;
     static final int BATCH_FOLDER_REQUEST = 4109;
     static final int CALL_PERMISSION_REQUEST = 4110;
+    static final int MUSIC_PERMISSION_REQUEST = 4111;
 
     WebView webView;
     private ValueCallback<Uri[]> fileSelectionCallback;
@@ -228,6 +229,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == MUSIC_PERMISSION_REQUEST) publishPhoneFolders();
         if (request == CALL_PERMISSION_REQUEST && webView != null) webView.evaluateJavascript(
                 "window.onAndroidCallPermission && window.onAndroidCallPermission()", null);
     }
@@ -574,6 +576,28 @@ public final class MainActivity extends Activity {
             LibraryStore.Changes changes = LibraryStore.get(this).scan(tree);
             publishGoneSongs(changes.gone);
             publishTrackChunks(changes.songs, true);
+        });
+    }
+
+    /** Tells the page which folders of the phone have music; null when it may not or cannot be read. */
+    void publishPhoneFolders() {
+        folderExecutor.execute(() -> {
+            JSONArray folders = PhoneMusic.allowed(this) ? LibraryStore.get(this).phoneFolders() : null;
+            boolean allowed = PhoneMusic.allowed(this);
+            runOnUiThread(() -> {
+                if (webView != null) webView.evaluateJavascript("window.onAndroidMusicFolders && window.onAndroidMusicFolders(" + folders + "," + allowed + ")", null);
+            });
+        });
+    }
+
+    void scanPhoneMusic(java.util.Set<String> shown) {
+        LibraryStore.Changes changes = LibraryStore.get(this).scanPhone(shown);
+        publishGoneSongs(changes.gone);
+        publishTrackChunks(changes.songs, true);
+        if (changes.newFolders.isEmpty()) return;
+        JSONArray names = new JSONArray(changes.newFolders);
+        runOnUiThread(() -> {
+            if (webView != null) webView.evaluateJavascript("window.onAndroidNewMusicFolders && window.onAndroidNewMusicFolders(" + names + ")", null);
         });
     }
 

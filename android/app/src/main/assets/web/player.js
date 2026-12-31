@@ -1298,6 +1298,7 @@ function closeQueue() {
   if ($('queueBackdrop').hidden) {
     if (!$('trackMenuBackdrop').hidden) closeTrackMenu();
     else if (!$('guideBackdrop').hidden) closeGuide();
+    else if (!$('findMusicBackdrop').hidden) closeFindMusic();
     else if (!$('playAllBackdrop').hidden) closePlayAllChoice();
     else if ($('downloadSettingsPanel').classList.contains('open')) closeDownloadSettings();
     else if (selectedTracks) stopSelecting();

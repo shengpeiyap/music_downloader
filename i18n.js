@@ -2,6 +2,15 @@
   'use strict';
 
   const translations = {
+    '扫描手机里的音乐': 'Find music on this phone', '手机里的音乐': 'Music on this phone', '先不扫描': 'Not now', '停用': 'Turn off', '扫描': 'Scan', '存储卡': 'SD card', '手机根目录': 'Phone storage',
+    '正在查找手机里的音乐…': 'Looking for music on this phone…', '手机里没有找到音频文件。': 'No audio files were found on this phone.',
+    '暂时读不到手机的音频清单，请稍后再试。': 'The list of audio files cannot be read right now. Please try again later.',
+    '没有读取音频的权限，无法查找。你可以在系统设置里允许，或者用“添加 → 选择文件夹”手动添加。': 'MusicDesk may not read audio files, so it cannot look for music. Allow it in the system settings, or use Add → Choose folder.',
+    '勾选要放进曲库的文件夹。没有勾选的以后也不会出现，文件不会被删除。': 'Tick the folders you want in the library. The others will not show up later either; no file is deleted.',
+    '先找出手机里已有的歌，再由你选择哪些文件夹要显示。也可以以后在“添加”里再扫描。': 'Find the songs already on this phone, then choose which folders to show. You can also do this later under Add.',
+    '找出手机里的歌，再由你选择要显示的文件夹。': 'Finds the songs on this phone; you choose which folders to show.',
+    '已开启：新歌会自动出现，没有勾选的文件夹不会显示。': 'On: new songs appear by themselves; folders you did not tick stay hidden.',
+    '没有读取音频的权限，新歌不会自动出现。': 'MusicDesk may not read audio files, so new songs do not appear by themselves.',
     '从列表移除': 'Remove from list', '从曲库隐藏': 'Hide from library', '已隐藏的歌曲': 'Hidden songs', '全部恢复': 'Restore all', '恢复': 'Restore',
     '文件还在手机里，只是不在曲库显示。文件不在时，恢复后也不会出现。': 'The files are still on the phone; the library just does not show them. A song whose file is gone stays away even after restoring it.',
     '无法保存这次更改，有些歌没有隐藏。': 'The change could not be saved; some songs are not hidden.',
@@ -109,8 +118,8 @@
     '曲目信息与歌词需连接电脑服务；yt-dlp 下载可在本机运行。': 'Track details and lyrics require the computer service. yt-dlp downloads can run on this device.',
     'Spotify 曲目信息需要连接电脑服务；本机 yt-dlp 支持 YouTube 链接和关键词搜索。': 'Spotify track details require the computer service. On-device yt-dlp supports YouTube links and keyword searches.',
     '下载音频（本机）': 'Download Audio (On Device)',
-    '曲库与权限': 'Library & Permissions', 'MusicDesk 仅访问你选择的文件夹。撤销授权后，下次启动将不再自动载入该文件夹。': 'MusicDesk only accesses folders you select. Revoked folders will no longer be restored at startup.',
-    'MusicDesk 仅访问你选择的文件夹。撤销授权后，下次启动将不再自动载入该文件夹；当前已载入的曲目会保留到本次使用结束。': 'MusicDesk only accesses folders you select. Revoked folders will no longer be restored at startup; tracks already loaded remain available until you close the app.',
+    '曲库与权限': 'Library & Permissions',
+    '扫描只读取手机里的音频文件，也可以只添加你选择的文件夹。撤销文件夹授权后，下次启动将不再自动载入该文件夹；当前已载入的曲目会保留到本次使用结束。': 'Scanning only reads the audio files on this phone. You can also add just the folders you select. Revoked folders will no longer be restored at startup; tracks already loaded remain available until you close the app.',
     '添加音乐文件夹': 'Add Music Folder', '正在读取已授权文件夹…': 'Loading authorized folders…', '尚未授权音乐文件夹。添加文件夹后，应用会在下次打开时恢复曲库。': 'No music folders are authorized. Add a folder and the library will be restored next time.',
     '已授权 · 可在启动时恢复': 'Authorized · Restored at startup', '授权已失效 · 需要重新选择': 'Access expired · Select the folder again',
     '重新扫描': 'Rescan', '正在扫描…': 'Scanning…', '请重新授权': 'Reauthorize', '移除': 'Remove',
@@ -521,7 +530,7 @@
     '没有“电话”权限，手机静音时认不出普通来电。可以在系统设置里允许；MusicDesk 不读取号码和通话记录。': 'Without the Phone permission, ordinary calls go unnoticed while the phone is muted. You can allow it in the system settings; MusicDesk does not read numbers or the call log.',
   });
   const reverse = new Map(Object.entries(translations).map(([zh, en]) => [en, zh]));
-  const protectedSelectors = 'script,style,textarea,input,select,[contenteditable="true"],#lrcContainer,#localLrcContainer,#customLyricsPreview,.track-list,.queue-sheet,#hiddenSongsList,.result-info,#nowTitle,#nowArtist,#miniTitle,#miniArtist,#title,#artist';
+  const protectedSelectors = 'script,style,textarea,input,select,[contenteditable="true"],#lrcContainer,#localLrcContainer,#customLyricsPreview,.track-list,.queue-sheet,#hiddenSongsList,#findMusicList,.result-info,#nowTitle,#nowArtist,#miniTitle,#miniArtist,#title,#artist';
   const mobileNames = {
     online: { zh: '在线解析与下载', en: 'Online' },
     custom: { zh: '自定义封装与标签编辑', en: 'Custom' },
@@ -552,6 +561,9 @@
        /^Saved computer address (\S+?)\. After the connection is verified, these tasks run on the computer\. Using this phone for now\.$/, '已保存电脑地址 $1；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。'],
       [/^已隐藏“(.*)”。可以在“设置 → 曲库与权限”里恢复。$/, 'Hidden: “$1”. You can restore it in Settings → Library & Permissions.',
        /^Hidden: “(.*)”\. You can restore it in Settings → Library & Permissions\.$/, '已隐藏“$1”。可以在“设置 → 曲库与权限”里恢复。'],
+      [/^已选 (\d+) 个文件夹，共 (\d+) 首$/, '$1 folders selected, $2 songs', /^(\d+) folders selected, (\d+) songs$/, '已选 $1 个文件夹，共 $2 首'],
+      [/^发现新的音乐文件夹“(.*)”，已加入曲库$/, 'New music folder “$1” added to the library'],
+      [/^发现 (\d+) 个新的音乐文件夹，已加入曲库$/, '$1 new music folders added to the library'],
       [/^已隐藏 (\d+) 首。可以在“设置 → 曲库与权限”里恢复。$/, 'Hidden: $1 songs. You can restore them in Settings → Library & Permissions.'],
       [/^已隐藏的歌曲（(\d+) 首）$/, 'Hidden songs ($1)', /^Hidden songs \((\d+)\)$/, '已隐藏的歌曲（$1 首）'],
       [/^共 (\d+) 首，逐首保存为 MP3$/, '$1 tracks, saved one by one as MP3'],

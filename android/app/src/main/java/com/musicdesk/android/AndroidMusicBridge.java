@@ -4,11 +4,16 @@ import android.app.NotificationManager;
 import android.content.Intent;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
@@ -265,6 +270,44 @@ final class AndroidMusicBridge {
         return "true";
     }
 
+    /** Asks for the permission first if needed. Answered through window.onAndroidMusicFolders. */
+    @JavascriptInterface
+    public void findMusicFolders() {
+        if (PhoneMusic.allowed(host)) host.publishPhoneFolders();
+        else host.runOnUiThread(() -> host.requestPermissions(new String[]{PhoneMusic.permission()}, MainActivity.MUSIC_PERMISSION_REQUEST));
+    }
+
+    /** {@code choicesJson} maps each folder to true or false. The songs come through onAndroidFolderPicked. */
+    @JavascriptInterface
+    public String chooseMusicFolders(String choicesJson) {
+        Map<String, Boolean> choices = new HashMap<>();
+        try {
+            JSONObject values = new JSONObject(choicesJson);
+            for (Iterator<String> paths = values.keys(); paths.hasNext(); ) {
+                String path = paths.next();
+                choices.put(path, values.getBoolean(path));
+            }
+        } catch (org.json.JSONException invalid) { return "false"; }
+        return usePhoneList(choices);
+    }
+
+    /** Songs of folders the user picked by hand stay. */
+    @JavascriptInterface
+    public String stopMusicScan() { return usePhoneList(null); }
+
+    private String usePhoneList(Map<String, Boolean> choices) {
+        LibraryStore library = LibraryStore.get(host);
+        Set<String> shown = library.visibleAddresses();
+        if (!library.choosePhoneFolders(choices)) return "false";
+        host.folderExecutor.execute(() -> host.scanPhoneMusic(shown));
+        return "true";
+    }
+
+    @JavascriptInterface
+    public String getMusicScan() {
+        return "{\"on\":" + LibraryStore.get(host).usesPhoneList() + ",\"allowed\":" + PhoneMusic.allowed(host) + "}";
+    }
+
     @JavascriptInterface
     public void checkForUpdates() {
         host.updateExecutor.execute(() -> {
@@ -323,7 +366,8 @@ final class AndroidMusicBridge {
     public void restoreFolders() {
         LibraryStore library = LibraryStore.get(host);
         Set<String> saved = library.savedFolders();
-        if (saved.isEmpty()) return;
+        boolean phoneList = library.usesPhoneList();
+        if (saved.isEmpty() && !phoneList) return;
         host.runOnUiThread(() -> {
             if (host.webView != null) host.webView.evaluateJavascript(
                     "document.getElementById('androidScopeNote').textContent='正在恢复上次的曲库…';document.getElementById('androidScopeNote').style.display='block'", null);
@@ -339,6 +383,7 @@ final class AndroidMusicBridge {
             }
             // With nothing to show at all, the page still has to learn that the search is over.
             if (refreshed.length() > 0 || cached.length() == 0) host.runOnUiThread(() -> host.publishTrackChunks(refreshed, true));
+            if (phoneList) host.scanPhoneMusic(library.visibleAddresses());
         });
     }
 
@@ -457,6 +502,13 @@ final class AndroidMusicBridge {
         host.queueOpen = open;
     }
 
+    /** The address of a song from the phone's list is only a number; its name tells the format. */
+    private String displayName(Uri song) {
+        try (Cursor row = host.getContentResolver().query(song, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            return row != null && row.moveToFirst() ? row.getString(0) : null;
+        }
+    }
+
     @JavascriptInterface
     public void loadAudio(String contentUri, int index) {
         host.audioExecutor.execute(() -> {
@@ -468,7 +520,7 @@ final class AndroidMusicBridge {
                 Uri source = Uri.parse(contentUri);
                 artworkData = host.readArtwork(source);
                 String extension = ".audio";
-                String path = source.getLastPathSegment();
+                String path = contentUri.startsWith(PhoneMusic.PREFIX) ? displayName(source) : source.getLastPathSegment();
                 if (path != null && path.matches("(?i).*\\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$")) {
                     extension = path.substring(path.lastIndexOf('.'));
                 }
