@@ -5,6 +5,7 @@ import base64
 import json
 import argparse
 import importlib.util
+import functools
 import html as html_module
 import hmac
 import ipaddress
@@ -53,6 +54,19 @@ from musicdesk_core import (
 )
 
 musicbrainzngs.set_useragent("MusicDesk", "1.0", "https://github.com/musicdesk")
+
+
+def limit_musicbrainz_retries() -> None:
+    """MusicBrainz often answers "busy". The library then tries 8 times with ever longer waits, over a
+    minute in all, while the user looks at "reading". Album and year are optional, so give up sooner.
+    """
+    client = musicbrainzngs.musicbrainz
+    read = getattr(client, "_safe_read", None)
+    if read is not None and not isinstance(read, functools.partial):
+        client._safe_read = functools.partial(read, max_retries=4, retry_delay_delta=1.0)
+
+
+limit_musicbrainz_retries()
 _metadata_service = MetadataService(sys.modules[__name__])
 _lyrics_service = LyricsService(sys.modules[__name__])
 _downloads_service = DownloadsService(sys.modules[__name__])

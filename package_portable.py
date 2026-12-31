@@ -21,7 +21,7 @@ def create_portable_archive(
         raise FileNotFoundError(f"Portable app folder not found: {package_dir}")
 
     # yt-dlp needs an external JS runtime for current YouTube challenge solving.
-    # Keep it beside yt-dlp.exe so the portable build can find it without PATH setup.
+    # Keep it beside MusicDesk.exe, which tells yt-dlp where it is.
     bundled_runtime = False
     for runtime in ("deno", "node", "qjs"):
         runtime_path = shutil.which(runtime)

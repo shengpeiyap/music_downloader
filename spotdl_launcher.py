@@ -8,6 +8,8 @@ This lives here because in the portable build spotdl.exe is the only program tha
 SpotDL's libraries; MusicDesk.exe cannot import them.
 """
 import json
+import locale
+import os
 import sys
 
 LIST_FLAG = "--musicdesk-list"
@@ -55,7 +57,42 @@ def list_tracks(kind: str, spotify_id: str, limit: int) -> list[dict]:
     return [record for record in records if record]
 
 
+def use_utf8_output() -> None:
+    """Without this, a song name that the system's code page lacks ends SpotDL after the download.
+
+    PyInstaller programs ignore PYTHONUTF8 and PYTHONIOENCODING, which MusicDesk sets for its tools.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def use_readable_certificates() -> None:
+    """Curl can open its certificate file only when the code page has every character of the path.
+
+    A Chinese folder name on an English Windows is enough to break it; the short 8.3 name is plain.
+    """
+    if sys.platform != "win32":
+        return
+    import certifi
+
+    path = certifi.where()
+    encoding = locale.getpreferredencoding(False)
+    try:
+        path.encode(encoding)
+        return
+    except UnicodeEncodeError:
+        pass
+    import ctypes
+
+    short = ctypes.create_unicode_buffer(1024)
+    if 0 < ctypes.windll.kernel32.GetShortPathNameW(path, short, len(short)) < len(short):
+        os.environ["CURL_CA_BUNDLE"] = short.value
+
+
 def main() -> None:
+    use_utf8_output()
+    use_readable_certificates()
     if len(sys.argv) == 6 and sys.argv[1] == LIST_FLAG:
         kind, spotify_id, limit, output = sys.argv[2:]
         records = list_tracks(kind, spotify_id, int(limit))

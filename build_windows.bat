@@ -17,16 +17,18 @@ if errorlevel 1 goto :error
   --collect-all faster_whisper --collect-all ctranslate2 launcher.py
 if errorlevel 1 goto :error
 
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --console ^
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onedir --console ^
   --name yt-dlp --collect-all yt_dlp --collect-all yt_dlp_ejs yt_dlp_launcher.py
 if errorlevel 1 goto :error
 
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --console ^
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onedir --console ^
   --name spotdl --collect-all spotdl --collect-all pykakasi --collect-all ytmusicapi spotdl_launcher.py
 if errorlevel 1 goto :error
 
-copy /y "dist\yt-dlp.exe" "dist\MusicDesk\yt-dlp.exe" >nul
-copy /y "dist\spotdl.exe" "dist\MusicDesk\spotdl.exe" >nul
+rem Folders, not single files: those unpack themselves on every start, about five seconds each time.
+xcopy /e /i /y /q "dist\yt-dlp" "dist\MusicDesk\yt-dlp" >nul
+if errorlevel 1 goto :error
+xcopy /e /i /y /q "dist\spotdl" "dist\MusicDesk\spotdl" >nul
 if errorlevel 1 goto :error
 
 ".venv\Scripts\python.exe" package_portable.py

@@ -74,7 +74,7 @@ desktop/              # 桌面服务适配层
   page_settings.py    #   保存桌面窗口里的网页设置（白名单）；由 web/desktop_settings.js 使用
   discord_presence.py #   可选的 Discord 播放状态，通过本机 Discord 桌面版发送
 desktop_media.py      # 桌面原生选文件，以及为页面私有提供本地音频
-spotdl_launcher.py    # spotdl.exe 的入口，兼做 Spotify 列表快速读取（见 §3.11）
+spotdl_launcher.py    # spotdl.exe 的入口：Spotify 列表快速读取、UTF-8 输出和证书路径（见 §3.2、§3.11）
 yt_dlp_launcher.py    # yt-dlp.exe 的入口
 musicdesk_core/       # ★ 桌面与 Android 共用、不依赖平台的逻辑
   media.py            #   ffmpeg 参数、裁剪时间、导出文件名
@@ -149,6 +149,8 @@ docs/release-notes/   # 各版本发行说明
 - **放在根目录的新文件**：要在 `build_windows.bat` 里加一条 `--add-data "文件名;."`。
 - 测试 `test_every_local_page_asset_is_bundled_in_the_portable_build` 会检查这两种情况；CI 的 release 构建还会检查便携版 ZIP 里真的有这些文件。
 - `MusicDesk.spec` 是自动生成的，已被忽略，不要改它。
+- 包内的 FFmpeg 不叫 `ffmpeg.exe`，下载工具在 PATH 里找不到它：调用时一定要用 `ffmpeg_args()` 指明位置。开发者的电脑通常装了 FFmpeg，看不出问题，所以便携版要在**没有 FFmpeg、路径带中文**的环境里实际下载一次。
+- `yt-dlp` 和 `spotdl` 用 `--onedir` 打包，不要改回 `--onefile`：单文件每次启动都要先解压约 5 秒。
 
 **测试读页面要用 `page_source()`**（Python，`tools/page_assets.py`）或 `readPage()`（Node，`tests/lib/page_source.js`）。它们会返回 `index.html` 加上它加载的全部脚本，代码搬到 `web/` 之后测试仍然找得到。
 

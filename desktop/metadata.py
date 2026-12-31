@@ -1,6 +1,11 @@
 """Desktop metadata lookup adapters for MusicBrainz, Spotify, and yt-dlp."""
 from __future__ import annotations
 
+import time
+
+
+COVER_SEARCH_SECONDS = 8  # A popular song has dozens of releases, and most have no cover.
+
 
 class MetadataService:
     """Run metadata lookups against the compatibility app's shared dependencies."""
@@ -69,7 +74,7 @@ class MetadataService:
         s = self.services
         meta = {"title": "", "artist": "", "album": "", "year": "", "thumbnail": None}
         try:
-            cmd = s.find_executable("yt-dlp") + ["--dump-json", "--no-playlist", url]
+            cmd = s.find_executable("yt-dlp") + s.get_ytdlp_js_runtime_args() + ["--dump-json", "--no-playlist", url]
             proc = s.subprocess.run(
                 cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                 env=s.get_env_with_utf8(), shell=False, timeout=45,
@@ -245,7 +250,10 @@ class MetadataService:
 
             candidate_releases = sorted(album_releases, key=lambda r: r["year"] or "9999") + \
                                  sorted(single_releases, key=lambda r: r["year"] or "9999")
+            give_up_at = time.monotonic() + COVER_SEARCH_SECONDS
             for rel in candidate_releases:
+                if time.monotonic() > give_up_at:
+                    break
                 rel_id, album_name, year = rel["id"], rel["title"], rel["year"]
                 cover_url = None
                 try:

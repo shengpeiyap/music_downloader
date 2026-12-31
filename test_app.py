@@ -1056,6 +1056,13 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn("--collect-all ytmusicapi", line)
         self.assertTrue(line.rstrip().endswith("spotdl_launcher.py"))
 
+    def test_portable_tools_are_folders_that_start_quickly(self):
+        # A single-file program unpacks itself on every start: five seconds for each lookup and song.
+        build_script = (Path(__file__).parent / "build_windows.bat").read_text(encoding="utf-8")
+        self.assertNotIn("--onefile", build_script)
+        for name in ("yt-dlp", "spotdl"):
+            self.assertIn(f'xcopy /e /i /y /q "dist\\{name}" "dist\\MusicDesk\\{name}"', build_script)
+
     def test_every_local_page_asset_is_bundled_in_the_portable_build(self):
         # The portable app serves files from its package folder; a script or image the page
         # loads but the build leaves out is a 404 there (library_sort.js once broke the library).
@@ -1176,7 +1183,7 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn("docs/release-notes/$tag.md", workflow)
         self.assertIn('rm -f "$RUNNER_TEMP/musicdesk-release.jks"', workflow)
         # Every file the portable package must contain is checked after the CI build.
-        for required in ("MusicDesk.exe", "yt-dlp.exe", "spotdl.exe", "deno.exe", "_internal/library_sort.js"):
+        for required in ("MusicDesk.exe", "yt-dlp/yt-dlp.exe", "spotdl/spotdl.exe", "deno.exe", "_internal/library_sort.js"):
             self.assertIn(f'"{required}"', workflow)
 
     def test_ci_runs_every_test_suite(self):
@@ -1369,6 +1376,30 @@ class LocalTagMetadataTests(unittest.TestCase):
         ytdlp.assert_called_once_with("SEOYUL - Own World")
         self.assertEqual(result["provider"], "yt-dlp")
         self.assertEqual(result["url"], "https://youtu.be/selected")
+
+    def test_busy_musicbrainz_is_given_up_after_a_few_seconds(self):
+        import app
+        import urllib.error
+        waits = []
+        def busy(request, *args):
+            raise urllib.error.HTTPError("https://musicbrainz.org", 503, "busy", {}, None)
+        with patch("musicbrainzngs.musicbrainz.time.sleep", side_effect=waits.append), \
+             self.assertRaises(app.musicbrainzngs.NetworkError):
+            app.musicbrainzngs.musicbrainz._safe_read(SimpleNamespace(open=busy), "request")
+        self.assertEqual(waits, [1.0, 2.0, 3.0])
+
+    def test_album_cover_search_stops_after_a_while(self):
+        import app
+        releases = [{"id": f"r{n}", "title": "Album", "date": "2020", "release-group": {"type": "Album"}} for n in range(40)]
+        found = {"recording-list": [{"title": "Song", "ext:score": "100", "artist-credit-phrase": "Artist", "release-list": releases}]}
+        clock = iter(range(0, 1000, 3))  # every look at the clock is three seconds later
+        import urllib.error
+        with patch("app.musicbrainzngs.search_recordings", return_value=found), \
+             patch("desktop.metadata.time.monotonic", side_effect=lambda: next(clock)), \
+             patch("app.urllib.request.urlopen", side_effect=urllib.error.URLError("no cover")) as ask, redirect_stdout(StringIO()):
+            result = app.lookup_musicbrainz_metadata("Song", "Artist")
+        self.assertTrue(0 < ask.call_count < 5, ask.call_count)
+        self.assertEqual((result["album"], result["year"]), ("Album", "2020"))
 
     def test_ytdlp_metadata_search_returns_selected_video_and_thumbnail(self):
         info = {
@@ -1723,6 +1754,42 @@ class FetchMediaStreamTests(unittest.TestCase):
             self.assertEqual(find_executable("yt-dlp"), [r"C:\Project\.venv\Scripts\python.exe", "-m", "yt_dlp"])
             self.assertEqual(find_executable("spotdl"), [r"C:\Project\.venv\Scripts\python.exe", "-m", "spotdl"])
 
+    def test_portable_build_finds_each_tool_in_its_own_folder(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch("app.sys.executable", str(Path(directory) / "MusicDesk.exe")), \
+             patch("app.sys.frozen", True, create=True), \
+             patch("app.shutil.which", return_value=None):
+            suffix = ".exe" if os.name == "nt" else ""
+            single = Path(directory) / f"spotdl{suffix}"
+            single.write_bytes(b"")
+            self.assertEqual(find_executable("spotdl"), [str(single)])
+            if os.name == "nt":  # elsewhere the file and the folder would share one name
+                folder = Path(directory) / "spotdl"
+                folder.mkdir()
+                (folder / "spotdl.exe").write_bytes(b"")
+                self.assertEqual(find_executable("spotdl"), [str(folder / "spotdl.exe")])
+
+    def test_download_tools_are_told_where_the_bundled_ffmpeg_is(self):
+        # Its file is called ffmpeg-win-x86_64-v….exe, so on a PC without FFmpeg every download failed.
+        import app
+        failed = SimpleNamespace(returncode=1, stdout="", stderr="nothing found")
+        for download, option in ((app.fetch_with_ytdlp, "--ffmpeg-location"), (app.fetch_with_spotdl, "--ffmpeg")):
+            for ffmpeg in ("C:/App/ffmpeg-win.exe", None):
+                with self.subTest(option=option, ffmpeg=ffmpeg), tempfile.TemporaryDirectory() as directory, \
+                     patch("app.find_ffmpeg_exe", return_value=ffmpeg), \
+                     patch("app.subprocess.run", return_value=failed) as run, redirect_stdout(StringIO()):
+                    if option == "--ffmpeg":
+                        download("https://open.spotify.com/track/x", Path(directory))
+                    else:
+                        download("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "T", "A", Path(directory))
+                    command = run.call_args_list[-1].args[0]
+                    if ffmpeg:
+                        self.assertEqual(command[command.index(option) + 1], ffmpeg)
+                        if "--" in command:  # after "--" yt-dlp would read it as a link
+                            self.assertLess(command.index(option), command.index("--"))
+                    else:
+                        self.assertNotIn(option, command)
+
     def test_ytdlp_explicitly_selects_available_js_runtime(self):
         def find_runtime(name):
             return {"node": r"C:\Tools\node.exe"}.get(name)
@@ -1940,6 +2007,34 @@ class SpotifyQuickListTests(unittest.TestCase):
                 self.assertEqual(clean_spotify_track_entry(records[0]), {
                     "id": self.TRACK_ID, "title": "Song", "artist": "Main", "duration": 200,
                     "thumbnail": "https://i.scdn.co/image/big", "source": "spotify"})
+
+    def test_launcher_prints_names_that_the_code_page_lacks(self):
+        import io
+        import spotdl_launcher
+        output = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with patch("sys.stdout", output), patch("sys.stderr", None):
+            spotdl_launcher.use_utf8_output()
+            print("アイドル")
+            output.flush()
+        self.assertEqual(output.buffer.getvalue().decode("utf-8").strip(), "アイドル")
+
+    @unittest.skipUnless(os.name == "nt", "Windows paths")
+    def test_launcher_gives_curl_a_certificate_path_it_can_read(self):
+        import spotdl_launcher
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "音乐" / "cacert.pem"
+            path.parent.mkdir()
+            path.write_bytes(b"certificate")
+            fake = SimpleNamespace(where=lambda: str(path))
+            for encoding, needed in (("cp1252", True), ("utf-8", False)):
+                with self.subTest(encoding=encoding), patch.dict("sys.modules", certifi=fake), \
+                     patch("locale.getpreferredencoding", return_value=encoding), patch.dict(os.environ):
+                    os.environ.pop("CURL_CA_BUNDLE", None)
+                    spotdl_launcher.use_readable_certificates()
+                    given = os.environ.get("CURL_CA_BUNDLE")
+                    self.assertEqual(given is not None, needed)
+                    if given:
+                        self.assertEqual(Path(given).read_bytes(), b"certificate")
 
     def test_missing_playlist_is_an_error_so_the_slow_way_can_report_it(self):
         with self.assertRaises(KeyError):
