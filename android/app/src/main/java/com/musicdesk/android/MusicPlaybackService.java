@@ -254,7 +254,7 @@ public final class MusicPlaybackService extends Service {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.getJSONObject(i);
                 tracks.add(new PlaybackQueue.Track(item.getString("uri"), item.optString("title"),
-                        item.optString("artist"), item.optString("album")));
+                        item.optString("artist"), item.optString("album"), item.optInt("place", i)));
             }
             return new PlaybackQueue(tracks, data.getInt("index"), data.optString("mode"));
         } catch (JSONException | IllegalArgumentException unusable) { return null; }
@@ -344,6 +344,7 @@ public final class MusicPlaybackService extends Service {
                     .put("uri", nativePlayback.queue().current().uri).put("position", nativePlayback.position() / 1000.0)
                     .put("duration", nativePlayback.duration() / 1000.0)
                     .put("playing", nativePlayback.isPlaying()).put("mode", nativePlayback.queue().mode())
+                    .put("round", nativePlayback.queue().round())
                     .put("at", SystemClock.elapsedRealtime()).put("time", System.currentTimeMillis())
                     .put("sleep", sleep.toString())
                     .put("headset", NativePlayback.usesHeadset(this)).put("voice", NativePlayback.inVoiceMode(this))
@@ -381,7 +382,7 @@ public final class MusicPlaybackService extends Service {
                 sendBroadcast(intent);
             }
             @Override public void onCustomAction(String action, Bundle extras) {
-                if ("toggle_mode".equals(action)) sendCommand("toggle_mode");
+                sendCommand(action);
             }
         });
         mediaSession.setActive(true);
@@ -439,7 +440,8 @@ public final class MusicPlaybackService extends Service {
         PlaybackState.Builder state = new PlaybackState.Builder().setActions(actions)
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position, playing ? 1f : 0f)
                 .setBufferedPosition(duration);
-        state.addCustomAction(new PlaybackState.CustomAction.Builder("toggle_mode", modeLabel(), modeIcon()).build());
+        state.addCustomAction(new PlaybackState.CustomAction.Builder("toggle_shuffle", shuffleLabel(), shuffleIcon()).build());
+        state.addCustomAction(new PlaybackState.CustomAction.Builder("toggle_repeat", repeatLabel(), repeatIcon()).build());
         mediaSession.setPlaybackState(state.build());
     }
 
@@ -471,7 +473,8 @@ public final class MusicPlaybackService extends Service {
                 .addAction(action(playing ? "pause" : "play", playing ? "暂停" : "播放",
                         playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play))
                 .addAction(action("next", "下一首", android.R.drawable.ic_media_next))
-                .addAction(action("toggle_mode", modeLabel(), modeIcon()));
+                .addAction(action("toggle_shuffle", shuffleLabel(), shuffleIcon()))
+                .addAction(action("toggle_repeat", repeatLabel(), repeatIcon()));
         if (Build.VERSION.SDK_INT >= 24 && !album.isEmpty()) builder.setSubText(album);
         Bitmap cover = decodeArtwork(artwork);
         if (cover != null) builder.setLargeIcon(cover);
@@ -480,22 +483,19 @@ public final class MusicPlaybackService extends Service {
         return builder.build();
     }
 
-    private String modeLabel() {
-        switch (mode) {
-            case "repeat-one": return "单曲循环";
-            case "repeat-all": return "列表循环";
-            case "shuffle": return "随机播放";
-            default: return "顺序播放";
-        }
+    private String shuffleLabel() { return mode.startsWith("shuffle") ? "随机播放：开" : "随机播放：关"; }
+
+    private int shuffleIcon() {
+        return mode.startsWith("shuffle") ? R.drawable.ic_playback_shuffle : R.drawable.ic_playback_shuffle_off;
     }
 
-    private int modeIcon() {
-        switch (mode) {
-            case "shuffle": return R.drawable.ic_playback_shuffle;
-            case "repeat-one": return R.drawable.ic_playback_repeat_one;
-            case "repeat-all": return R.drawable.ic_playback_repeat;
-            default: return R.drawable.ic_playback_sequential;
-        }
+    private String repeatLabel() {
+        return mode.endsWith("repeat-one") ? "单曲循环" : mode.endsWith("repeat-all") ? "列表循环" : "循环：关";
+    }
+
+    private int repeatIcon() {
+        return mode.endsWith("repeat-one") ? R.drawable.ic_playback_repeat_one
+                : mode.endsWith("repeat-all") ? R.drawable.ic_playback_repeat : R.drawable.ic_playback_repeat_off;
     }
 
     private Notification.Action action(String command, String label, int icon) {
@@ -508,7 +508,7 @@ public final class MusicPlaybackService extends Service {
 
     private void sendCommand(String command) {
         if (resting) {
-            if ("pause".equals(command) || "toggle_mode".equals(command)) return;
+            if ("pause".equals(command) || command.startsWith("toggle_")) return;
             if (!openWhereItStopped(null)) { end(); return; }
             if ("play".equals(command)) return;  // opening starts the music
         }
@@ -518,7 +518,8 @@ public final class MusicPlaybackService extends Service {
                 case "pause": nativePlayback.pause(); break;
                 case "next": nativePlayback.next(false); break;
                 case "previous": nativePlayback.previous(); break;
-                case "toggle_mode": nativePlayback.queue().toggleMode(); showNative(); break;
+                case "toggle_shuffle": nativePlayback.queue().toggleShuffle(); showNative(); break;
+                case "toggle_repeat": nativePlayback.queue().toggleRepeat(); showNative(); break;
                 default: break;
             }
             return;

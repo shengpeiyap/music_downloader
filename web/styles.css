@@ -124,7 +124,10 @@ img[src$="default_song_img.png"]{background:#f3f6f1;padding:12px}
 .floating-lyrics-bar[hidden]{display:none}
 .floating-lyrics-bar button{margin:0;padding:8px 14px;border:1px solid #37433a;background:#29332c;color:var(--text);font-size:13px}
 .floating-lyrics-bar button.active{border-color:var(--green);color:var(--green)}
-.playback-mode-button{background:transparent!important;color:var(--green)!important;font-size:12px!important;width:auto!important;border-radius:8px!important;padding:8px 10px!important}
+.playback-mode-button{position:relative;display:grid;place-items:center;background:transparent!important;color:var(--muted)!important}
+.playback-mode-button.is-on{color:var(--green)!important}
+/* Not only a colour: the dot also tells on from off. */
+.playback-mode-button.is-on::after{content:'';position:absolute;bottom:2px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
 .playback-mode-button svg{display:block;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .android-mini-player{display:none}
 .queue-backdrop{position:fixed;inset:0;background:#0009;z-index:70;display:flex;align-items:flex-end}
@@ -365,6 +368,35 @@ body.android-app.typing .save-bar{position:static}
 .playlist-header button{background:transparent;border:1px solid #33403a;color:var(--text);font-weight:600}
 #trackMenuSheet button{min-height:48px;background:#1f2823;border:1px solid var(--line);color:var(--text);font-weight:600}
 #trackMenuSheet .danger-row{color:#ff9d9d}
+#trackMenuSheet [hidden]{display:none}
+
+/* Selecting several songs: the bar takes the place of the heading, the actions that of nothing else */
+.select-bar{display:flex;align-items:center;gap:10px;flex:none;min-height:44px;margin-bottom:12px}
+.select-bar strong{flex:1;font-size:17px}
+.select-bar button{min-width:44px;height:44px;margin:0;padding:0 10px;background:transparent;color:var(--green);font-weight:600}
+#selectCloseBtn{color:var(--text);font-size:26px;line-height:1}
+.select-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:none;padding-top:10px}
+.select-bar[hidden],.select-actions[hidden]{display:none}
+.select-actions button{min-height:48px;margin:0;padding:6px;background:#1f2823;border:1px solid var(--line);color:var(--text);font-size:14px;font-weight:600}
+.select-actions #selectPlayBtn{background:var(--green);border-color:var(--green);color:#17200f}
+.select-actions .danger-row{color:#ff9d9d}
+.select-actions button:disabled,.select-bar button:disabled{opacity:.4;cursor:default}
+.playlist-card.is-selecting .playlist-header,.playlist-card.is-selecting .library-actions,.playlist-card.is-selecting .track-more,.playlist-card.is-selecting .track-fav,.playlist-card.is-selecting .playlist-drop{display:none!important}
+/* On the desktop the search field is part of the heading, and searching while selecting is useful */
+body.desktop-app .playlist-card.is-selecting .playlist-header{display:flex!important}
+body.desktop-app .playlist-card.is-selecting .playlist-header>:not(#searchLocal){display:none}
+body.android-app .select-actions{padding-bottom:10px}
+#localTrackList .track-item{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* The list moves up when selecting starts, so the finger may then be over other text, which Android would mark */
+body.android-app #playlistCard,body.android-app .android-mini-player,body.android-app .header-bar{-webkit-user-select:none;user-select:none}
+body.android-app #searchLocal{-webkit-user-select:text;user-select:text}
+.is-selecting .track-item::after{content:'';flex:none;width:22px;height:22px;margin-left:auto;border:2px solid var(--muted);border-radius:50%}
+.is-selecting .track-item.library-group-item::after{display:none}
+.is-selecting .track-item.selected{background:#1b2a15!important}
+.is-selecting .track-item.selected::after{border-color:var(--green);background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317200f' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12 4 4 8-8'/%3E%3C/svg%3E") center/16px no-repeat}
+.is-selecting .track-item:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.library-message{position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));z-index:80;max-width:min(420px,88vw);padding:10px 16px;border-radius:999px;background:#e9efe6;color:#17200f;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0;transform:translate(-50%,8px);transition:opacity .2s,transform .2s;pointer-events:none}
+.library-message.show{opacity:1;transform:translate(-50%,0)}
 .collapse-btn{display:none;width:44px;height:44px;margin:0;padding:0;align-items:center;justify-content:center;background:transparent;border:0;color:var(--text)}
 body.android-app .collapse-btn{display:flex}
 .player-page-tabs{position:relative}

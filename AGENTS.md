@@ -47,6 +47,7 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   editor.js           #   本地转换、标签编辑、歌词工具与封装
   native_player.js    #   Android 原生播放的遥控层：沿用 <audio> 元件，把操作转给播放进程（在 player.js 之前加载）
   player.js           #   曲库、播放队列、播放器与恢复逻辑
+  library_select.js   #   曲库里“下一首播放”和多选（长按或歌曲菜单进入；在 player.js 之后加载）
   floating_lyrics.js  #   电脑版悬浮歌词：算出当前句，交给 Python 显示（在 player.js 之后加载）
   desktop_shell.js    #   电脑和浏览器的布局：左侧导航、每页都有的底部播放条（见 §3.17，手机上不起作用）
   desktop_download.js #   电脑和浏览器的下载页：一个输入框，选项收进“下载选项”（手机上不起作用）
@@ -264,7 +265,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 14 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 16 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
