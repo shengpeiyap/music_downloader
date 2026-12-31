@@ -14,11 +14,14 @@ MusicDesk 将本地播放、歌曲信息检索、歌词处理、音频转换和�
 
 ## 功能
 
-- 本地音乐库和播放器：播放队列、搜索、收藏、播放模式与歌词显示。
+- 本地音乐库和播放器：播放队列、搜索、收藏、随机与循环、均衡器、双语歌词。
+- 播放列表下载：粘贴 YouTube 或 Spotify 的歌单、专辑链接，选好歌曲后逐首存进曲库，电脑和手机都可以。
+- Windows 窗口版：悬浮歌词，可选的 AI 歌词转写（草稿）和 Discord 播放状态。
+- Android：使用系统自带的播放器在后台播放，睡眠计时，查找手机里的音乐并选择要显示的文件夹。
 - 元数据与歌词检索：支持公开数据源以及 YouTube / Spotify 分享链接的公开信息解析。
 - 音频处理：转换为 MP3、WAV、FLAC、OGG 或 M4A；编辑元数据、封面及歌词，并导出音频。
-- 下载：桌面端可使用 yt-dlp 与 SpotDL；Android 的能力和格式取决于本机依赖或已连接的桌面服务。
-- Android 文件夹导入和播放；连接桌面端后可通过局域网使用部分桌面处理功能。
+- 下载引擎：桌面端可使用 yt-dlp 与 SpotDL；Android 单独使用时保存为 MP3，其他格式需要连接电脑。
+- Android 连接桌面端后，可通过局域网使用部分桌面处理功能。
 
 不同容器对封面、标签和同步歌词的支持并不完全相同。第三方网站、网络策略和媒体格式变化也可能影响解析或下载。
 
@@ -65,11 +68,11 @@ Release 构建请参考 Gradle 配置和对应发行说明。不要提交个人�
 ```powershell
 python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
-node tests/test_android_search_fallback.js
-node tests/test_android_processing_route.js
-node tests/test_android_ui_gates.js
-node tests/test_library_sort.js
+python tests/test_batch_queue.py
+python tools/sync_android_assets.py --check
 ```
+
+`tests/` 下的每个 `.js` 文件也要用 `node` 运行，完整清单见[贡献指南](CONTRIBUTING.md)。
 
 Android Java 编译由 GitHub Actions 检查；本地可在 `android` 目录运行 `gradlew.bat assembleDebug`。测试数量以当前 CI 结果为准，不在 README 中固定写死。
 
