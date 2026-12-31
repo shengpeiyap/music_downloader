@@ -746,7 +746,6 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn("order === 'shuffle' ? shuffleTracks(tracks) : tracks", play_all)
         self.assertNotIn('playbackMode =', play_all)
         self.assertIn('return tracks;', page.split('function shuffleTracks(tracks)', 1)[1].split("$('playAllSequentialBtn')", 1)[0])
-        self.assertIn('M4 6h2v3H4zM9 7.5h11', page)
         play_all_handler = page.split("$('playAllBtn').addEventListener('click'", 1)[1].split("});", 1)[0]
         self.assertNotIn('displayedTrackIndices.length) return', play_all_handler)
         self.assertIn('if (!localTracks.length) return;', play_all_handler)
@@ -845,7 +844,7 @@ class LocalTagMetadataTests(unittest.TestCase):
             "currentTimeLabel", "durationLabel",
         ):
             self.assertIn(f'id="{control_id}"', page)
-        self.assertIn("function removeLocalTrack(idx)", page)
+        self.assertIn("function removeLocalTrack(idx, moreToCome = false)", page)
         self.assertIn("URL.revokeObjectURL(removed.objectUrl)", page)
 
     def test_navigation_is_the_same_four_destinations_on_web_and_android(self):
@@ -1194,7 +1193,7 @@ class LocalTagMetadataTests(unittest.TestCase):
         root = Path(__file__).parent
         page = page_source(root / "index.html")
         activity = (root / "android/app/src/main/java/com/musicdesk/android/MainActivity.java").read_text(encoding="utf-8") + (root / "android/app/src/main/java/com/musicdesk/android/AndroidMusicBridge.java").read_text(encoding="utf-8")
-        for mode in ("sequential", "repeat-one", "repeat-all", "shuffle"):
+        for mode in ("sequential", "repeat-one", "repeat-all", "shuffle", "shuffle+repeat-all", "shuffle+repeat-one"):
             self.assertIn(mode, page)
         self.assertIn("window.onAndroidAudioReady = (idx, contentUri, fileUri, error, artworkData)", page)
         self.assertIn("while (Math.max(bounds.outWidth / sample, bounds.outHeight / sample) > maxEdge)", activity)
@@ -2229,8 +2228,19 @@ class EqualizerWiringTests(unittest.TestCase):
         # The play mode button has to reach the player, also while it rests after a long pause.
         reload_queue = service.split("case ACTION_RELOAD_QUEUE:", 1)[1].split("default:", 1)[0]
         self.assertIn("noteMode(queue.mode())", reload_queue)
-        mode_button = page_source().split("$('playbackModeBtn').addEventListener('click'", 1)[1].split("\n});", 1)[0]
-        self.assertIn("syncAndroidMediaSession(true);", mode_button)
+        change = page_source().split("function changePlaybackMode(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("syncAndroidMediaSession(true);", change)
+        # A long press in the library: the phone answers with a short vibration, and "back" ends the selection first.
+        bridge = (java / "AndroidMusicBridge.java").read_text(encoding="utf-8")
+        self.assertIn("public void longPressFeedback()", bridge)
+        self.assertIn("else if (selectedTracks) stopSelecting();", page_source())
+        self.assertIn("body.android-app #playlistCard,body.android-app .android-mini-player,body.android-app .header-bar{-webkit-user-select:none", page_source())
+        # The notification has the same two buttons, for the native player and for the page.
+        for command in ("toggle_shuffle", "toggle_repeat"):
+            self.assertIn(f"command === '{command}'", page_source())
+            self.assertIn(f'case "{command}":', service)
+            self.assertIn(f'.addAction(action("{command}"', service)
+            self.assertIn(f'CustomAction.Builder("{command}"', service)
         player = (java / "NativePlayback.java").read_text(encoding="utf-8")
         # The call still has the sound at that moment, and asking for it would take it away.
         waiting = player.split("if (interrupted == null) wanted = requestFocus();", 1)[1].split("open(position);", 1)[0]

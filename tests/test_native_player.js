@@ -26,8 +26,9 @@ function setup(onShow = () => {}) {
   const bridge = new Proxy({}, {get: (_, name) => (...args) => { orders.push([name, ...args]); }});
   const element = new HTMLMediaElement();
   for (const type of ['play', 'pause', 'timeupdate']) element.addEventListener(type, () => events.push(type));
-  const player = create(element, bridge, {queue: () => state.queue, mode: () => state.mode, setMode: mode => { state.mode = mode; }, showSong: uri => { shown.push(uri); onShow(uri, player); }});
-  return {orders, events, shown, state, element, player};
+  const page = {queue: () => state.queue, mode: () => state.mode, setMode: mode => { state.mode = mode; }, showSong: uri => { shown.push(uri); onShow(uri, player); }};
+  const player = create(element, bridge, page);
+  return {page, orders, events, shown, state, element, player};
 }
 const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true, mode: 'sequential', time: now, ...extra});
 
@@ -94,6 +95,14 @@ const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true,
   player.restore('a', {position: 30, duration: 200, playing: true, time: now});
   player.report(report('b', {mode: 'repeat-one'}));
   assert.deepStrictEqual([shown, JSON.parse(orders[0][1]).mode], [['b'], 'repeat-one']);
+}
+{ // The player shuffled for another round: the page needs a new order from that song on, but only once.
+  const {player, page} = setup();
+  const rounds = []; page.newRound = uri => rounds.push(uri);
+  player.start('a'); player.report(report('a')); now += 2000;
+  player.report(report('b', {round: 1})); player.report(report('b', {round: 1}));
+  player.report(report('b', {round: 0})); player.report(report('c', {round: 1}));
+  assert.deepStrictEqual(rounds, ['b', 'c']);
 }
 { // The sleep timer's list shows what is left of it.
   const describe = create.describeSleepTimer;

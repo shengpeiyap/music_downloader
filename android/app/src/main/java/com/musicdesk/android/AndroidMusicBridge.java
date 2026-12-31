@@ -444,6 +444,14 @@ final class AndroidMusicBridge {
         }
     }
 
+    /** Needs no permission, and is silent when the user has switched touch vibration off. */
+    @JavascriptInterface
+    public void longPressFeedback() {
+        host.runOnUiThread(() -> {
+            if (host.webView != null) host.webView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        });
+    }
+
     @JavascriptInterface
     public void setQueueOpen(boolean open) {
         host.queueOpen = open;

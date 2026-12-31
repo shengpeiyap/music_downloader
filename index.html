@@ -307,6 +307,11 @@
           </div>
         </div>
         <p id="libraryLoading" class="library-loading">正在读取曲库…</p>
+        <div id="selectBar" class="select-bar" hidden>
+          <button id="selectCloseBtn" type="button" aria-label="退出多选" title="退出多选">×</button>
+          <strong id="selectCount" aria-live="polite"></strong>
+          <button id="selectAllBtn" type="button">全选</button>
+        </div>
         <div class="playlist-header">
           <h2 id="playlistHeading" style="margin:0;font-size:18px">所有歌曲</h2>
           <div class="add-menu">
@@ -333,6 +338,11 @@
         <div class="track-list" id="localTrackList">
           <div style="color:var(--muted);font-size:13px;text-align:center;padding-top:180px">尚未加载本地音乐<br>点击右上角“添加”</div>
         </div>
+        <div id="selectActions" class="select-actions" hidden>
+          <button id="selectPlayBtn" type="button">播放所选</button>
+          <button id="selectNextBtn" type="button">下一首播放</button>
+          <button id="selectRemoveBtn" type="button" class="danger-row">从列表移除</button>
+        </div>
       </div>
 
       <!-- 主播放控制面板 -->
@@ -354,10 +364,11 @@
         <div class="player-controls">
           <audio id="localAudioPlayer" preload="metadata" style="display:none"></audio>
           <div class="player-control-buttons">
-            <button id="playbackModeBtn" class="playback-mode-button" type="button" title="切换播放模式">顺序播放</button>
+            <button id="shuffleBtn" class="playback-mode-button" type="button" aria-label="随机播放：关"></button>
             <button id="previousTrackBtn" type="button" aria-label="上一首" title="上一首" disabled>⏮</button>
             <button id="togglePlaybackBtn" class="play-toggle" type="button" aria-label="播放" title="播放" disabled>▶</button>
             <button id="nextTrackBtn" type="button" aria-label="下一首" title="下一首" disabled>⏭</button>
+            <button id="repeatBtn" class="playback-mode-button" type="button" aria-label="循环：关"></button>
             <button id="openQueueBtn" type="button" aria-label="播放队列" title="播放队列">☷</button>
           </div>
           <div class="player-timeline">
@@ -556,12 +567,15 @@
         </div>
       </div>
     </div>
+  <div id="libraryMessage" class="library-message" role="status"></div>
   <div id="trackMenuBackdrop" class="queue-backdrop" hidden>
     <section id="trackMenuSheet" class="queue-sheet play-all-sheet" role="dialog" aria-modal="true" aria-labelledby="trackMenuTitle">
       <div class="queue-drag-handle"><span></span></div>
       <h2 id="trackMenuTitle" class="track-menu-title"></h2>
-      <button id="trackMenuRemove" type="button" class="danger-row">从列表移除</button>
-      <button id="trackMenuCancel" type="button">取消</button>
+      <button id="trackMenuNext" class="ui-text" type="button">下一首播放</button>
+      <button id="trackMenuSelect" class="ui-text" type="button">选择多首</button>
+      <button id="trackMenuRemove" type="button" class="danger-row ui-text">从列表移除</button>
+      <button id="trackMenuCancel" class="ui-text" type="button">取消</button>
     </section>
   </div>
 
@@ -578,6 +592,7 @@
 <script src="web/editor.js"></script>
 <script src="web/native_player.js"></script>
 <script src="web/player.js"></script>
+<script src="web/library_select.js"></script>
 <script src="web/floating_lyrics.js"></script>
 <script src="web/desktop_shell.js"></script>
 <script src="web/desktop_download.js"></script>
