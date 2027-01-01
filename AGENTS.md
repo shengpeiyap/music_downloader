@@ -307,7 +307,8 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 文案写在 `res/values/strings.xml`（中文）和 `res/values-en/strings.xml`，两边名称一致；Java 里不写中文文案。语言按 App 内的选择，不跟随系统。
 - 改动正在播放的队列要用 `PlayerLink` 的 `moveSong`、`playNext`、`removeSongs`，由播放进程自己改：界面读到的队列可能已经过时，整个盖回去会丢掉刚换的歌。
 - 只有 `SongDeleter` 会删除曲库里的文件，一次一首，而且必须先经过写明歌名的确认。没有许可、选错文件夹或中途重启都不删。不要在多选里加“删除文件”。
-- 锁屏听歌时系统可能结束界面而音乐继续，所以回来要停在离开时的地方：新增页面状态时，也要加进 `NativeShell.save()` / `restore()`。
+- 放歌时离开 20 秒，App 会自己结束界面进程来省内存（`closePageIfUnneeded()`）。这里不能用 `finish()`：那样系统会丢掉保存的位置。测试时要真的等过这 20 秒，只用 `adb shell am kill` 测不到。
+- 锁屏听歌时系统也可能结束界面而音乐继续，所以回来要停在离开时的地方：新增页面状态时，也要加进 `NativeShell.save()` / `restore()`。
 - 整页背景不要用 `setClickable(true)` 挡点击：按空白处会让进度条等子控件一起显示按下状态。用会吃掉触摸的 `OnTouchListener`。
 - 不要用系统的 `setFastScrollEnabled`：它看不见时也会抢走右侧边缘的点击，每首歌的菜单按钮就按不到。用 `ScrollThumb`。
 - 搜索、筛选、进度推算等规则放在不依赖 Android 的类里并配 JUnit 测试；画面类只负责显示。

@@ -561,6 +561,11 @@ class DesktopLauncherTests(unittest.TestCase):
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
         self.assertIn("if (shell != null) state.putBundle(SAVED_PLACE, shell.save());", activity)
         self.assertIn("if (place != null) shell.restore(place);", activity)
+        # Closing itself to save memory must not finish(): Android then forgets the saved place.
+        closing = activity[activity.index("private void closePageIfUnneeded()"):]
+        closing = closing[:closing.index("\n    }\n")]
+        self.assertLess(closing.index("else if (shell != null && openScreens == 1) {"), closing.index("finish();"))
+        self.assertIn("android.os.Process.killProcess", closing)
         # The songs are only announced as "being read" after this, and a restored artist needs that.
         self.assertLess(activity.index("refreshLibrary(true);"), activity.index("shell.restore(place)"))
         saved, restored = (set(re.findall(r'place\.%s\w+\("([\w-]+)"' % way, "".join(

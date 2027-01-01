@@ -319,8 +319,12 @@ public final class MainActivity extends Activity {
         // A picker on top still needs this screen for its answer, and a download its process.
         boolean needed = pageNeeded || waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE
                 || AppUpdater.get(this).busy();
-        if (playbackActive && musicNeedsNoPage && !needed) finish();
-        else closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
+        if (!playbackActive || !musicNeedsNoPage || needed) closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
+        // Android drops the saved place of a finished screen, but keeps that of one whose process has ended.
+        else if (shell != null && openScreens == 1) {
+            removeUnfinishedFiles();  // there will be no onDestroy()
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } else finish();
     }
 
     @Override
@@ -895,15 +899,8 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
-    @Override
-    protected void onDestroy() {
-        closePageHandler.removeCallbacksAndMessages(null);
-        openScreens--;
-        folderExecutor.shutdownNow();
-        audioExecutor.shutdownNow();
-        artworkExecutor.shutdownNow();
-        updateExecutor.shutdownNow();
-        nativeDownloadExecutor.shutdownNow();
+    /** A file that was only partly saved, and the audio lent to the page. */
+    private void removeUnfinishedFiles() {
         if (downloadOutput != null) {
             try { downloadOutput.close(); } catch (IOException ignored) {}
             downloadOutput = null;
@@ -917,6 +914,18 @@ public final class MainActivity extends Activity {
         File[] cachedFiles = audioCache.listFiles();
         if (cachedFiles != null) for (File file : cachedFiles) file.delete();
         audioCache.delete();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closePageHandler.removeCallbacksAndMessages(null);
+        openScreens--;
+        folderExecutor.shutdownNow();
+        audioExecutor.shutdownNow();
+        artworkExecutor.shutdownNow();
+        updateExecutor.shutdownNow();
+        nativeDownloadExecutor.shutdownNow();
+        removeUnfinishedFiles();
         if (fileSelectionCallback != null) {
             fileSelectionCallback.onReceiveValue(null);
             fileSelectionCallback = null;
