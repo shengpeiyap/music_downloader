@@ -1,5 +1,6 @@
 package com.musicdesk.android;
 
+import android.content.res.Configuration;
 import android.graphics.drawable.StateListDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -30,6 +31,8 @@ final class LibraryScreen {
     private final NativeShell shell;
     private final Ui ui;
     final LinearLayout view;
+    private final LinearLayout head;
+    private final FrameLayout body;
     private final EditText search;
     private final TextView count, days, playAll;
     private final ListView list;
@@ -45,6 +48,7 @@ final class LibraryScreen {
         this.ui = ui;
         view = ui.stack(LinearLayout.VERTICAL);
 
+        head = ui.stack(LinearLayout.VERTICAL);
         LinearLayout top = ui.stack(LinearLayout.HORIZONTAL);
         top.setPadding(ui.dp(16), 0, ui.dp(4), 0);
         TextView heading = ui.line(24, Ui.TEXT, true);
@@ -54,7 +58,7 @@ final class LibraryScreen {
         ImageButton add = ui.icon(R.drawable.ic_ui_add, Ui.TEXT, shell::chooseFolder);
         add.setContentDescription(ui.say(R.string.add_music));
         top.addView(add, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
-        view.addView(top, ui.size(Ui.FILL, 56, 0));
+        head.addView(top, ui.size(Ui.FILL, 56, 0));
 
         search = new EditText(ui.context);
         search.setHint(ui.say(R.string.search_hint));
@@ -77,7 +81,7 @@ final class LibraryScreen {
         });
         LinearLayout.LayoutParams searchSize = ui.size(Ui.FILL, Ui.TOUCH, 0);
         searchSize.setMargins(ui.dp(16), 0, ui.dp(16), 0);
-        view.addView(search, searchSize);
+        head.addView(search, searchSize);
 
         LinearLayout row = ui.stack(LinearLayout.HORIZONTAL);
         row.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), 0);
@@ -87,7 +91,7 @@ final class LibraryScreen {
         HorizontalScrollView chipRow = new HorizontalScrollView(ui.context);
         chipRow.setHorizontalScrollBarEnabled(false);
         chipRow.addView(row);
-        view.addView(chipRow, ui.size(Ui.FILL, Ui.WRAP, 0));
+        head.addView(chipRow, ui.size(Ui.FILL, Ui.WRAP, 0));
 
         LinearLayout summary = ui.stack(LinearLayout.HORIZONTAL);
         summary.setPadding(ui.dp(16), 0, ui.dp(8), 0);
@@ -101,9 +105,9 @@ final class LibraryScreen {
         playAll.setTextSize(14);
         summary.addView(playAll);
         summary.setMinimumHeight(ui.dp(Ui.TOUCH));
-        view.addView(summary, ui.size(Ui.FILL, Ui.WRAP, 0));
+        head.addView(summary, ui.size(Ui.FILL, Ui.WRAP, 0));
 
-        FrameLayout body = new FrameLayout(ui.context);
+        body = new FrameLayout(ui.context);
         list = new ListView(ui.context);
         list.setDivider(null);
         list.setFastScrollEnabled(true);
@@ -136,8 +140,18 @@ final class LibraryScreen {
         empty.addView(emptyText);
         empty.addView(buttons);
         body.addView(empty);
-        view.addView(body, ui.size(Ui.FILL, 0, 1));
+        view.addView(head);
+        view.addView(body);
+        arrange(ui.context.getResources().getConfiguration());
         showCategory();
+    }
+
+    /** On its side the phone is too low for the list to stand below the search field, so it stands beside it. */
+    void arrange(Configuration screen) {
+        boolean wide = screen.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        view.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        head.setLayoutParams(wide ? ui.size(0, Ui.WRAP, 2) : ui.size(Ui.FILL, Ui.WRAP, 0));
+        body.setLayoutParams(wide ? ui.size(0, Ui.FILL, 3) : ui.size(Ui.FILL, 0, 1));
     }
 
     private void addChip(LinearLayout row, LibraryView.Category of, int name) {
@@ -232,7 +246,7 @@ final class LibraryScreen {
             boolean current = song.uri.equals(shell.currentUri());
             row.title.setText(song.title);
             row.title.setTextColor(current ? Ui.GREEN : Ui.TEXT);
-            row.artist.setText(song.artist + " · " + song.album);
+            row.artist.setText(LibraryView.credits(song.artist, song.album, ui.say(R.string.unknown_artist)));
             view.setBackgroundColor(current ? Ui.CURRENT : 0);
             shell.covers().showSmall(row.cover, song);
             boolean favorite = shell.favorites().contains(song.uri);

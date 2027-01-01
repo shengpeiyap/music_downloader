@@ -12,6 +12,7 @@
     <string name="favorites">收藏</string>
     <string name="recently_added">最近添加</string>
     <string name="last_days">最近 %d 天</string>
+    <string name="unknown_artist">未知歌手</string>
     <string name="song_count">%d 首</string>
     <string name="play_all">播放全部</string>
     <string name="scanning">正在扫描音乐…</string>

@@ -1,6 +1,7 @@
 package com.musicdesk.android;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.Rect;
@@ -52,6 +53,7 @@ final class NativeShell {
     }
 
     private static final String PREF_ON = "native-interface";
+    private static final String PREF_OPENING = "native-interface-opening";
     private static final int TICK_MS = 500;
 
     private final MainActivity host;
@@ -88,6 +90,23 @@ final class NativeShell {
 
     static boolean enabled(Context context) {
         return available(context) && context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE).getBoolean(PREF_ON, false);
+    }
+
+    /**
+     * Notes that this interface is about to be built. The switch to turn it off is inside the app, so if the
+     * last attempt never got as far as opened(), it is turned off here instead of failing at every start.
+     */
+    static boolean opening(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
+        boolean failed = prefs.getBoolean(PREF_OPENING, false);
+        // Written at once: a crash would lose what is still waiting to be written.
+        if (failed) prefs.edit().putBoolean(PREF_ON, false).remove(PREF_OPENING).commit();
+        else prefs.edit().putBoolean(PREF_OPENING, true).commit();
+        return !failed;
+    }
+
+    static void opened(Context context) {
+        context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE).edit().remove(PREF_OPENING).apply();
     }
 
     static void setEnabled(Context context, boolean on) {
@@ -195,9 +214,11 @@ final class NativeShell {
             picture.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             button.addView(picture, ui.size(56, 30, 0));
             TextView name = ui.line(13, Ui.MUTED, false);
+            name.setGravity(Gravity.CENTER);
             name.setText(ui.say(each.name));
             button.addView(name);
             button.setOnClickListener(view -> open(each));
+            button.setContentDescription(ui.say(each.name));
             Ui.asButton(button);
             tabs.put(each, button);
             bar.addView(button, ui.size(0, Ui.WRAP, 1));
@@ -207,6 +228,7 @@ final class NativeShell {
 
     private void arrange() {
         boolean known = !playback.uri().isEmpty();
+        boolean wide = host.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         library.view.setVisibility(tab == Tab.PLAY ? View.VISIBLE : View.GONE);
         if (host.webView != null) host.webView.setVisibility(tab == Tab.PLAY ? View.GONE : View.VISIBLE);
         // Fields need the room, as in the page so far.
@@ -217,6 +239,7 @@ final class NativeShell {
         for (Map.Entry<Tab, LinearLayout> entry : tabs.entrySet()) {
             boolean on = entry.getKey() == tab;
             entry.getValue().setSelected(on);
+            entry.getValue().getChildAt(1).setVisibility(wide ? View.GONE : View.VISIBLE);
             ImageView picture = (ImageView) entry.getValue().getChildAt(0);
             picture.setImageTintList(android.content.res.ColorStateList.valueOf(on ? Ui.GREEN : Ui.MUTED));
             picture.setBackground(on ? ui.box(0x29B8F36B, 15) : null);
@@ -224,7 +247,11 @@ final class NativeShell {
         }
     }
 
-    void onConfigurationChanged(Configuration screen) { playerScreen.arrange(screen); }
+    void onConfigurationChanged(Configuration screen) {
+        playerScreen.arrange(screen);
+        library.arrange(screen);
+        arrange();
+    }
 
     private void watchKeyboard() {
         Rect visible = new Rect();
@@ -300,9 +327,10 @@ final class NativeShell {
             for (LibraryIndex.Song song : sorted) index.put(song.uri, song);
             handler.post(() -> {
                 if (closed) return;
+                boolean first = songs.isEmpty();
                 songs = sorted;
                 byUri = index;
-                library.refresh(false);
+                library.refresh(first);
                 showSong();
             });
         });
@@ -422,11 +450,12 @@ final class NativeShell {
         String artist = song != null ? song.artist : stranger != null ? stranger.artist : "";
         String album = song != null ? song.album : stranger != null ? stranger.album : "";
         miniTitle.setText(title);
-        miniArtist.setText(artist);
-        mini.setContentDescription(ui.say(R.string.open_player) + ", " + title + ", " + artist);
+        String by = title.isEmpty() ? "" : LibraryView.credits(artist, "", ui.say(R.string.unknown_artist));
+        miniArtist.setText(by);
+        mini.setContentDescription(ui.say(R.string.open_player) + ", " + title + ", " + by);
         if (song != null) covers.showSmall(miniCover, song);
         else covers.showLarge(miniCover, uri);
-        playerScreen.showSong(uri, title, artist + " · " + album, favorites.contains(uri));
+        playerScreen.showSong(uri, title, title.isEmpty() ? "" : LibraryView.credits(artist, album, by), favorites.contains(uri));
         library.refreshRows();
         showState();
         arrange();
@@ -450,6 +479,10 @@ final class NativeShell {
     /** Moves the time on, but only while somebody can see it. */
     private void tick() {
         handler.removeCallbacks(tick);
+        if (resumed && playback.overdue(System.currentTimeMillis())) {
+            showReport(player.state());
+            if (!playback.playing()) return;
+        }
         double part = playback.duration() > 0 ? playback.position(System.currentTimeMillis()) / playback.duration() : 0;
         miniProgress.setScaleX((float) part);
         if (playerOpen) playerScreen.showTime(playback);

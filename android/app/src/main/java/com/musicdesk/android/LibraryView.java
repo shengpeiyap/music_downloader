@@ -26,5 +26,11 @@ final class LibraryView {
         return shown;
     }
 
+    /** What stands below a title. The library stores these words for missing tags, in any language of the app. */
+    static String credits(String artist, String album, String noArtist) {
+        String by = artist.isEmpty() || artist.equals("未知歌手") ? noArtist : artist;
+        return album.isEmpty() || album.equals("未知专辑") ? by : by + " · " + album;
+    }
+
     private static boolean contains(String text, String words) { return text.toLowerCase(Locale.ROOT).contains(words); }
 }

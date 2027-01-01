@@ -36,6 +36,12 @@ public class LibraryViewTest {
         assertEquals("", pick(LibraryView.Category.FAVORITES, 30, "zero"));
     }
 
+    @Test public void missingTagsAreNotShownAsIfTheyWereNames() {
+        assertEquals("Someone · Arrival", LibraryView.credits("Someone", "Arrival", "Unknown artist"));
+        assertEquals("Someone", LibraryView.credits("Someone", "未知专辑", "Unknown artist"));
+        assertEquals("Unknown artist", LibraryView.credits("未知歌手", "", "Unknown artist"));
+    }
+
     @Test public void recentSongsAreNewestFirstAndNeedADate() {
         assertEquals("cb", pick(LibraryView.Category.RECENT, 30, ""));
         assertEquals("c", pick(LibraryView.Category.RECENT, 7, ""));

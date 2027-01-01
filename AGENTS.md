@@ -298,6 +298,8 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 
 - 开关在设置页，只在调试版出现，默认关闭；它建立在原生播放之上。设计和剩余步骤见 `docs/android-native-ui.md`。
 - 打开时，只有 `NativeShell` 可以向播放进程发送队列。网页靠 `inNativeShell` 判断，不恢复曲库、不收歌曲，否则会用自己的旧队列盖掉正在播放的队列。
+- 新界面没能打开（例如启动时出错）时，下次启动自动用回旧界面：开关在 App 里面，否则用户没有办法关掉。见 `NativeShell.opening()`。
+- 播放进程可能随时被系统结束而来不及通知。超过 15 秒没有消息就重新读状态文件，不能一直推算进度。
 - 只听歌时不创建 WebView：`MainActivity.createPage()` 只在第一次打开下载、编辑或设置时调用，所以用 `webView` 前都要先判断是否为 null。
 - 文案写在 `res/values/strings.xml`（中文）和 `res/values-en/strings.xml`，两边名称一致；Java 里不写中文文案。语言按 App 内的选择，不跟随系统。
 - 搜索、筛选、进度推算等规则放在不依赖 Android 的类里并配 JUnit 测试；画面类只负责显示。

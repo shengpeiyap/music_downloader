@@ -40,7 +40,8 @@ final class Ui {
         texts = context.createConfigurationContext(configuration).getResources();
     }
 
-    String say(int text, Object... values) { return texts.getString(text, values); }
+    /** Without values the text is taken as it is: a button may get its number only after it was made. */
+    String say(int text, Object... values) { return values.length == 0 ? texts.getString(text) : texts.getString(text, values); }
 
     int dp(float size) { return Math.round(size * context.getResources().getDisplayMetrics().density); }
 

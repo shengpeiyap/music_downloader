@@ -12,6 +12,7 @@
     <string name="favorites">Favorites</string>
     <string name="recently_added">Recently added</string>
     <string name="last_days">Last %d days</string>
+    <string name="unknown_artist">Unknown artist</string>
     <string name="song_count">Songs: %d</string>
     <string name="play_all">Play all</string>
     <string name="scanning">Looking for music…</string>

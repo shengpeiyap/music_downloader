@@ -534,6 +534,11 @@ class DesktopLauncherTests(unittest.TestCase):
         shell = (java / "NativeShell.java").read_text(encoding="utf-8")
         self.assertIn("return BuildConfig.DEBUG && PlaybackStore.enabled(context);", shell)
         self.assertIn(".getBoolean(PREF_ON, false)", shell)
+        # A crash while it opens must not lock the user out: the next start uses the old interface.
+        activity = (java / "MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn("NativeShell.enabled(this) && NativeShell.opening(this)", activity)
+        self.assertIn("NativeShell.opened(getApplicationContext())", activity)
+        self.assertIn("putBoolean(PREF_ON, false).remove(PREF_OPENING).commit()", shell)
         # Listening to music must not load the page.
         self.assertEqual(shell.count("host.createPage()"), 1)
         self.assertEqual((java / "MainActivity.java").read_text(encoding="utf-8").count("createPage()"), 2)

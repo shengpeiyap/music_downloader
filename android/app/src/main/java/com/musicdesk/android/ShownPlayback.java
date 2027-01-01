@@ -18,6 +18,9 @@ final class ShownPlayback {
     private long since;
     private long settled;
 
+    /** The player reports every five seconds while it plays. Silence for longer may mean that it is gone. */
+    private static final long SILENT_MS = 15_000;
+
     String uri() { return uri; }
     boolean playing() { return playing; }
     double duration() { return duration; }
@@ -60,6 +63,9 @@ final class ShownPlayback {
         since = now;
         playing = plays;
     }
+
+    /** Time to read the saved state again, or the progress of music that has stopped would go on for ever. */
+    boolean overdue(long now) { return playing && now - since > SILENT_MS; }
 
     /** Where "play" goes on: after the last song that is its beginning and not its last moment. */
     double resumeAt(long now) {

@@ -50,6 +50,14 @@ public class ShownPlaybackTest {
         assertEquals(50, shown.resumeAt(NOW), 0);
     }
 
+    @Test public void noticesWhenThePlayerHasGoneSilent() {
+        report("a", 10, true, NOW);
+        assertFalse(shown.overdue(NOW + 15_000));
+        assertTrue(shown.overdue(NOW + 15_001));
+        shown.setPlaying(false, NOW + 15_001);
+        assertFalse(shown.overdue(NOW + 99_000));
+    }
+
     @Test public void readsTheSleepTimer() {
         assertEquals(0, shown.sleepMinutes(NOW));
         shown.report("a", 0, 1, true, "sequential", "song", NOW, NOW);

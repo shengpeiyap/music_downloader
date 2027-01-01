@@ -111,7 +111,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         openScreens++;
-        boolean nativeInterface = NativeShell.enabled(this);
+        boolean nativeInterface = NativeShell.enabled(this) && NativeShell.opening(this);
         musicNeedsNoPage = nativeInterface || PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
         getWindow().setStatusBarColor(Color.rgb(12, 15, 13));
         getWindow().setNavigationBarColor(Color.rgb(12, 15, 13));
@@ -122,6 +122,8 @@ public final class MainActivity extends Activity {
             shell = new NativeShell(this);
             setContentView(shell.view());
             refreshLibrary(true);
+            // By then it has been drawn once. Leaving the app before that is no failure either.
+            new Handler(Looper.getMainLooper()).postDelayed(() -> NativeShell.opened(getApplicationContext()), 1000);
         } else setContentView(createPage());
         IntentFilter mediaFilter = new IntentFilter(MusicPlaybackService.ACTION_MEDIA_COMMAND);
         mediaFilter.addAction(MusicPlaybackService.ACTION_STATE);
