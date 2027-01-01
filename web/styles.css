@@ -149,6 +149,8 @@ img[src$="default_song_img.png"]{background:#f3f6f1;padding:12px}
 .library-filter-tabs button{flex:none;margin:0;background:#232c25;color:var(--muted);font-size:12px;padding:7px 11px}
 .library-filter-tabs button.active{background:var(--green);color:#17200f}
 .library-actions{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px;color:var(--muted);font-size:12px}
+.library-actions select{width:auto;margin:0 auto 0 10px;padding:7px 28px 7px 10px;min-height:40px;font-size:13px}
+.library-actions select[hidden]{display:none}
 .library-actions button{margin:0;padding:7px 10px;background:transparent;color:var(--green);font-size:12px}
 .library-group-back{display:none;margin:0 0 6px;background:transparent;color:var(--green);padding:5px 0;text-align:left}
 .android-api-connect{margin:12px 0;padding:16px}
@@ -187,7 +189,8 @@ body.android-app #nowTitle{font-size:24px!important}
 body.android-app .player-main-card{padding:14px;gap:8px}
 body.android-app #tab-local>h1,body.android-app #tab-local>.intro{display:none!important}
 body.android-app .footer{display:none}
-body.android-app .library-filter-tabs{display:flex}
+body.android-app .library-filter-tabs{display:flex;gap:5px}
+body.android-app .library-filter-tabs button{padding-left:8px;padding-right:8px}
 body.android-app main{padding-top:10px}
 body.android-app .local-layout{display:block;flex:1;min-height:0;overflow:hidden}
 body.android-app .playlist-card,body.android-app .player-main-card{height:100%;max-height:none;min-height:0;margin-bottom:0;overflow:hidden}

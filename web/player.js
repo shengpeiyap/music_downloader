@@ -146,7 +146,7 @@ function tryRestoreSavedPlayback() {
   const savedQueue = Array.isArray(state.queue) ? state.queue : [];
   const restoredQueue = savedQueue.map(key => localTracks.find(track => localTrackKey(track) === key)).filter(Boolean);
   restoringSavedPlayback = true;
-  libraryCategory = ['songs', 'artists', 'albums', 'folders', 'favorites'].includes(state.category) ? state.category : 'songs';
+  libraryCategory = ['songs', 'artists', 'albums', 'folders', 'favorites', 'recent'].includes(state.category) ? state.category : 'songs';
   libraryGroup = state.group || '';
   $('searchLocal').value = state.search || '';
   playbackMode = PLAYBACK_MODES.includes(state.mode) ? state.mode : 'sequential';
@@ -562,7 +562,7 @@ window.onAndroidFolderPicked = (raw, isFinal = true, wasCapped = false) => {
     file: null, contentUri: record.uri, title: record.title || record.name || ui('未知标题'),
     artist: record.artist || ui('未知歌手'), album: record.album || ui('未知专辑'),
     cover: null, lrc: '', folderPath: record.folderPath || '已导入文件夹',
-    favorite: favoriteTrackKeys.has(record.uri), objectUrl: null, androidCachedUrl: null
+    favorite: favoriteTrackKeys.has(record.uri), added: record.added || 0, objectUrl: null, androidCachedUrl: null
   }));
   localTracks.push(...added);
   $('playlistDropZone').textContent = added.length
@@ -696,14 +696,26 @@ function readLocalTrackMetadata(track) {
   });
 }
 
+// Only the phone's library knows when a song came into it.
+function recentDays() {
+  const days = Number(localStorage.getItem('musicdesk-recent-days'));
+  return [7, 14, 30, 90].includes(days) ? days : 30;
+}
+function recentTracks(tracks, now = Date.now()) {
+  const since = now - recentDays() * 86400000;
+  return tracks.filter(track => track.added >= since).sort((a, b) => b.added - a.added);
+}
+
 function renderLocalPlaylist(filterText = "") {
   const container = $('localTrackList');
   displayedTrackIndices = [];
   $('playlistCard').classList.toggle('is-empty', !localTracks.length);
-  const categoryTitles = {songs: '所有歌曲', artists: '歌手', albums: '专辑', folders: '文件夹', favorites: '我的收藏'};
+  const categoryTitles = {songs: '所有歌曲', artists: '歌手', albums: '专辑', folders: '文件夹', favorites: '我的收藏', recent: '最近添加'};
   $('playlistHeading').textContent = libraryGroup || categoryTitles[libraryCategory] || '所有歌曲';
   $('playlistHeading').title = ui(`${localTracks.length} 首歌曲`);
-  $('libraryTrackCount').textContent = `${libraryCategory === 'favorites' ? localTracks.filter(track => track.favorite).length : localTracks.length} 首`;
+  $('libraryTrackCount').textContent = `${libraryCategory === 'favorites' ? localTracks.filter(track => track.favorite).length
+    : libraryCategory === 'recent' ? recentTracks(localTracks).length : localTracks.length} 首`;
+  $('recentDaysSelect').hidden = libraryCategory !== 'recent';
   $('libraryFilterTabs').querySelectorAll('[data-category]').forEach(button =>
     button.classList.toggle('active', button.dataset.category === libraryCategory));
   $('libraryGroupBack').style.display = libraryGroup ? 'block' : 'none';
@@ -732,11 +744,13 @@ function renderLocalPlaylist(filterText = "") {
     const field = categoryFields[libraryCategory];
     searched.splice(0, searched.length, ...searched.filter(track => (track[field] || '未知') === libraryGroup));
   }
-  const filtered = (libraryCategory === 'favorites' ? searched.filter(track => track.favorite) : searched);
+  const filtered = (libraryCategory === 'favorites' ? searched.filter(track => track.favorite)
+    : libraryCategory === 'recent' ? recentTracks(searched) : searched);
   displayedTrackIndices = filtered.map(track => localTracks.indexOf(track));
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div style="color:var(--muted);font-size:13px;text-align:center;padding:36px 8px">${localTracks.length ? '未找到匹配的本地音乐' : '暂无歌曲；拖入音乐文件即可添加'}</div>`;
+    container.innerHTML = `<div style="color:var(--muted);font-size:13px;text-align:center;padding:36px 8px">${localTracks.length && libraryCategory === 'recent' && !filterText ? ui('这段时间没有新添加的歌曲')
+      : localTracks.length ? '未找到匹配的本地音乐' : '暂无歌曲；拖入音乐文件即可添加'}</div>`;
     return;
   }
 
@@ -810,6 +824,10 @@ $('libraryFilterTabs').addEventListener('click', event => {
   libraryGroup = '';
   renderLocalPlaylist($('searchLocal').value);
   persistAndroidPlayback(true);
+});
+$('recentDaysSelect').addEventListener('change', event => {
+  localStorage.setItem('musicdesk-recent-days', event.target.value);
+  renderLocalPlaylist($('searchLocal').value);
 });
 $('localTrackList').addEventListener('click', event => {
   const button = event.target.closest('[data-library-group]');
@@ -1621,6 +1639,8 @@ if (/MusicDeskAndroid/i.test(navigator.userAgent)) {
   $('playlistDropZone').style.display = 'none';
   $('androidScopeNote').style.display = 'none';
   $('libraryFilterTabs').style.display = 'flex';
+  $('recentCategoryBtn').hidden = false;
+  $('recentDaysSelect').value = String(recentDays());
   showAndroidLocalTab('library');
   switchTab('local');
   renderLocalPlaylist('');

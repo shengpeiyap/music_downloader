@@ -36,6 +36,8 @@ import org.json.JSONObject;
  */
 final class LibraryStore {
     private static final String PREF_SAVED_FOLDERS = "saved-folder-uris";
+    /** Folders that were read to the end once. Only what appears in them later is new to the library. */
+    private static final String PREF_READ_FOLDERS = "read-folder-uris";
     private static LibraryStore instance;
 
     private final Context context;
@@ -79,7 +81,9 @@ final class LibraryStore {
         synchronized (this) {
             Set<String> saved = savedFolders();
             if (!saved.remove(folder)) return false;
-            preferences().edit().putStringSet(PREF_SAVED_FOLDERS, saved).apply();
+            Set<String> read = new HashSet<>(preferences().getStringSet(PREF_READ_FOLDERS, Collections.emptySet()));
+            read.remove(folder);
+            preferences().edit().putStringSet(PREF_SAVED_FOLDERS, saved).putStringSet(PREF_READ_FOLDERS, read).apply();
             load();
             try {
                 index.removeFolder(prefix(Uri.parse(folder)));
@@ -142,9 +146,16 @@ final class LibraryStore {
         synchronized (this) {
             // The user may have removed the folder in the meantime.
             if (saved && !savedFolders().contains(tree.toString())) return new Changes(new JSONArray(), new JSONArray());
-            index.add(result.songs);
+            Set<String> read = new HashSet<>(preferences().getStringSet(PREF_READ_FOLDERS, Collections.emptySet()));
+            boolean readBefore = read.contains(tree.toString());
+            long now = System.currentTimeMillis();
+            index.add(result.songs, song -> readBefore ? now : song.fileDate(now));
             index.remove(result.gone);
             saveIndex();
+            if (!readBefore && result.complete && !result.songs.isEmpty()) {  // without access it looks empty
+                read.add(tree.toString());
+                preferences().edit().putStringSet(PREF_READ_FOLDERS, read).apply();
+            }
             return new Changes(toJson(index.visible(result.songs)), new JSONArray(result.gone));
         }
     }
@@ -219,7 +230,12 @@ final class LibraryStore {
                     else elsewhere.add(file.song.uri);
                 }
                 index.remove(elsewhere);
-                index.add(songs);
+                // A folder that was just ticked holds old songs; one that appeared by itself holds new ones.
+                Set<String> newlyShown = new HashSet<>(folders);
+                for (LibraryIndex.Song song : index.inFolder(PhoneMusic.PREFIX).values()) newlyShown.remove(PhoneFolders.key(PhoneFolders.folderOf(song.path)));
+                for (String path : additions.keySet()) newlyShown.remove(PhoneFolders.key(path));
+                long now = System.currentTimeMillis();
+                index.add(songs, song -> newlyShown.contains(PhoneFolders.key(PhoneFolders.folderOf(song.path))) ? song.fileDate(now) : now);
             }
             saveIndex();
             Set<String> now = index.visibleAddresses();
@@ -303,9 +319,10 @@ final class LibraryStore {
             for (int i = 0; i < records.length(); i++) {
                 JSONObject record = records.optJSONObject(i);
                 if (record == null || record.optString("uri").isEmpty()) continue;
-                songs.add(new LibraryIndex.Song(record.optString("uri"), record.optString("name"), record.optString("folderPath"),
+                LibraryIndex.Song song = new LibraryIndex.Song(record.optString("uri"), record.optString("name"), record.optString("folderPath"),
                         record.optLong("modified", -1), record.optString("title"), record.optString("artist"), record.optString("album"),
-                        record.optString("path", PhoneFolders.pathOfDocument(record.optString("uri")))));
+                        record.optString("path", PhoneFolders.pathOfDocument(record.optString("uri"))), record.optLong("added"));
+                songs.add(song.added > 0 ? song : song.addedAt(song.fileDate(System.currentTimeMillis())));  // from before 0.5.0
             }
         } catch (IOException | JSONException missing) { /* the next scan fills it again */ }
         return songs;
@@ -329,7 +346,7 @@ final class LibraryStore {
         try {
             for (LibraryIndex.Song song : songs) {
                 JSONObject record = new JSONObject().put("uri", song.uri).put("name", song.name).put("folderPath", song.folderPath)
-                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album);
+                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album).put("added", song.added);
                 // The address of a song from the phone's list does not tell where the file is.
                 if (song.uri.startsWith(PhoneMusic.PREFIX)) record.put("path", song.path);
                 records.put(record);

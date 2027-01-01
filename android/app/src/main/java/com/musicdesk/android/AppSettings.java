@@ -23,7 +23,7 @@ import org.json.JSONObject;
 final class AppSettings {
     /** Everything else stays in the page. The pairing token (musicdesk-api-config) must never be added. */
     static final List<String> KEYS = Collections.unmodifiableList(Arrays.asList(
-            "musicdesk-favorites", "musicdesk-language", "musicdesk-bilingual-lyrics", "musicdesk-eq", "musicdesk-interruptions"));
+            "musicdesk-favorites", "musicdesk-language", "musicdesk-bilingual-lyrics", "musicdesk-eq", "musicdesk-interruptions", "musicdesk-recent-days"));
     /** Favorites hold one address per song, and a library has up to 5000. */
     private static final int MAX_LENGTH = 4_000_000;
     private static AppSettings instance;
