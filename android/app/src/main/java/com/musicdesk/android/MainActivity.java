@@ -708,6 +708,8 @@ public final class MainActivity extends Activity {
     }
 
     void publishTrackChunks(JSONArray tracks, boolean finalChunk) {
+            // The settings page restores songs and chooses folders while the native list stands behind it.
+            runOnUiThread(() -> { if (shell != null) shell.loadSongs(); });
             int chunkSize = 100;
             int total = tracks.length();
             if (total == 0) {

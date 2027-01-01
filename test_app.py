@@ -539,12 +539,22 @@ class DesktopLauncherTests(unittest.TestCase):
         # Hiding several songs at once must never become deleting several files.
         bar = re.findall(r"addChoice\(R\.string\.\w+, shell::(\w+)\)", (java / "LibraryScreen.java").read_text(encoding="utf-8"))
         self.assertEqual(bar, ["playAll", "playNext", "hide"])
+        # Songs restored or folders chosen in the settings must show up in the native list at once.
+        activity = (java / "MainActivity.java").read_text(encoding="utf-8")
+        publish = activity[activity.index("void publishTrackChunks("):]
+        self.assertIn("shell.loadSongs()", publish[:publish.index("int chunkSize")])
         # Another folder than the song's, or a folder instead of a file, is refused.
         self.assertIn("if (tree == null || !holds(tree, song))", deleter)
         self.assertIn("!type.equals(Document.MIME_TYPE_DIR) && DocumentsContract.deleteDocument(files, file)", deleter)
         # Emptying the queue leaves the library alone.
         clear = shell[shell.index("void clearQueue()"):shell.index("// ---- Hiding and deleting")]
         self.assertNotIn("LibraryStore", clear)
+
+    def test_the_library_does_not_use_the_systems_fast_scroll_bar(self):
+        # It takes every touch along the right edge, where each song has its menu button.
+        screen = Path("android/app/src/main/java/com/musicdesk/android/LibraryScreen.java").read_text(encoding="utf-8")
+        self.assertNotIn("setFastScrollEnabled", screen)
+        self.assertIn("new ScrollThumb(ui, list)", screen)
 
     def test_native_interface_is_only_in_test_builds(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")

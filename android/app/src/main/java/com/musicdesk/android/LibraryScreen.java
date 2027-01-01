@@ -145,7 +145,7 @@ final class LibraryScreen {
         FrameLayout body = new FrameLayout(ui.context);
         list = new ListView(ui.context);
         list.setDivider(null);
-        list.setFastScrollEnabled(true);
+        list.setVerticalScrollBarEnabled(false);
         list.setDrawSelectorOnTop(true);  // the current song's row has a colour that would cover it
         list.setAdapter(rows);
         list.setOnItemClickListener((parent, item, place, id) -> {
@@ -160,11 +160,17 @@ final class LibraryScreen {
             choose(shown.get(place).uri);
             return true;
         });
+        ScrollThumb thumb = new ScrollThumb(ui, list);
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(AbsListView view, int state) { if (state == SCROLL_STATE_TOUCH_SCROLL) shell.hideKeyboard(); }
-            @Override public void onScroll(AbsListView view, int first, int visible, int total) { }
+            private int state;
+            @Override public void onScrollStateChanged(AbsListView view, int state) {
+                this.state = state;
+                if (state == SCROLL_STATE_TOUCH_SCROLL) shell.hideKeyboard();
+            }
+            @Override public void onScroll(AbsListView view, int first, int visible, int total) { thumb.follow(state); }
         });
         body.addView(list);
+        body.addView(thumb, new FrameLayout.LayoutParams(ui.dp(ScrollThumb.WIDTH), Ui.FILL, Gravity.END));
 
         empty = ui.stack(LinearLayout.VERTICAL);
         empty.setGravity(Gravity.CENTER);
