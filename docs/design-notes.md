@@ -50,6 +50,12 @@
 - **Spotify 列表读不出来。** `curl_cffi` 用系统代码页编码证书的路径，路径里有代码页没有的字就会失败。启动器改用 8.3 短路径；磁盘关掉了短路径时仍会失败。
 - **查歌太慢。** 单文件的 `yt-dlp.exe` 每次启动约 5 秒，改成文件夹后约 1 秒。MusicBrainz 经常回 503，`musicbrainzngs` 默认重试 8 次、间隔越来越长，实测等了 61 秒；现在最多试 4 次，共等 6 秒。逐个找专辑封面限 8 秒。
 
+## 便携版：从网上下载后打不开窗口
+
+Windows 会给浏览器下载的文件加“来自网络”的标记（`Zone.Identifier`），用资源管理器解压时，里面的文件也会带上。.NET Framework 拒绝加载带标记的 DLL，所以 pywebview 启动失败：`Failed to resolve Python.Runtime.Loader.Initialize`。0.4.0 有这个问题。
+
+源码运行和本机打包的文件没有标记，所以以前的测试都没发现。2027-01-02 用带标记的 0.4.0 对比：没有配置文件时出错，旁边放上 `MusicDesk.exe.config`（`loadFromRemoteSources`）就能打开。yt-dlp、SpotDL 和 Deno 不受影响。发版流程会给解压后的文件加上标记，再确认窗口能打开。
+
 ## Spotify 单曲链接的歌手和专辑
 
 2026-12-31 发现贴 YOASOBI《アイドル》的链接，下载的歌却写成别人的名字。Spotify 的 oEmbed 不给歌手，嵌入页的 `<meta>` 标签也没有了，程序就只按歌名查 MusicBrainz，拿到同名的另一首歌。

@@ -277,6 +277,7 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 新增 `localStorage` 键时要加进 `desktop/page_settings.py` 的 `KEYS`，否则重开窗口就会丢；不该保存的写进测试的例外表。配对令牌（`musicdesk-api-config`）不能加。
 - 保存的设置只发给桌面窗口（地址里带一次性口令），不要改成对所有访问者都发：收藏里有本机文件路径。
 - 悬浮歌词用 WPF 画：第二个 pywebview 窗口的背景不会透明。WPF 只在显示时才加载，事件处理都要经过 `_guarded()`，漏出的异常会让整个程序退出。
+- 便携版必须带 `MusicDesk.exe.config`（`package_portable.py` 放进去）。没有它，从浏览器下载的便携版打不开窗口；本机打包的没有下载标记，试不出来，要给文件加上标记再测。
 - 只有桌面窗口（`launcher.py`、便携版）有悬浮歌词；`start.bat` 用浏览器打开，没有。
 
 ### 3.17 电脑版布局
