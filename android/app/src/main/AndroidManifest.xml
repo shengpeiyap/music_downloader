@@ -11,6 +11,8 @@
 
     <!-- Only asked for when the user wants a ringing phone to lower or pause the music. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Only used when the user starts an update in the settings; Android asks again before installing. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application

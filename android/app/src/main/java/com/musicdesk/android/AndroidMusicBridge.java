@@ -19,13 +19,10 @@ import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.UUID;
 import java.util.Set;
 
@@ -314,39 +311,27 @@ final class AndroidMusicBridge {
     public void checkForUpdates() {
         host.updateExecutor.execute(() -> {
             JSONObject result = new JSONObject();
-            HttpURLConnection connection = null;
             try {
                 String current = getAppVersion();
-                connection = (HttpURLConnection) new URL("https://api.github.com/repos/shengpeiyap/music_downloader/releases/latest").openConnection();
-                connection.setRequestMethod("GET");
-                connection.setConnectTimeout(7000);
-                connection.setReadTimeout(7000);
-                connection.setRequestProperty("Accept", "application/vnd.github+json");
-                connection.setRequestProperty("User-Agent", "MusicDesk-Android/" + current);
-                int status = connection.getResponseCode();
-                if (status != HttpURLConnection.HTTP_OK) throw new IOException("GitHub 返回状态 " + status);
-                ByteArrayOutputStream output = new ByteArrayOutputStream();
-                try (InputStream input = connection.getInputStream()) {
-                    byte[] buffer = new byte[4096];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                }
-                JSONObject release = new JSONObject(output.toString("UTF-8"));
-                result.put("ok", true);
-                result.put("current", current);
-                result.put("latest", release.optString("tag_name", ""));
-                result.put("url", release.optString("html_url", "https://github.com/shengpeiyap/music_downloader/releases"));
-                result.put("notes", release.optString("body", ""));
+                result = AppUpdater.get(host).check(current).put("ok", true).put("current", current);
             } catch (Exception error) {
                 try { result.put("ok", false); result.put("error", error.getMessage() == null ? "无法连接 GitHub" : error.getMessage()); }
                 catch (org.json.JSONException ignored) { }
-            } finally {
-                if (connection != null) connection.disconnect();
             }
             String payload = JSONObject.quote(result.toString());
             host.runOnUiThread(() -> { if (host.webView != null) host.webView.evaluateJavascript("window.onAndroidUpdateCheck && window.onAndroidUpdateCheck(" + payload + ")", null); });
         });
     }
+
+    /** Takes no address: only what the last check found on GitHub can be installed. */
+    @JavascriptInterface
+    public void installUpdate() { host.runOnUiThread(() -> AppUpdater.get(host).start(host)); }
+
+    @JavascriptInterface
+    public void cancelUpdate() { AppUpdater.get(host).cancel(); }
+
+    @JavascriptInterface
+    public String getUpdateState() { return AppUpdater.get(host).state(); }
 
     @JavascriptInterface
     public void openReleasePage(String value) {
