@@ -154,6 +154,7 @@ function refreshAndroidSettings() {
   refreshAndroidSettingsFolders();
   refreshAndroidHiddenSongs();
   refreshAndroidPermissionStatus();
+  if (AndroidMusic.getUpdateState) window.onAndroidUpdateState(JSON.parse(AndroidMusic.getUpdateState()));
 }
 window.refreshAndroidSettings = refreshAndroidSettings;
 
@@ -179,10 +180,27 @@ window.onAndroidUpdateCheck = raw => {
   const comparison = compareVersionStrings(result.latest, result.current);
   $('updateStatus').textContent = comparison === null
     ? `GitHub 最新版本：${result.latest || '未知'}。请打开发布页确认是否适用于 Android。`
-    : comparison > 0 ? `发现新版本 ${result.latest}。请在发布页确认 Android 安装包后手动下载并安装。`
+    : comparison > 0 ? (result.size
+      ? `发现新版本 ${result.latest}（${Math.ceil(result.size / 1048576)} MB）。歌曲、收藏和设置都会保留，安装时音乐会停。`
+      : `发现新版本 ${result.latest}。这个版本不能在 App 里安装，请打开发布页下载。`)
       : `当前版本已是最新版本：${result.current}`;
   $('openReleaseBtn').hidden = !result.url || comparison === 0;
   $('openReleaseBtn').dataset.url = result.url || '';
+  $('installUpdateBtn').hidden = !(comparison > 0 && result.size);
+};
+
+/** {phase, percent, message} from the app's updater. An idle one without a message has nothing to say. */
+window.onAndroidUpdateState = state => {
+  const busy = state.phase === 'downloading' || state.phase === 'checking';
+  $('checkUpdatesBtn').disabled = $('installUpdateBtn').disabled = busy;
+  $('cancelUpdateBtn').hidden = state.phase !== 'downloading';
+  const text = {
+    permission: '请允许 MusicDesk 安装应用，返回后会自动继续。',
+    downloading: `正在下载更新… ${state.percent}%`,
+    checking: '正在核对安装包…',
+    confirm: '请在系统弹出的窗口里确认安装。没有看到窗口时，再点一次“下载并安装”。',
+  }[state.phase] || state.message;
+  if (text && $('updateStatus').textContent !== ui(text)) $('updateStatus').textContent = ui(text);
 };
 
 /* ===== First-run guide ===== */
@@ -282,9 +300,11 @@ function initSettings() {
   $('checkUpdatesBtn').addEventListener('click', () => {
     if (!window.AndroidMusic) return;
     $('updateStatus').textContent = '正在检查 GitHub Release…';
-    $('openReleaseBtn').hidden = true;
+    $('openReleaseBtn').hidden = $('installUpdateBtn').hidden = true;
     AndroidMusic.checkForUpdates();
   });
+  $('installUpdateBtn').addEventListener('click', () => AndroidMusic.installUpdate());
+  $('cancelUpdateBtn').addEventListener('click', () => AndroidMusic.cancelUpdate());
   $('openReleaseBtn').addEventListener('click', () => {
     const url = $('openReleaseBtn').dataset.url;
     if (url && window.AndroidMusic) AndroidMusic.openReleasePage(url);

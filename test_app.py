@@ -2344,6 +2344,23 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn('id="pagePlaybackToggle"', page)
         self.assertIn("AndroidMusic.setNativePlaybackEnabled(!event.target.checked)", page)
 
+    def test_an_update_comes_only_from_the_release_and_is_checked_before_android_asks(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        updater = (java / "AppUpdater.java").read_text(encoding="utf-8")
+        bridge = (java / "AndroidMusicBridge.java").read_text(encoding="utf-8")
+        # A page that could name an address could make the app install anything.
+        self.assertIn("public void installUpdate() {", bridge)
+        run = updater.split("private void run(UpdateFile update) {", 1)[1].split("\n    }\n", 1)[0]
+        self.assertLess(run.index("update.matches(file)"), run.index("problemWith(file)"))
+        self.assertLess(run.index("problemWith(file)"), run.index("install();"))
+        download = updater.split("private boolean download(", 1)[1].split("\n    }\n", 1)[0]
+        self.assertLess(download.index("UpdateFile.trusted(connection.getURL()"), download.index("update.save("))
+        self.assertIn("signers(offer).equals(signers(installed))", updater)
+        manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn("android.permission.REQUEST_INSTALL_PACKAGES", manifest)
+        # Closing the hidden screen must not end a download that is still going on.
+        self.assertEqual((java / "MainActivity.java").read_text(encoding="utf-8").count("AppUpdater.get(this).busy()"), 2)
+
     def test_each_playback_file_has_one_writer(self):
         # Nothing locks these files between the two processes, and readFully() repairs, which is a write.
         java = Path("android/app/src/main/java/com/musicdesk/android")

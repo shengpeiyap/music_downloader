@@ -221,7 +221,8 @@ public final class MainActivity extends Activity {
     /** Music plays on in its own process; the page and its renderer would only take up memory. */
     private void closePageIfUnneeded() {
         // A picker on top still needs this screen for its answer, and a download its process.
-        boolean needed = pageNeeded || waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE;
+        boolean needed = pageNeeded || waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE
+                || AppUpdater.get(this).busy();
         if (playbackActive && musicNeedsNoPage && !needed) finish();
         else closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
     }
@@ -241,6 +242,8 @@ public final class MainActivity extends Activity {
         DownloadService.setListener(this::onDownloadChanged);
         DownloadService.resumeBatch(this);
         onDownloadChanged();
+        AppUpdater.get(this).setListener(this::onUpdateChanged);
+        AppUpdater.get(this).onResume(this);
         WebView currentWebView = webView;
         if (currentWebView != null) currentWebView.postDelayed(() -> {
             if (webView == currentWebView) currentWebView.evaluateJavascript(
@@ -785,6 +788,14 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void onUpdateChanged() {
+        AppUpdater updater = AppUpdater.get(this);
+        if (webView != null) webView.evaluateJavascript(
+                "window.onAndroidUpdateState && window.onAndroidUpdateState(" + updater.state() + ")", null);
+        Intent question = updater.takeConfirmation();
+        if (question != null) updater.ask(this, question);
+    }
+
     @Override
     protected void onPause() {
         if (webView != null) {
@@ -792,6 +803,7 @@ public final class MainActivity extends Activity {
         }
         resumed = false;
         DownloadService.setListener(null);
+        AppUpdater.get(this).setListener(null);
         super.onPause();
     }
 
@@ -833,7 +845,8 @@ public final class MainActivity extends Activity {
         }
         super.onDestroy();
         // The WebView library and its renderer stay in memory for as long as this process lives.
-        if (musicNeedsNoPage && isFinishing() && DownloadService.tracker(this).phase() == DownloadTracker.Phase.IDLE) {
+        if (musicNeedsNoPage && isFinishing() && DownloadService.tracker(this).phase() == DownloadTracker.Phase.IDLE
+                && !AppUpdater.get(this).busy()) {
             closePageHandler.postDelayed(() -> {
                 if (openScreens == 0) android.os.Process.killProcess(android.os.Process.myPid());
             }, 1000);

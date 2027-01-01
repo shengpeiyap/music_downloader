@@ -103,6 +103,8 @@ android/app/src/main/
     SavedSongs.java       # 找出列表里已经下载过的歌：先查下载记录，再比对文件名；文件已删除的不算
     DownloadProgress.java # Python 回报下载进度的接口
     NativeTools.java      # 桥接和服务共用的 Python / FFmpeg 工具
+    AppUpdater.java       # App 内更新：检查、下载新版并交给系统安装（见 §3.8）
+    UpdateFile.java       # 哪些安装包可以用、核对校验码；不依赖 Android，可用 JUnit 测试
     LocalMediaRoutes.java # 缓存音频的 https 地址与 Range 解析（见 §3.4）
     MusicPlaybackService.java  # 前台播放通知与媒体按键；原生播放；在独立进程 `:player` 里运行
     NativePlayback.java   # 用安卓自带播放器播放队列，不需要网页
@@ -196,6 +198,7 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
   - 自定义的 `--token` 至少 24 位；便携版的 `MusicDesk.exe --lan` 必须显式提供 `--token`。
 - 本机请求视为可信，但 `Origin: null` 除外。
 - 下载来源和封面地址先经过 `validate_download_source()` / `validate_thumbnail_url()` 校验。
+- App 内更新只用本仓库 GitHub Release 里的 APK，安装前核对 SHA-256、包名和签名，任何一项不符就删掉。网页只能说“开始”，不能传入下载地址。
 - 日志、Issue、提交里不要写真实账号、Cookie、token。
 
 ### 3.9 外部服务的礼貌
