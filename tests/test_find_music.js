@@ -43,6 +43,22 @@ const found = () => [{path: 'primary:Recordings', songs: 9, shown: false}, {path
   assert.equal(page.elements.findMusicBackdrop.hidden, true);
   assert.equal(page.calls.at(-1), 'back is free');
 }
+{ // Opened from the native library, it brings the user back there, and only once.
+  const page = setup();
+  let asked = true;
+  page.window.findMusicIfAsked();
+  assert.deepEqual(page.calls, [], 'older apps cannot ask');
+  Object.assign(page.window.AndroidMusic, {takeFindMusic: () => { const now = asked; asked = false; return now; }, openNativeTab: tab => page.calls.push(tab)});
+  page.window.findMusicIfAsked();
+  assert.deepEqual(page.calls, ['back closes sheet', 'find']);
+  page.window.findMusicIfAsked();
+  assert.equal(page.calls.length, 2);
+  page.tap('findMusicCancel');
+  assert.equal(page.calls.at(-1), 'local');
+  page.tap('findMusicBtn');
+  page.tap('findMusicCancel');
+  assert.equal(page.calls.at(-1), 'back is free', 'from the settings it stays in the settings');
+}
 { // A choice that could not be saved keeps the list open.
   const page = setup({save: 'false'});
   page.tap('findMusicBtn');

@@ -19,6 +19,7 @@
     <string name="empty_title">这里还没有歌曲</string>
     <string name="empty_text">选择放音乐的文件夹，或先下载几首歌。</string>
     <string name="choose_folder">选择音乐文件夹</string>
+    <string name="find_music">扫描手机里的音乐</string>
     <string name="go_download">去下载歌曲</string>
     <string name="no_match">没有找到符合的歌曲</string>
     <string name="no_favorites">还没有收藏的歌曲</string>

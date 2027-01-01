@@ -19,6 +19,7 @@
     <string name="empty_title">No songs here yet</string>
     <string name="empty_text">Choose a folder with music, or download some songs first.</string>
     <string name="choose_folder">Choose a music folder</string>
+    <string name="find_music">Find music on this phone</string>
     <string name="go_download">Download songs</string>
     <string name="no_match">No matching songs</string>
     <string name="no_favorites">No favorite songs yet</string>

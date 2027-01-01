@@ -556,6 +556,26 @@ class DesktopLauncherTests(unittest.TestCase):
         self.assertNotIn("setFastScrollEnabled", screen)
         self.assertIn("new ScrollThumb(ui, list)", screen)
 
+    def test_the_native_interface_opens_as_it_was_left(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        activity = (java / "MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn("if (shell != null) state.putBundle(SAVED_PLACE, shell.save());", activity)
+        self.assertIn("if (place != null) shell.restore(place);", activity)
+        # The songs are only announced as "being read" after this, and a restored artist needs that.
+        self.assertLess(activity.index("refreshLibrary(true);"), activity.index("shell.restore(place)"))
+        saved, restored = (set(re.findall(r'place\.%s\w+\("([\w-]+)"' % way, "".join(
+            (java / name).read_text(encoding="utf-8") for name in ("NativeShell.java", "LibraryScreen.java")))) for way in ("put", "get"))
+        self.assertEqual(saved, restored)
+
+    def test_an_empty_place_in_the_native_player_is_no_button(self):
+        # Pressing a clickable parent presses the progress bar too, whose dot then jumps.
+        player = Path("android/app/src/main/java/com/musicdesk/android/PlayerScreen.java").read_text(encoding="utf-8")
+        self.assertNotIn("view.setClickable(true)", player)
+        # Two keys on each side keep the play button in the middle.
+        keys = player[player.index("LinearLayout keys ="):player.index("lower.addView(keys")]
+        before, after = keys.split("keys.addView(play")
+        self.assertEqual((before.count("addKey(keys"), after.count("addKey(keys")), (2, 2))
+
     def test_native_interface_is_only_in_test_builds(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")
         shell = (java / "NativeShell.java").read_text(encoding="utf-8")

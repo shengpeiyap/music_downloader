@@ -8,7 +8,9 @@ import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableString;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -16,6 +18,7 @@ import android.view.ViewOutlineProvider;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import java.util.Locale;
 
@@ -146,6 +149,20 @@ final class Ui {
         android.graphics.drawable.Drawable note = context.getDrawable(R.drawable.ic_ui_note).mutate();
         note.setTint(0xFF7F8F84);
         return note;
+    }
+
+    static void add(PopupMenu menu, CharSequence name, Runnable action) {
+        menu.getMenu().add(name).setOnMenuItemClickListener(item -> {
+            action.run();
+            return true;
+        });
+    }
+
+    /** For what cannot be undone. */
+    CharSequence red(int text) {
+        SpannableString red = new SpannableString(say(text));
+        red.setSpan(new ForegroundColorSpan(RED), 0, red.length(), 0);
+        return red;
     }
 
     /** Lets a screen reader announce a tappable text or row as a button. */

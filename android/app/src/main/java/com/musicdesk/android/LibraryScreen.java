@@ -2,12 +2,12 @@ package com.musicdesk.android;
 
 import android.content.res.Configuration;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Bundle;
 import android.os.Parcelable;
 import android.text.Editable;
-import android.text.SpannableString;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -28,6 +28,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** The songs of the phone with search and categories. Everything it shows comes from the shell. */
 final class LibraryScreen {
@@ -54,8 +55,12 @@ final class LibraryScreen {
     private Parcelable placeBefore;
     /** In the order of choosing, which becomes the order of playing; null while not selecting. */
     private LinkedHashSet<String> chosen;
+    private final Sweep sweep = new Sweep();
+    /** Where the list stood when Android closed the app, until the songs are there again. */
+    private int returnPlace = -1, returnTop;
 
     private final LinearLayout top, selectTop, selectBar;
+    private final ImageButton add;
     private final ImageButton leaveGroup;
     private final TextView heading, chosenCount;
     private final View chipRow;
@@ -73,7 +78,7 @@ final class LibraryScreen {
         heading = ui.line(24, Ui.TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         top.addView(heading, ui.size(0, Ui.WRAP, 1));
-        ImageButton add = ui.icon(R.drawable.ic_ui_add, Ui.TEXT, shell::chooseFolder);
+        add = ui.icon(R.drawable.ic_ui_add, Ui.TEXT, this::showAddMenu);
         add.setContentDescription(ui.say(R.string.add_music));
         top.addView(add, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
         head.addView(top, ui.size(Ui.FILL, 56, 0));
@@ -157,9 +162,10 @@ final class LibraryScreen {
         // The list itself gives the short buzz, and takes a finger that moves for scrolling.
         list.setOnItemLongClickListener((parent, item, place, id) -> {
             if (listsGroups()) return false;
-            choose(shown.get(place).uri);
+            sweep.start(place);
             return true;
         });
+        list.setOnTouchListener(sweep);
         ScrollThumb thumb = new ScrollThumb(ui, list);
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             private int state;
@@ -279,6 +285,63 @@ final class LibraryScreen {
 
     boolean selecting() { return chosen != null; }
 
+    /** After a long press the finger can slide on over more songs without being lifted. */
+    private final class Sweep implements View.OnTouchListener, Runnable {
+        private int from = -1, to;
+        private boolean on, moved;
+        private float fingerY, startY;
+        private Set<String> before;
+
+        void start(int place) {
+            before = chosen == null ? Collections.emptySet() : new LinkedHashSet<>(chosen);
+            choose(shown.get(place).uri);
+            on = chosen.contains(shown.get(place).uri);
+            from = to = place;
+            View row = list.getChildAt(place - list.getFirstVisiblePosition());
+            moved = false;
+            fingerY = startY = row == null ? list.getHeight() / 2f : row.getTop() + row.getHeight() / 2f;
+            list.postOnAnimation(this);
+        }
+
+        void stop() { from = -1; }
+
+        @Override public boolean onTouch(View touched, MotionEvent event) {
+            if (from < 0) return false;
+            if (event.getActionMasked() != MotionEvent.ACTION_MOVE) {
+                stop();
+                return false;  // the list has to hear that the finger is gone
+            }
+            fingerY = event.getY();
+            moved |= Math.abs(fingerY - startY) > ui.dp(32);  // out of the first row
+            if (moved) reach();
+            return true;
+        }
+
+        private void reach() {
+            if (list.getChildCount() == 0) return;
+            int y = Math.max(0, Math.min(list.getHeight() - 1, (int) fingerY));
+            int place = list.pointToPosition(list.getWidth() / 2, y);
+            if (place == ListView.INVALID_POSITION) place = list.getLastVisiblePosition();  // below the last song
+            if (place == to || place >= shown.size()) return;
+            to = place;
+            chosen = LibraryView.sweep(before, shown, from, to, on);
+            showSelecting();
+        }
+
+        /** Near the edges the list moves on by itself. */
+        @Override public void run() {
+            if (from < 0) return;
+            float edge = ui.dp(56), above = edge - fingerY, below = fingerY - (list.getHeight() - edge);
+            float by = above > 0 ? -above : Math.max(0, below);
+            // Only once the finger has moved: the first song may itself be at the edge.
+            if (by != 0 && moved) {
+                list.scrollListBy(Math.round(Math.max(-edge, Math.min(edge, by)) / 5));
+                reach();
+            }
+            list.postOnAnimation(this);
+        }
+    }
+
     private void choose(String uri) {
         if (chosen == null) chosen = new LinkedHashSet<>();
         if (!chosen.remove(uri)) chosen.add(uri);
@@ -296,6 +359,7 @@ final class LibraryScreen {
 
     /** Returns false when nothing was being selected. */
     boolean stopSelecting() {
+        sweep.stop();
         if (chosen == null) return false;
         chosen = null;
         showSelecting();
@@ -358,14 +422,17 @@ final class LibraryScreen {
 
     /** @param fromTop another list than before, as opposed to the same one with changes */
     void refresh(boolean fromTop) {
+        sweep.stop();  // it counts places, which may change now
         String words = search.getText().toString();
         List<LibraryIndex.Song> among = shell.songs();
         if (category.grouped()) {
             groups = shell.groups(category, group == null ? words : "");
             LibraryView.Group open = null;
             for (LibraryView.Group each : groups) if (each.key.equals(group)) open = each;
-            if (open == null) group = null;  // its last song is gone
-            else {
+            if (open == null) {
+                // Its last song is gone, unless the songs are only still being read.
+                if (returnPlace < 0 || !shell.songs().isEmpty()) group = null;
+            } else {
                 among = open.songs;
                 heading.setText(nameOf(open));
             }
@@ -378,7 +445,10 @@ final class LibraryScreen {
         showTop();
         boolean nothing = grouped ? groups.isEmpty() : shown.isEmpty();
         rows.notifyDataSetChanged();
-        if (fromTop) list.setSelection(0);
+        if (returnPlace >= 0 && !shell.songs().isEmpty()) {
+            list.setSelectionFromTop(Math.min(returnPlace, rows.getCount() - 1), returnTop);
+            returnPlace = -1;
+        } else if (fromTop) list.setSelection(0);
         count.setText(shell.searching() ? ui.say(R.string.scanning) : grouped ? ui.say(category == LibraryView.Category.ARTISTS ? R.string.artist_count
                 : category == LibraryView.Category.ALBUMS ? R.string.album_count : R.string.folder_count, groups.size())
                 : ui.say(R.string.song_count, shown.size()));
@@ -407,23 +477,49 @@ final class LibraryScreen {
     private void showMenu(View button, LibraryIndex.Song song) {
         PopupMenu menu = new PopupMenu(ui.context, button);
         boolean favorite = shell.favorites().contains(song.uri);
-        addAction(menu, ui.say(R.string.play_next), () -> shell.playNext(Collections.singletonList(song)));
-        addAction(menu, ui.say(favorite ? R.string.remove_favorite : R.string.add_favorite), () -> shell.toggleFavorite(song.uri));
-        addAction(menu, ui.say(R.string.select_songs), () -> choose(song.uri));
-        addAction(menu, ui.say(R.string.hide), () -> shell.hide(Collections.singletonList(song)));
-        addAction(menu, ui.say(R.string.song_details), () -> shell.showDetails(song.uri));
+        Ui.add(menu, ui.say(R.string.play_next), () -> shell.playNext(Collections.singletonList(song)));
+        Ui.add(menu, ui.say(favorite ? R.string.remove_favorite : R.string.add_favorite), () -> shell.toggleFavorite(song.uri));
+        Ui.add(menu, ui.say(R.string.select_songs), () -> choose(song.uri));
+        Ui.add(menu, ui.say(R.string.hide), () -> shell.hide(Collections.singletonList(song)));
+        Ui.add(menu, ui.say(R.string.song_details), () -> shell.showDetails(song.uri));
         // Away from hiding, and red, because it cannot be undone.
-        SpannableString delete = new SpannableString(ui.say(R.string.delete_file));
-        delete.setSpan(new ForegroundColorSpan(Ui.RED), 0, delete.length(), 0);
-        addAction(menu, delete, () -> shell.askToDelete(song));
+        Ui.add(menu, ui.red(R.string.delete_file), () -> shell.askToDelete(song));
         menu.show();
     }
 
-    private static void addAction(PopupMenu menu, CharSequence name, Runnable action) {
-        menu.getMenu().add(name).setOnMenuItemClickListener(item -> {
-            action.run();
-            return true;
-        });
+    private void showAddMenu() {
+        PopupMenu menu = new PopupMenu(ui.context, add);
+        Ui.add(menu, ui.say(R.string.choose_folder), shell::chooseFolder);
+        Ui.add(menu, ui.say(R.string.find_music), shell::findMusic);
+        Ui.add(menu, ui.say(R.string.go_download), () -> shell.open(NativeShell.Tab.DOWNLOAD));
+        menu.show();
+    }
+
+    // ---- Coming back after Android closed the app ----
+
+    void save(Bundle place) {
+        place.putString("category", category.name());
+        place.putString("group", group);
+        place.putString("words", search.getText().toString());
+        place.putString("words-before", wordsBefore);
+        place.putParcelable("place-before", placeBefore);
+        View row = list.getChildAt(0);
+        // Closed again before the songs were there, it still has to come back to the same place.
+        place.putInt("place", returnPlace >= 0 || row == null ? returnPlace : list.getFirstVisiblePosition());
+        place.putInt("top", returnPlace >= 0 || row == null ? returnTop : row.getTop());
+    }
+
+    void restore(Bundle place) {
+        try { category = LibraryView.Category.valueOf(place.getString("category", "")); }
+        catch (IllegalArgumentException unknown) { return; }
+        returnPlace = Math.max(0, place.getInt("place"));
+        returnTop = place.getInt("top");
+        group = place.getString("group");
+        wordsBefore = place.getString("words-before", "");
+        placeBefore = place.getParcelable("place-before");
+        search.setText(place.getString("words", ""));
+        showCategory();
+        refresh(false);
     }
 
     private final BaseAdapter rows = new BaseAdapter() {
@@ -458,7 +554,9 @@ final class LibraryScreen {
             if (picked) view.setBackgroundColor(Ui.CURRENT);
             ui.label(row.more, chosen == null ? R.drawable.ic_ui_more : picked ? R.drawable.ic_ui_checked : R.drawable.ic_ui_circle,
                     picked ? Ui.GREEN : Ui.MUTED, chosen == null ? R.string.song_menu : picked ? R.string.chosen : R.string.not_chosen);
-            row.more.setOnClickListener(tapped -> { if (chosen == null) showMenu(tapped, song); else choose(song.uri); });
+            // While selecting, the row takes the finger, so that it can slide on from the circles too.
+            row.more.setOnClickListener(chosen == null ? tapped -> showMenu(tapped, song) : null);
+            row.more.setClickable(chosen == null);
             return view;
         }
 

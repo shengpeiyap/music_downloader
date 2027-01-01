@@ -67,6 +67,25 @@ public class LibraryViewTest {
         assertEquals("Arrival:ad Waterloo:c :b", groups(LibraryView.Category.ALBUMS, ""));
     }
 
+    private static String swept(String before, int from, int to, boolean on) {
+        java.util.Set<String> chosen = new java.util.LinkedHashSet<>();
+        for (char each : before.toCharArray()) chosen.add("content://x/" + each);
+        return LibraryView.sweep(chosen, TAGGED, from, to, on).stream().map(uri -> uri.substring(uri.length() - 1)).collect(Collectors.joining());
+    }
+
+    @Test public void aFingerThatSlidesOnChoosesEverySongItPasses() {
+        assertEquals("bcd", swept("", 1, 3, true));
+        assertEquals("cba", swept("", 2, 0, true));  // in the order of the finger
+        assertEquals("b", swept("", 1, 1, true));
+        assertEquals("dbc", swept("d", 1, 2, true));
+    }
+
+    @Test public void startingOnAChosenSongTakesSongsOutAgain() {
+        assertEquals("ad", swept("abcd", 1, 2, false));
+        // The finger went back: the songs it has left are as they were before.
+        assertEquals("acd", swept("abcd", 1, 1, false));
+    }
+
     @Test public void foldersWithTheSameNameStayApart() {
         assertEquals("Pop:ac Pop:d :b", groups(LibraryView.Category.FOLDERS, ""));
     }

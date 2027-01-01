@@ -95,6 +95,9 @@ public final class MainActivity extends Activity {
     volatile boolean musicNeedsNoPage;
     volatile boolean pageNeeded;
     private static int openScreens;
+    private static final String SAVED_PLACE = "native-interface-place";
+    /** The native library wants the page to look for music on the phone as soon as it can. */
+    volatile boolean findMusicAsked;
     private final BroadcastReceiver mediaCommandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (MusicPlaybackService.ACTION_STATE.equals(intent.getAction())) {
@@ -124,6 +127,8 @@ public final class MainActivity extends Activity {
             shell = new NativeShell(this);
             setContentView(shell.view());
             refreshLibrary(true);
+            Bundle place = savedInstanceState == null ? null : savedInstanceState.getBundle(SAVED_PLACE);
+            if (place != null) shell.restore(place);
             // By then it has been drawn once. Leaving the app before that is no failure either.
             new Handler(Looper.getMainLooper()).postDelayed(() -> NativeShell.opened(getApplicationContext()), 1000);
         } else setContentView(createPage());
@@ -132,6 +137,12 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaCommandReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(mediaCommandReceiver, mediaFilter);
         mediaReceiverRegistered = true;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (shell != null) state.putBundle(SAVED_PLACE, shell.save());
     }
 
     WebView createPage() {
@@ -937,7 +948,8 @@ public final class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (shell != null && shell.back()) return;
+        // A panel of the page closes first, unless the native interface covers it.
+        if (shell != null && !(queueOpen && shell.showsPage()) && shell.back()) return;
         if (queueOpen && webView != null) {
             queueOpen = false;
             webView.evaluateJavascript("window.closeQueue && window.closeQueue()", null);

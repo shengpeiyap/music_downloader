@@ -3,6 +3,7 @@ package com.musicdesk.android;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,6 +40,20 @@ final class LibraryView {
         }
         if (category == Category.RECENT) shown.sort((a, b) -> Long.compare(b.added, a.added));
         return shown;
+    }
+
+    /**
+     * The choice while a finger slides from one song to another: every song in between gets what the first one got.
+     * @param before what was chosen before the finger came down; songs the finger has left again go back to that
+     * @param on whether the first song was added to the choice or taken out of it
+     */
+    static LinkedHashSet<String> sweep(Set<String> before, List<LibraryIndex.Song> shown, int from, int to, boolean on) {
+        LinkedHashSet<String> chosen = new LinkedHashSet<>(before);
+        // In the order of the finger, which becomes the order of playing.
+        for (int place = from, step = to < from ? -1 : 1; ; place += step) {
+            if (on) chosen.add(shown.get(place).uri); else chosen.remove(shown.get(place).uri);
+            if (place == to) return chosen;
+        }
     }
 
     /**

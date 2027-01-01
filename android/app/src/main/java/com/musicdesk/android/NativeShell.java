@@ -9,6 +9,7 @@ import android.graphics.Rect;
 import android.icu.text.Collator;
 import android.icu.text.RuleBasedCollator;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -340,7 +341,18 @@ final class NativeShell {
         return library.back();
     }
 
+    /** Whether the page is what can be seen and used now. */
+    boolean showsPage() { return tab != Tab.PLAY && !playerOpen && !queuePanel.isOpen(); }
+
     void chooseFolder() { host.pickMusicFolder(); }
+
+    /** The page has the list of folders to choose from, in its settings. */
+    void findMusic() {
+        host.findMusicAsked = true;
+        open(Tab.SETTINGS);
+        // A page that is only being loaded asks by itself when it is ready.
+        host.webView.evaluateJavascript("window.findMusicIfAsked && window.findMusicIfAsked()", null);
+    }
 
     // ---- Library ----
 
@@ -707,6 +719,21 @@ final class NativeShell {
     }
 
     void onPause() { resumed = false; }
+
+    /** Android may close the app behind the lock screen while the music goes on; then it has to open as it was left. */
+    Bundle save() {
+        Bundle place = new Bundle();
+        place.putString("tab", tab.name());
+        place.putBoolean("player", playerOpen);
+        library.save(place);
+        return place;
+    }
+
+    void restore(Bundle place) {
+        library.restore(place);
+        for (Tab each : Tab.values()) if (each.name().equals(place.getString("tab"))) open(each);
+        if (place.getBoolean("player")) openPlayer();
+    }
 
     void close() {
         closed = true;
