@@ -7,8 +7,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.os.Build;
-import android.media.MediaMetadataRetriever;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
@@ -19,6 +19,7 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -33,7 +34,6 @@ import com.chaquo.python.android.AndroidPlatform;
 import com.arthenica.ffmpegkit.FFmpegKit;
 import com.arthenica.ffmpegkit.ReturnCode;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -81,6 +81,9 @@ public final class MainActivity extends Activity {
     final ExecutorService nativeDownloadExecutor = Executors.newSingleThreadExecutor();
     final Map<String, Uri> selectedDocumentUris = new HashMap<>();
     private boolean mediaReceiverRegistered;
+    /** Null while the page is the whole interface. The page is then only created when it is needed. */
+    private NativeShell shell;
+    private boolean refreshingLibrary;
     /** Long enough to look something up in another app without the page having to load again. */
     private static final long CLOSE_PAGE_AFTER_MS = 20_000L;
     private final Handler closePageHandler = new Handler(Looper.getMainLooper());
@@ -108,10 +111,26 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         openScreens++;
-        musicNeedsNoPage = PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
+        boolean nativeInterface = NativeShell.enabled(this);
+        musicNeedsNoPage = nativeInterface || PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
         getWindow().setStatusBarColor(Color.rgb(12, 15, 13));
         getWindow().setNavigationBarColor(Color.rgb(12, 15, 13));
 
+        if (savedInstanceState == null) DownloadService.tracker(this).offerAgain();
+        if (nativeInterface) {
+            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            shell = new NativeShell(this);
+            setContentView(shell.view());
+            refreshLibrary(true);
+        } else setContentView(createPage());
+        IntentFilter mediaFilter = new IntentFilter(MusicPlaybackService.ACTION_MEDIA_COMMAND);
+        mediaFilter.addAction(MusicPlaybackService.ACTION_STATE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaCommandReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(mediaCommandReceiver, mediaFilter);
+        mediaReceiverRegistered = true;
+    }
+
+    WebView createPage() {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(12, 15, 13));
         webView.setLayoutParams(new ViewGroup.LayoutParams(
@@ -181,14 +200,69 @@ public final class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState == null) DownloadService.tracker(this).offerAgain();
-        setContentView(webView);
-        IntentFilter mediaFilter = new IntentFilter(MusicPlaybackService.ACTION_MEDIA_COMMAND);
-        mediaFilter.addAction(MusicPlaybackService.ACTION_STATE);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaCommandReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(mediaCommandReceiver, mediaFilter);
-        mediaReceiverRegistered = true;
         webView.loadUrl("file:///android_asset/index.html");
+        return webView;
+    }
+
+    // ---- For the native interface ----
+
+    /** The page's tab to open, or null when the page is the whole interface. */
+    String nativeInterfaceTab() { return shell == null ? null : shell.pageTab(); }
+
+    void openFromPage(String tab) { if (shell != null) shell.openPageTab(tab); }
+
+    void useNativeInterface(boolean on) {
+        NativeShell.setEnabled(this, on);
+        recreate();
+    }
+
+    void pickMusicFolder() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, FOLDER_CHOOSER_REQUEST);
+    }
+
+    void askForNotifications() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION_REQUEST);
+        }
+    }
+
+    /** A song is about to play, so a preview in the page has to stop. */
+    void quietPage() {
+        if (webView != null) webView.evaluateJavascript("window.quietPage && window.quietPage()", null);
+    }
+
+    /** Looks for new and deleted songs. Songs that are known already only cost a look at the list of files. */
+    void refreshLibrary(boolean justOpened) {
+        if (shell == null || refreshingLibrary) return;
+        refreshingLibrary = true;
+        shell.searchStarted();
+        folderExecutor.execute(() -> {
+            LibraryStore library = LibraryStore.get(this);
+            if (justOpened) {
+                library.restore();
+                runOnUiThread(() -> { if (shell != null) shell.loadSongs(); });
+            }
+            boolean unreadable = false;
+            for (String folder : library.savedFolders()) {
+                library.scan(Uri.parse(folder));
+                unreadable |= !library.isReadable(folder);
+            }
+            if (library.usesPhoneList()) library.scanPhone(library.visibleAddresses());
+            boolean lost = unreadable;
+            runOnUiThread(() -> {
+                refreshingLibrary = false;
+                if (shell != null) shell.searchEnded(lost);
+            });
+        });
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration screen) {
+        super.onConfigurationChanged(screen);
+        if (shell != null) shell.onConfigurationChanged(screen);
     }
 
     private void showPlaybackState(String state) {
@@ -196,7 +270,8 @@ public final class MainActivity extends Activity {
         try { playbackActive = new JSONObject(state).optBoolean("playing"); }
         catch (JSONException broken) { return; }
         musicNeedsNoPage = true;
-        if (webView != null) webView.evaluateJavascript(
+        if (shell != null) shell.showReport(state);
+        else if (webView != null) webView.evaluateJavascript(
                 "window.onNativePlaybackState && window.onNativePlaybackState(" + state + ")", null);
     }
 
@@ -239,6 +314,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        if (shell != null) shell.onResume();
         DownloadService.setListener(this::onDownloadChanged);
         DownloadService.resumeBatch(this);
         onDownloadChanged();
@@ -548,6 +624,9 @@ public final class MainActivity extends Activity {
     }
 
     private void onDownloadChanged() {
+        // A finished download still has to ask where to save the song, and the page does that.
+        if (resumed && shell != null && webView == null
+                && DownloadService.tracker(this).phase() == DownloadTracker.Phase.FINISHED) shell.open(NativeShell.Tab.DOWNLOAD);
         if (!resumed || !pageReadyForDownloads || webView == null) return;
         DownloadService.clearResultNotification(this);
         webView.evaluateJavascript("window.onAndroidDownloadProgress && window.onAndroidDownloadProgress(" + nativeDownloadState() + ")", null);
@@ -575,10 +654,12 @@ public final class MainActivity extends Activity {
     }
 
     void scanFolderAsync(Uri tree) {
+        if (shell != null) runOnUiThread(shell::searchStarted);
         folderExecutor.execute(() -> {
             LibraryStore.Changes changes = LibraryStore.get(this).scan(tree);
             publishGoneSongs(changes.gone);
             publishTrackChunks(changes.songs, true);
+            runOnUiThread(() -> { if (shell != null) shell.searchEnded(false); });
         });
     }
 
@@ -759,33 +840,12 @@ public final class MainActivity extends Activity {
     }
 
     String readArtwork(Uri source, int maxEdge) {
-        MediaMetadataRetriever metadata = new MediaMetadataRetriever();
-        try {
-            metadata.setDataSource(this, source);
-            byte[] embedded = metadata.getEmbeddedPicture();
-            if (embedded == null || embedded.length > 8 * 1024 * 1024) return "";
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(embedded, 0, embedded.length, bounds);
-            int sample = 1;
-            while (Math.max(bounds.outWidth / sample, bounds.outHeight / sample) > maxEdge) sample *= 2;
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = sample;
-            Bitmap bitmap = BitmapFactory.decodeByteArray(embedded, 0, embedded.length, options);
-            if (bitmap == null) return "";
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output);
-            bitmap.recycle();
-            return "data:image/jpeg;base64," + android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP);
-        } catch (RuntimeException ignored) {
-            return "";
-        } finally {
-            try {
-                metadata.release();
-            } catch (IOException ignored) {
-                // Embedded artwork is optional.
-            }
-        }
+        Bitmap bitmap = Covers.embedded(this, source, maxEdge);
+        if (bitmap == null) return "";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output);
+        bitmap.recycle();
+        return "data:image/jpeg;base64," + android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP);
     }
 
     private void onUpdateChanged() {
@@ -802,6 +862,7 @@ public final class MainActivity extends Activity {
             webView.evaluateJavascript("window.persistAndroidPlayback && window.persistAndroidPlayback(true)", null);
         }
         resumed = false;
+        if (shell != null) shell.onPause();
         DownloadService.setListener(null);
         AppUpdater.get(this).setListener(null);
         super.onPause();
@@ -833,6 +894,10 @@ public final class MainActivity extends Activity {
             fileSelectionCallback.onReceiveValue(null);
             fileSelectionCallback = null;
         }
+        if (shell != null) {
+            shell.close();
+            shell = null;
+        }
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();
@@ -856,6 +921,7 @@ public final class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (shell != null && shell.back()) return;
         if (queueOpen && webView != null) {
             queueOpen = false;
             webView.evaluateJavascript("window.closeQueue && window.closeQueue()", null);

@@ -41,6 +41,8 @@ public final class MusicPlaybackService extends Service {
     static final String ACTION_NATIVE_PLAY = "com.musicdesk.android.NATIVE_PLAY";
     static final String ACTION_NATIVE_PAUSE = "com.musicdesk.android.NATIVE_PAUSE";
     static final String ACTION_NATIVE_SEEK = "com.musicdesk.android.NATIVE_SEEK";
+    /** What the buttons of the notification do, from a screen; also works when no player is running. */
+    static final String ACTION_CONTROL = "com.musicdesk.android.NATIVE_CONTROL";
     /** Its EXTRA_POSITION is the duration for SleepTimer.set(). */
     static final String ACTION_SLEEP_TIMER = "com.musicdesk.android.SLEEP_TIMER";
     static final String ACTION_NATIVE_STOP = "com.musicdesk.android.NATIVE_STOP";
@@ -48,7 +50,7 @@ public final class MusicPlaybackService extends Service {
     static final String ACTION_STATE = "com.musicdesk.android.PLAYBACK_STATE";
     static final String EXTRA_STATE = "state";
     private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_MOVE_SONG, ACTION_RELOAD_EQUALIZER,
-            ACTION_RELOAD_INTERRUPTIONS, ACTION_SLEEP_TIMER,
+            ACTION_RELOAD_INTERRUPTIONS, ACTION_SLEEP_TIMER, ACTION_CONTROL,
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
     private static final long REST_AFTER_PAUSE_MS = 10 * 60_000L;
     private static final long REMEMBER_EVERY_MS = 5_000L;
@@ -117,6 +119,15 @@ public final class MusicPlaybackService extends Service {
             case ACTION_NATIVE_SEEK:
                 if (nativePlayback != null) nativePlayback.seekTo(time);
                 break;
+            case ACTION_CONTROL:
+                String command = String.valueOf(intent.getStringExtra(EXTRA_COMMAND));
+                if (nativePlayback == null && command.startsWith("toggle_")) {
+                    changeModeAtRest(command);
+                    break;
+                }
+                if (nativePlayback == null && !openWhereItStopped(null)) return false;
+                sendCommand(command);
+                break;
             case ACTION_RELOAD_EQUALIZER:
                 if (nativePlayback != null) nativePlayback.reloadEqualizer();
                 break;
@@ -161,6 +172,17 @@ public final class MusicPlaybackService extends Service {
                 return false;
         }
         return nativePlayback != null || resting;
+    }
+
+    private void changeModeAtRest(String command) {
+        PlaybackQueue queue = readQueue();
+        JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (queue == null || state == null) return;
+        queue.resumeAt(state.optString("uri"), state.optString("mode"));  // shuffling starts at the current song
+        if (command.equals("toggle_shuffle")) queue.toggleShuffle(); else queue.toggleRepeat();
+        saveQueue(queue);
+        noteMode(queue.mode());
+        tellPage();
     }
 
     private boolean open(PlaybackQueue queue, long time, JSONObject interrupted) {

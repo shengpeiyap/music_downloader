@@ -515,6 +515,29 @@ class DesktopLauncherTests(unittest.TestCase):
             bridge._window.evaluate_js.assert_called_once_with('window.onFloatingLyricsCommand("next")')
         self.assertIn("desktop_api._window = window", (Path(__file__).parent / "launcher.py").read_text(encoding="utf-8"))
 
+    def test_native_interface_texts_exist_in_both_languages(self):
+        import xml.etree.ElementTree as xml
+        main = Path("android/app/src/main")
+        texts = {folder: {item.get("name"): item.text for item in xml.parse(main / "res" / folder / "strings.xml").getroot()}
+                 for folder in ("values", "values-en")}
+        self.assertEqual(texts["values"].keys(), texts["values-en"].keys())
+        for name, english in texts["values-en"].items():
+            self.assertNotRegex(english, r"[\u4e00-\u9fff]")
+            self.assertEqual(re.findall(r"%\w", texts["values"][name]), re.findall(r"%\w", english), name)
+        screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
+                          for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "Ui.java"))
+        self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
+        self.assertEqual(set(re.findall(r"R\.string\.(\w+)", screens)), set(texts["values"]))
+
+    def test_native_interface_is_only_in_test_builds(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        shell = (java / "NativeShell.java").read_text(encoding="utf-8")
+        self.assertIn("return BuildConfig.DEBUG && PlaybackStore.enabled(context);", shell)
+        self.assertIn(".getBoolean(PREF_ON, false)", shell)
+        # Listening to music must not load the page.
+        self.assertEqual(shell.count("host.createPage()"), 1)
+        self.assertEqual((java / "MainActivity.java").read_text(encoding="utf-8").count("createPage()"), 2)
+
     def test_page_settings_survive_a_restart_without_the_pairing_token(self):
         with tempfile.TemporaryDirectory() as directory:
             state_path = Path(directory) / "MusicDesk" / "state.json"
@@ -1205,7 +1228,7 @@ class LocalTagMetadataTests(unittest.TestCase):
         for mode in ("sequential", "repeat-one", "repeat-all", "shuffle", "shuffle+repeat-all", "shuffle+repeat-one"):
             self.assertIn(mode, page)
         self.assertIn("window.onAndroidAudioReady = (idx, contentUri, fileUri, error, artworkData)", page)
-        self.assertIn("while (Math.max(bounds.outWidth / sample, bounds.outHeight / sample) > maxEdge)", activity)
+        self.assertIn("while (Math.max(options.outWidth / sample, options.outHeight / sample) > maxEdge)", (root / "android/app/src/main/java/com/musicdesk/android/Covers.java").read_text(encoding="utf-8"))
         self.assertIn("int chunkSize = 100", activity)
         self.assertIn("onAndroidFolderPicked(", activity)
         self.assertIn("isFinal = true", page)

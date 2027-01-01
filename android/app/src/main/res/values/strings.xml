@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the native interface. Chinese is the default; values-en must have the same names. -->
+<resources>
+    <string name="tab_play">播放</string>
+    <string name="tab_download">下载</string>
+    <string name="tab_edit">编辑</string>
+    <string name="tab_settings">设置</string>
+    <string name="library">曲库</string>
+    <string name="add_music">添加音乐</string>
+    <string name="search_hint">搜索歌名、歌手、专辑</string>
+    <string name="songs">歌曲</string>
+    <string name="favorites">收藏</string>
+    <string name="recently_added">最近添加</string>
+    <string name="last_days">最近 %d 天</string>
+    <string name="song_count">%d 首</string>
+    <string name="play_all">播放全部</string>
+    <string name="scanning">正在扫描音乐…</string>
+    <string name="empty_title">这里还没有歌曲</string>
+    <string name="empty_text">选择放音乐的文件夹，或先下载几首歌。</string>
+    <string name="choose_folder">选择音乐文件夹</string>
+    <string name="go_download">去下载歌曲</string>
+    <string name="no_match">没有找到符合的歌曲</string>
+    <string name="no_favorites">还没有收藏的歌曲</string>
+    <string name="no_recent">这段时间没有新添加的歌曲</string>
+    <string name="no_access">无法读取音乐文件夹，请重新选择。</string>
+    <string name="add_favorite">收藏歌曲</string>
+    <string name="remove_favorite">取消收藏</string>
+    <string name="not_saved">无法保存这次更改，请重试。</string>
+    <string name="now_playing">正在播放</string>
+    <string name="open_player">查看正在播放</string>
+    <string name="collapse">收起</string>
+    <string name="more">更多操作</string>
+    <string name="play">播放</string>
+    <string name="pause">暂停</string>
+    <string name="next">下一首</string>
+    <string name="previous">上一首</string>
+    <string name="position">播放进度</string>
+    <string name="shuffle_on">随机播放：开</string>
+    <string name="shuffle_off">随机播放：关</string>
+    <string name="repeat_off">循环：关</string>
+    <string name="repeat_all">列表循环</string>
+    <string name="repeat_one">单曲循环</string>
+    <string name="sleep_timer">睡眠计时</string>
+    <string name="sleep_off">不计时</string>
+    <string name="sleep_minutes">%d 分钟后停止</string>
+    <string name="sleep_song">播完这首就停</string>
+    <string name="sleep_left">还剩 %d 分钟</string>
+</resources>

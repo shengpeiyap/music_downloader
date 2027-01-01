@@ -2,6 +2,8 @@
   'use strict';
 
   const translations = {
+    '新界面（测试中）': 'New interface (being tested)', '使用新的手机界面': 'Use the new phone interface',
+    '曲库和播放改由手机直接显示，下载、编辑和设置不变。切换时会重新打开界面，音乐不会停，但还没保存的编辑会丢失。': 'The phone then draws the library and the player itself; downloading, editing and settings stay as they are. Switching opens the interface again. The music goes on, but edits that are not saved are lost.',
     '后台播放': 'Background playback', '使用旧的播放方式': 'Use the old way of playing',
     '只有播放不正常时才需要打开。旧方式更占内存，锁屏后较容易被系统关闭，也没有睡眠计时。切换时会停止播放。': 'Only needed when playback misbehaves. The old way uses more memory, is more likely to be closed while the phone is locked, and has no sleep timer. Switching stops the music.',
     '扫描手机里的音乐': 'Find music on this phone', '手机里的音乐': 'Music on this phone', '先不扫描': 'Not now', '停用': 'Turn off', '扫描': 'Scan', '存储卡': 'SD card', '手机根目录': 'Phone storage',

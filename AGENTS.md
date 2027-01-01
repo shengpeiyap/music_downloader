@@ -46,6 +46,7 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   equalizer.js        #   均衡器（在播放器模块之后加载）
   core.js             #   公共 DOM、文案、API 与文件响应工具
   android.js          #   AndroidMusic Promise 桥接
+  native_shell.js     #   手机新界面里的网页：只做下载、编辑和设置，不带曲库，也不发送队列（见 §3.19）
   download.js         #   在线检索、下载设置、试听、批量下载
   editor.js           #   本地转换、标签编辑、歌词工具与封装
   native_player.js    #   Android 原生播放的遥控层：沿用 <audio> 元件，把操作转给播放进程（在 player.js 之前加载）
@@ -90,6 +91,13 @@ android/app/src/main/
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存；接线 AndroidMusicBridge
     AndroidMusicBridge.java  # window.AndroidMusic 的全部 @JavascriptInterface 方法；持有 MainActivity host 引用
+    NativeShell.java      # 手机新界面（测试中，只在调试版）：底部导航、迷你播放器，和播放进程沟通（见 §3.19）
+    LibraryScreen.java    # 新界面的曲库：列表、搜索、收藏、最近添加
+    PlayerScreen.java     # 新界面的“正在播放”
+    Ui.java               # 新界面共用的颜色、尺寸、按钮和文案语言
+    Covers.java           # 读取和缓存封面
+    LibraryView.java      # 列表里显示哪些歌；不依赖 Android，可用 JUnit 测试
+    ShownPlayback.java    # 推算播放进度、忽略迟到的状态；不依赖 Android，可用 JUnit 测试
     AppSettings.java      # 收藏、语言、双语歌词、均衡器和打断规则的设置文件；网页和以后的原生界面共用（见 §3.17）
     LibraryStore.java     # 音乐文件夹、曲库缓存和已隐藏的歌曲；整个进程共用一份
     PhoneMusic.java       # 读取系统的音频清单（需要“读取音频”权限）
@@ -285,6 +293,14 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 以 App 的文件 `musicdesk-settings.json` 为准，网页存储里留一份相同的。网页照常读写 `localStorage`，由 `web/android_settings.js` 负责同步。
 - 原生界面也要用的新设置，把键名加进 `AppSettings.KEYS`；只给下载和编辑用的留在网页。配对令牌 `musicdesk-api-config` 永远不能加进去。
 - 只有界面进程可以使用 `AppSettings`；播放进程继续读自己的 `equalizer.json` 和 `interruptions.json`。
+
+### 3.19 手机新界面（测试中）
+
+- 开关在设置页，只在调试版出现，默认关闭；它建立在原生播放之上。设计和剩余步骤见 `docs/android-native-ui.md`。
+- 打开时，只有 `NativeShell` 可以向播放进程发送队列。网页靠 `inNativeShell` 判断，不恢复曲库、不收歌曲，否则会用自己的旧队列盖掉正在播放的队列。
+- 只听歌时不创建 WebView：`MainActivity.createPage()` 只在第一次打开下载、编辑或设置时调用，所以用 `webView` 前都要先判断是否为 null。
+- 文案写在 `res/values/strings.xml`（中文）和 `res/values-en/strings.xml`，两边名称一致；Java 里不写中文文案。语言按 App 内的选择，不跟随系统。
+- 搜索、筛选、进度推算等规则放在不依赖 Android 的类里并配 JUnit 测试；画面类只负责显示。
 
 ---
 

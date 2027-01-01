@@ -324,7 +324,7 @@ function initSettings() {
   window.addEventListener('load', () => {
     const forced = /[?&]guide=1\b/.test(location.search);
     // On desktop the empty library says what to do first, so the tour only opens when asked for.
-    if (forced || (window.AndroidMusic && !guideSeen() && !navigator.webdriver)) setTimeout(openGuide, 400);
+    if (forced || (window.AndroidMusic && !inNativeShell && !guideSeen() && !navigator.webdriver)) setTimeout(openGuide, 400);
   });
   // ---- Bilingual lyrics: settings toggle and editor merge ----
   $('bilingualLyricsToggle').checked = bilingualLyrics;
