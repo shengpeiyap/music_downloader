@@ -650,6 +650,13 @@ class DesktopLauncherTests(unittest.TestCase):
         for rule in found:
             self.assertIn(rule.replace("dvh", "vh") + ";" + rule, styles)
 
+    def test_settings_switches_all_look_the_same(self):
+        rows = [line for line in Path("index.html").read_text(encoding="utf-8").splitlines()
+                if "settings-row" in line and 'type="checkbox"' in line]
+        self.assertGreater(len(rows), 3)
+        for row in rows:
+            self.assertIn('class="switch"', row)
+
     def test_native_interface_does_not_open_the_keyboard_by_itself(self):
         shell = Path("android/app/src/main/java/com/musicdesk/android/NativeShell.java").read_text(encoding="utf-8")
         self.assertIn("root.setFocusableInTouchMode(true);", shell)
