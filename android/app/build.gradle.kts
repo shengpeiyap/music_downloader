@@ -70,6 +70,9 @@ chaquopy {
     }
 }
 
+// LyricsTest reads the samples that the page has to pass too.
+tasks.withType<Test>().configureEach { inputs.file("../../tests/lyrics_samples.txt") }
+
 dependencies {
     implementation("com.arthenica:ffmpeg-kit-next:9.0.1")
     testImplementation("junit:junit:4.13.2")

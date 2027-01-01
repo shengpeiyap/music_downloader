@@ -27,6 +27,9 @@ final class PlayerScreen {
     private final ImageButton sleep, more, heart, shuffle, play, repeat;
     private final View shuffleDot, repeatDot;
     private final SeekBar seek;
+    private final FrameLayout stage;
+    private final TextView words;
+    final LyricsPanel lyrics;
     private boolean dragging;
 
     PlayerScreen(NativeShell shell, Ui ui) {
@@ -56,10 +59,14 @@ final class PlayerScreen {
 
         halves = new LinearLayout(ui.context);
         cover = ui.cover(16);
-        FrameLayout stage = new FrameLayout(ui.context);
+        stage = new FrameLayout(ui.context);
         stage.setPadding(ui.dp(32), ui.dp(8), ui.dp(32), ui.dp(8));
         stage.addView(cover, new FrameLayout.LayoutParams(Ui.FILL, Ui.FILL, Gravity.CENTER));
-        halves.addView(stage);
+        lyrics = new LyricsPanel(shell, ui);
+        FrameLayout upper = new FrameLayout(ui.context);
+        upper.addView(stage);
+        upper.addView(lyrics.view);
+        halves.addView(upper);
 
         lower = ui.stack(LinearLayout.VERTICAL);
         lower.setGravity(Gravity.CENTER_VERTICAL);
@@ -122,14 +129,14 @@ final class PlayerScreen {
         lower.addView(keys, ui.size(Ui.FILL, Ui.WRAP, 0));
 
         // Not among the keys: with a sixth one the play button would not be in the middle.
+        LinearLayout below = ui.stack(LinearLayout.HORIZONTAL);
+        words = ui.button(R.string.lyrics, false, shell::toggleLyrics);
+        below.addView(words);
+        below.addView(new View(ui.context), ui.size(24, 1, 0));
         TextView queue = ui.button(R.string.queue, false, shell::openQueue);
-        queue.setTextColor(Ui.MUTED);
-        android.graphics.drawable.Drawable picture = ui.context.getDrawable(R.drawable.ic_ui_queue).mutate();
-        picture.setTint(Ui.MUTED);
-        picture.setBounds(0, 0, ui.dp(20), ui.dp(20));
-        queue.setCompoundDrawablesRelative(picture, null, null, null);
-        queue.setCompoundDrawablePadding(ui.dp(8));
-        lower.addView(queue, centered());
+        color(queue, R.drawable.ic_ui_queue, Ui.MUTED);
+        below.addView(queue);
+        lower.addView(below, centered());
         halves.addView(lower);
         view.addView(halves, ui.size(Ui.FILL, 0, 1));
         arrange(ui.context.getResources().getConfiguration());
@@ -147,6 +154,22 @@ final class PlayerScreen {
         if (mode) place.addView(dot, where);
         keys.addView(place, ui.size(0, 56, 1));
         return dot;
+    }
+
+    private void color(TextView button, int picture, int color) {
+        button.setTextColor(color);
+        android.graphics.drawable.Drawable sign = ui.context.getDrawable(picture).mutate();
+        sign.setTint(color);
+        sign.setBounds(0, 0, ui.dp(20), ui.dp(20));
+        button.setCompoundDrawablesRelative(sign, null, null, null);
+        button.setCompoundDrawablePadding(ui.dp(8));
+    }
+
+    void showLyrics(boolean on) {
+        stage.setVisibility(on ? View.GONE : View.VISIBLE);
+        lyrics.view.setVisibility(on ? View.VISIBLE : View.GONE);
+        color(words, R.drawable.ic_ui_lyrics, on ? Ui.GREEN : Ui.MUTED);
+        words.setSelected(on);
     }
 
     private LinearLayout.LayoutParams centered() {
@@ -191,8 +214,9 @@ final class PlayerScreen {
         heading.setText(left == 0 ? ui.say(R.string.now_playing) : left < 0 ? ui.say(R.string.sleep_song) : ui.say(R.string.sleep_minutes, left));
         ui.label(sleep, R.drawable.ic_ui_sleep, left == 0 ? Ui.TEXT : Ui.GREEN, R.string.sleep_timer);
         length.setText(ShownPlayback.clock(playback.duration()));
-        if (dragging) return;
         double seconds = playback.position(System.currentTimeMillis());
+        lyrics.showTime(seconds);
+        if (dragging) return;
         seek.setMax((int) (playback.duration() * 1000));
         seek.setProgress((int) (seconds * 1000));
         passed.setText(ShownPlayback.clock(seconds));

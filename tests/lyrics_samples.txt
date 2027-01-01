@@ -1,0 +1,83 @@
+# Made-up lyrics that web/player.js and Lyrics.java must split into the same lines:
+# tests/test_lyrics_samples.js and LyricsTest.java both read this file.
+# "= name" starts a sample, "< " is a line of the file, "> " a line that is shown: seconds|text|translation|...
+# Lyrics without times are shown as "> -|text". \r, \t, \u3000 and \uFEFF stand for themselves.
+
+= simple times, with two or three digits or none
+< [00:01.20]one
+< [00:02.345]two
+< [00:03]three
+< [01:04:50]four
+> 1.2|one
+> 2.345|two
+> 3|three
+> 64.5|four
+
+= translation with the same time
+< [00:01.00]星の歌
+< [00:01.00]Song of the stars
+< [00:01.00]星星之歌
+< [00:05.00]海の歌
+> 1|星の歌|Song of the stars|星星之歌
+> 5|海の歌
+
+= translation after the whole song
+< [00:01.00]eins
+< [00:02.00]zwei
+< [00:01.00]one
+< [00:02.00]two
+> 1|eins|one
+> 2|zwei|two
+
+= a line that is sung twice, and lines out of order
+< [00:09.00][00:03.00]again
+< [00:06.00]between
+> 3|again
+> 6|between
+> 9|again
+
+= times that only differ by rounding belong together, a hundredth does not
+< [00:01.000]a
+< [00:01.004]b
+< [00:01.010]c
+> 1|a|b
+> 1.01|c
+
+= notes about the song and empty lines are left out
+< \uFEFF[ti:Title]
+< [ar:Artist]
+< [offset:500]
+<
+< [00:01.00]
+< [00:02.00]   \r
+< [00:03.00]text\r
+> 3|text
+
+= words with their own times
+< [00:01.00]<00:01.10>la <00:01.50>li<00:02.00>
+< [00:03.00]rest
+> 1.1|la
+> 1.5|li
+> 3|rest
+
+= spaces around, also wide ones
+< [00:01.00]\u3000\u3000wide space\u3000
+< [00:02.00]\ttab\u00A0
+> 1|wide space
+> 2|tab
+
+= brackets in the text
+< [00:01.00][Chorus] la la
+< [00:02.00](echo) <3
+> 1|[Chorus] la la
+> 2|(echo) <3
+
+= without times
+< First line\r
+<
+<    Second line
+> -|First line
+> -|Second line
+
+= nothing
+<

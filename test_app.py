@@ -526,7 +526,7 @@ class DesktopLauncherTests(unittest.TestCase):
             self.assertEqual(re.findall(r"%\w", texts["values"][name]), re.findall(r"%\w", english), name)
         screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
                           for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
-                                       "SongDeleter.java", "Ui.java"))
+                                       "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
         self.assertEqual(set(re.findall(r"R\.string\.(\w+)", screens)), set(texts["values"]))
 
@@ -576,6 +576,17 @@ class DesktopLauncherTests(unittest.TestCase):
         # A second interface on top of the first one would hide the place that was restored.
         manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:launchMode="singleTop"', manifest)
+
+    def test_lyrics_are_only_read_while_they_are_shown(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        shell = (java / "NativeShell.java").read_text(encoding="utf-8")
+        self.assertEqual(shell.count("lyrics.read("), 1)
+        show = shell[shell.index("private void showLyrics()"):]
+        self.assertLess(show.index("if (!lyricsOpen || !playerOpen || !loaded || uri.isEmpty()) return;"), show.index("lyrics.read("))
+        # A slow answer about the song before must not appear under the new one.
+        reader = (java / "SongLyrics.java").read_text(encoding="utf-8")
+        self.assertIn("if (key.equals(wanted)) listener.onLyrics(found);", reader)
+        self.assertIn("finally { copy.delete(); }", reader)
 
     def test_an_empty_place_in_the_native_player_is_no_button(self):
         # Pressing a clickable parent presses the progress bar too, whose dot then jumps.
