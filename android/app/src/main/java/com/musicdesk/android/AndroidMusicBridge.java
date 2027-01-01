@@ -724,11 +724,11 @@ final class AndroidMusicBridge {
             if (host.downloadOutput != null) host.downloadOutput.close();
             host.downloadOutput = null;
             host.downloadUri = null;
-            host.runOnUiThread(() -> Toast.makeText(host, "文件已保存", Toast.LENGTH_SHORT).show());
+            host.runOnUiThread(() -> Toast.makeText(host, Texts.say(host, R.string.file_saved), Toast.LENGTH_SHORT).show());
             return "";
         } catch (IOException error) {
             cancelDownload();
-            host.runOnUiThread(() -> Toast.makeText(host, "保存文件失败", Toast.LENGTH_LONG).show());
+            host.runOnUiThread(() -> Toast.makeText(host, Texts.say(host, R.string.file_not_saved), Toast.LENGTH_LONG).show());
             return "保存文件失败：" + error.getMessage();
         }
     }

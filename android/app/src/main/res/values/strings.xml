@@ -201,4 +201,28 @@
     <string name="done">完成</string>
     <string name="new_folder">发现新的音乐文件夹“%s”，已加入曲库</string>
     <string name="new_folders">发现 %d 个新的音乐文件夹，已加入曲库</string>
+    <!-- Notifications and short notes -->
+    <string name="downloads_channel">MusicDesk 下载</string>
+    <string name="downloads_channel_text">显示下载进度，并在完成后提醒保存</string>
+    <string name="batch_paused">手机内存不足，批量下载已暂停</string>
+    <string name="batch_paused_text">打开 MusicDesk 就会接着下载</string>
+    <string name="batch_stopped">批量下载已中断</string>
+    <string name="batch_done">批量下载完成</string>
+    <string name="batch_result">成功 %d 首，失败 %d 首</string>
+    <string name="open_for_reason">打开 MusicDesk 查看原因</string>
+    <string name="download_ready">下载完成，点按保存</string>
+    <string name="download_failed">下载失败，点按查看</string>
+    <string name="cancelling">正在取消…</string>
+    <string name="converting">正在转换并写入标签…</string>
+    <string name="preparing">正在准备下载…</string>
+    <string name="downloading">正在下载 %d%%</string>
+    <string name="batch_progress">批量下载 %d / %d</string>
+    <string name="cancel_download">取消下载</string>
+    <string name="local_player">本地音乐播放器</string>
+    <string name="unknown_title">未知标题</string>
+    <string name="player_channel">MusicDesk 播放控制</string>
+    <string name="player_channel_text">显示当前播放歌曲并提供耳机和通知栏控制</string>
+    <string name="choose_files">选择音乐文件</string>
+    <string name="file_saved">文件已保存</string>
+    <string name="file_not_saved">保存文件失败</string>
 </resources>

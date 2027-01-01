@@ -3,7 +3,6 @@ package com.musicdesk.android;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Outline;
 import android.graphics.Typeface;
@@ -21,7 +20,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
-import java.util.Locale;
 
 /** Colours, sizes, texts and small building blocks of the native interface. The colours are those of web/styles.css. */
 final class Ui {
@@ -35,13 +33,10 @@ final class Ui {
     final String language;
     private final Resources texts;
 
-    /** The language is chosen in the app, so that of the phone must not decide. */
     Ui(Context context, String language) {
         this.context = context;
         this.language = language;
-        Configuration configuration = new Configuration(context.getResources().getConfiguration());
-        configuration.setLocale("en".equals(language) ? Locale.ENGLISH : Locale.SIMPLIFIED_CHINESE);
-        texts = context.createConfigurationContext(configuration).getResources();
+        texts = Texts.in(context, language);
     }
 
     /** Without values the text is taken as it is: a button may get its number only after it was made. */

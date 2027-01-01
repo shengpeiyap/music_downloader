@@ -77,7 +77,7 @@ public final class MusicPlaybackService extends Service {
     private static final int NOTIFICATION_ID = 7101;
     private MediaSession mediaSession;
     private String title = "MusicDesk";
-    private String artist = "本地音乐播放器";
+    private String artist = "";
     private String album = "";
     private String artwork = "";
     private long position;
@@ -503,6 +503,7 @@ public final class MusicPlaybackService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         createNotificationChannel();
+        artist = Texts.say(this, R.string.local_player);
         mediaSession = new MediaSession(this, "MusicDesk");
         mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         mediaSession.setCallback(new MediaSession.Callback() {
@@ -543,8 +544,8 @@ public final class MusicPlaybackService extends Service {
         } else if (ACTION_UPDATE.equals(action) && nativePlayback != null) {
             showForeground();  // the page played a song of its own a moment ago
         } else if (ACTION_UPDATE.equals(action)) {
-            title = intent.getStringExtra(EXTRA_TITLE) == null ? "未知标题" : intent.getStringExtra(EXTRA_TITLE);
-            artist = intent.getStringExtra(EXTRA_ARTIST) == null ? "未知歌手" : intent.getStringExtra(EXTRA_ARTIST);
+            title = intent.getStringExtra(EXTRA_TITLE) == null ? Texts.say(this, R.string.unknown_title) : intent.getStringExtra(EXTRA_TITLE);
+            artist = intent.getStringExtra(EXTRA_ARTIST) == null ? Texts.say(this, R.string.unknown_artist) : intent.getStringExtra(EXTRA_ARTIST);
             album = intent.getStringExtra(EXTRA_ALBUM) == null ? "" : intent.getStringExtra(EXTRA_ALBUM);
             artwork = intent.getStringExtra(EXTRA_ARTWORK) == null ? "" : intent.getStringExtra(EXTRA_ARTWORK);
             playing = intent.getBooleanExtra(EXTRA_PLAYING, false);
@@ -604,10 +605,10 @@ public final class MusicPlaybackService extends Service {
         builder.setSmallIcon(R.drawable.ic_stat_music).setContentTitle(title).setContentText(artist)
                 .setContentIntent(content).setOnlyAlertOnce(true).setOngoing(playing)
                 .setCategory(Notification.CATEGORY_TRANSPORT).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .addAction(action("previous", "上一首", android.R.drawable.ic_media_previous))
-                .addAction(action(playing ? "pause" : "play", playing ? "暂停" : "播放",
+                .addAction(action("previous", Texts.say(this, R.string.previous), android.R.drawable.ic_media_previous))
+                .addAction(action(playing ? "pause" : "play", Texts.say(this, playing ? R.string.pause : R.string.play),
                         playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play))
-                .addAction(action("next", "下一首", android.R.drawable.ic_media_next))
+                .addAction(action("next", Texts.say(this, R.string.next), android.R.drawable.ic_media_next))
                 .addAction(action("toggle_shuffle", shuffleLabel(), shuffleIcon()))
                 .addAction(action("toggle_repeat", repeatLabel(), repeatIcon()));
         if (Build.VERSION.SDK_INT >= 24 && !album.isEmpty()) builder.setSubText(album);
@@ -618,14 +619,15 @@ public final class MusicPlaybackService extends Service {
         return builder.build();
     }
 
-    private String shuffleLabel() { return mode.startsWith("shuffle") ? "随机播放：开" : "随机播放：关"; }
+    private String shuffleLabel() { return Texts.say(this, mode.startsWith("shuffle") ? R.string.shuffle_on : R.string.shuffle_off); }
 
     private int shuffleIcon() {
         return mode.startsWith("shuffle") ? R.drawable.ic_playback_shuffle : R.drawable.ic_playback_shuffle_off;
     }
 
     private String repeatLabel() {
-        return mode.endsWith("repeat-one") ? "单曲循环" : mode.endsWith("repeat-all") ? "列表循环" : "循环：关";
+        return Texts.say(this, mode.endsWith("repeat-one") ? R.string.repeat_one
+                : mode.endsWith("repeat-all") ? R.string.repeat_all : R.string.repeat_off);
     }
 
     private int repeatIcon() {
@@ -665,8 +667,8 @@ public final class MusicPlaybackService extends Service {
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT < 26) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "MusicDesk 播放控制", NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("显示当前播放歌曲并提供耳机和通知栏控制");
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, Texts.say(this, R.string.player_channel), NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription(Texts.say(this, R.string.player_channel_text));
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null) manager.createNotificationChannel(channel);
     }

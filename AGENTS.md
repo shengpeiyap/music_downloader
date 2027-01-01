@@ -102,7 +102,8 @@ android/app/src/main/
     SongLyrics.java       # 读取歌曲里的歌词并存下结果（见 §3.19）
     SongDeleter.java      # 删除一首歌的文件：取得许可后才删（见 §3.19）
     ScrollThumb.java      # 曲库右侧可以拖的细滚动条，只在滚动时出现
-    Ui.java               # 新界面共用的颜色、尺寸、按钮和文案语言
+    Ui.java               # 新界面共用的颜色、尺寸和按钮
+    Texts.java            # 按 App 里选的语言取 strings.xml 的文案；通知也用它，因为播放进程看不到 AppSettings 的变化
     Covers.java           # 读取和缓存封面
     LibraryView.java      # 列表里显示哪些歌；不依赖 Android，可用 JUnit 测试
     ShownPlayback.java    # 推算播放进度、忽略迟到的状态；不依赖 Android，可用 JUnit 测试
@@ -182,6 +183,8 @@ docs/release-notes/   # 各版本发行说明
 - **页面翻译器不处理的区域**（歌词、曲目列表、aria/title）：用 `ui()` / `.ui-text`。
 
 每条新的动态消息都要在 `tests/test_i18n_dynamic_copy.js` 里加样例，确认英文模式下没有残留中文。
+
+**手机 Java / Python 报给页面的提示**也要进 `i18n.js`，通知和短提示放进两份 `strings.xml`；`tests/test_i18n_connection_copy.js` 会找出漏掉英文的。
 
 ### 3.4 Android 播放的音频必须走 https 媒体地址，不能用 file://
 
