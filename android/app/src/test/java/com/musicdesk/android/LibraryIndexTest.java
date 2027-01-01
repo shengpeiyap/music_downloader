@@ -48,6 +48,42 @@ public class LibraryIndexTest {
         assertEquals(3, index.all().size());
     }
 
+    private static LibraryIndex.Song file(String uri, long modified, String path) { return new LibraryIndex.Song(uri, uri, "", modified, uri, "", "", path); }
+
+    private long added(String uri) {
+        for (LibraryIndex.Song song : index.visible()) if (song.uri.equals(uri)) return song.added;
+        return -1;
+    }
+
+    @Test public void aSongKeepsTheDateItCameIn() {
+        index.add(Collections.singletonList(file("new", 5, "")), song -> 100);
+        // Its tags were edited, so the file has changed.
+        index.add(Collections.singletonList(file("new", 9, "")), song -> 200);
+        assertEquals(100, added("new"));
+        assertEquals(9, index.inFolder("new").get("new").modified);
+    }
+
+    @Test public void theSameFileUnderAnotherAddressIsNotNew() {
+        index.add(Collections.singletonList(file("picked", 5, "phone:Music/a.mp3")), song -> 100);
+        index.add(Collections.singletonList(file("listed", 5, "phone:music/A.mp3")), song -> 200);
+        index.remove(Collections.singletonList("picked"));
+        assertEquals(100, added("listed"));
+    }
+
+    @Test public void whatAScanFoundIsShownWithItsDate() {
+        List<LibraryIndex.Song> found = Collections.singletonList(file("new", 5, ""));
+        index.add(found, song -> 100);
+        assertEquals(100, index.visible(found).get(0).added);
+    }
+
+    @Test public void fileDatesComeInSecondsOrMilliseconds() {
+        long now = 1_800_000_000_000L;
+        assertEquals(1_700_000_000_000L, file("a", 1_700_000_000L, "").fileDate(now));
+        assertEquals(1_700_000_000_000L, file("a", 1_700_000_000_000L, "").fileDate(now));
+        assertEquals("a wrong clock must not keep a song on top for ever", now, file("a", now + 1, "").fileDate(now));
+        assertEquals("unknown", 0, file("a", -1, "").fileDate(now));
+    }
+
     @Test public void restoringShowsOnlySongsThatAreStillThere() {
         index.hide(MUSIC + "a");
         index.hide(MUSIC + "b");

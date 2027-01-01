@@ -55,6 +55,8 @@ final class LibraryScan {
         final List<LibraryIndex.Song> songs = new ArrayList<>();
         /** Addresses of songs whose files certainly do not exist any more. */
         final List<String> gone = new ArrayList<>();
+        /** Whether every file was seen. */
+        boolean complete;
     }
 
     private final Folder folder;
@@ -74,7 +76,8 @@ final class LibraryScan {
         scan.walk(root, 0, "");
         Result result = new Result();
         result.songs.addAll(scan.found.values());
-        if (!scan.complete) return result;
+        if (!scan.complete || folder.cancelled()) return result;
+        result.complete = true;
         List<String> gone = new ArrayList<>();
         for (String uri : known.keySet()) {
             // Android lists a folder it cannot read as empty, so ask for each missing file once more.

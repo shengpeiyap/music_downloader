@@ -541,6 +541,7 @@ class DesktopLauncherTests(unittest.TestCase):
             "musicdesk-api-config",      # pairing token: never copied
             "musicdesk-playback-state",  # kept by save_playback_state()
             "musicdesk-interruptions",   # Android only
+            "musicdesk-recent-days",     # Android only
             "musicdesk-unsaved-settings",  # Android only, see web/android_settings.js
             "musicdesk-file-access",     # name of an IndexedDB database
         }
@@ -1223,6 +1224,7 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn("data-category=\"albums\"", page)
         self.assertIn("data-category=\"folders\"", page)
         self.assertIn("data-category=\"favorites\"", page)
+        self.assertRegex(page, r'data-category="recent"[^>]* hidden')  # only the phone knows the dates
 
     def test_android_library_keeps_controls_fixed_and_restores_filtered_playback_queue(self):
         page = page_source(Path(__file__).parent / "index.html")

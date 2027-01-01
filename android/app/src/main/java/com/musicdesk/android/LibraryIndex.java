@@ -2,6 +2,7 @@ package com.musicdesk.android;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,12 +25,18 @@ final class LibraryIndex {
         final String album;
         /** Where the file is, as in PhoneFolders; empty when unknown. */
         final String path;
+        /** When it came into the library, in milliseconds; 0 when nobody knows. */
+        final long added;
 
         Song(String uri, String name, String folderPath, long modified, String title, String artist, String album) {
             this(uri, name, folderPath, modified, title, artist, album, PhoneFolders.pathOfDocument(uri));
         }
 
         Song(String uri, String name, String folderPath, long modified, String title, String artist, String album, String path) {
+            this(uri, name, folderPath, modified, title, artist, album, path, 0);
+        }
+
+        Song(String uri, String name, String folderPath, long modified, String title, String artist, String album, String path, long added) {
             this.uri = uri;
             this.name = name;
             this.folderPath = folderPath;
@@ -38,6 +45,15 @@ final class LibraryIndex {
             this.artist = artist;
             this.album = album;
             this.path = path;
+            this.added = added;
+        }
+
+        Song addedAt(long time) { return new Song(uri, name, folderPath, modified, title, artist, album, path, time); }
+
+        /** The date of the file, for songs that were there before. The phone's list counts in seconds, folders in milliseconds. */
+        long fileDate(long now) {
+            long time = modified < 100_000_000_000L ? modified * 1000 : modified;
+            return time <= 0 ? 0 : Math.min(time, now);
         }
     }
 
@@ -50,6 +66,23 @@ final class LibraryIndex {
 
     void add(Collection<Song> found) {
         for (Song song : found) songs.put(song.uri, song);
+    }
+
+    interface Arrival {
+        /** When a song that is not in the library yet came into it. */
+        long of(Song song);
+    }
+
+    /** A song read again keeps its date, and so does a file that is already known under its other address. */
+    void add(Collection<Song> found, Arrival arrival) {
+        Map<String, Long> dates = new HashMap<>();
+        for (Song song : songs.values()) if (!song.path.isEmpty() && song.added > 0) dates.putIfAbsent(PhoneFolders.key(song.path), song.added);
+        for (Song song : found) {
+            Song before = songs.get(song.uri);
+            Long date = before != null && before.added > 0 ? Long.valueOf(before.added)
+                    : song.path.isEmpty() ? null : dates.get(PhoneFolders.key(song.path));
+            songs.put(song.uri, song.addedAt(date != null ? date : arrival.of(song)));
+        }
     }
 
     void remove(Collection<String> uris) { songs.keySet().removeAll(uris); }
@@ -77,7 +110,7 @@ final class LibraryIndex {
     List<Song> visible(Collection<Song> among) {
         Set<String> addresses = visibleAddresses();
         List<Song> shown = new ArrayList<>();
-        for (Song song : among) if (addresses.contains(song.uri)) shown.add(song);
+        for (Song song : among) if (addresses.contains(song.uri)) shown.add(songs.get(song.uri));  // with its date
         return shown;
     }
 

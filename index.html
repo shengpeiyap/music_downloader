@@ -332,8 +332,9 @@
           <button type="button" data-category="albums">专辑</button>
           <button type="button" data-category="folders">文件夹</button>
           <button type="button" data-category="favorites">收藏</button>
+          <button type="button" data-category="recent" id="recentCategoryBtn" hidden>最近添加</button>
         </div>
-        <div class="library-actions"><span id="libraryTrackCount">0 首</span><button id="playAllBtn" type="button">▶ 播放全部</button></div>
+        <div class="library-actions"><span id="libraryTrackCount">0 首</span><select id="recentDaysSelect" class="ui-text" aria-label="最近添加的范围" hidden><option value="7">最近 7 天</option><option value="14">最近 14 天</option><option value="30" selected>最近 30 天</option><option value="90">最近 90 天</option></select><button id="playAllBtn" type="button">▶ 播放全部</button></div>
         <button id="libraryGroupBack" class="library-group-back" type="button">‹ 返回分类</button>
         <div id="playlistDropZone" class="drop-zone playlist-drop">拖入一首或多首音乐到此处添加</div>
         <div class="track-list" id="localTrackList">

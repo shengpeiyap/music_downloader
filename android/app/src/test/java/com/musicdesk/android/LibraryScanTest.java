@@ -152,4 +152,14 @@ public class LibraryScanTest {
         assertEquals(LibraryScan.MAX_SONGS, result.songs.size());
         assertEquals(NONE, result.gone);
     }
+
+    @Test public void onlyAScanThatSawEverythingCountsAsComplete() {
+        assertEquals(true, LibraryScan.run(new FakeFolder().with("a.mp3", "b/c.mp3"), known()).complete);
+        FakeFolder denied = new FakeFolder().with("a.mp3", "b/c.mp3");
+        denied.denied.add("/b/");
+        assertEquals(false, LibraryScan.run(denied, known()).complete);
+        FakeFolder closed = new FakeFolder().with("a.mp3", "b.mp3");
+        closed.cancelAfter = 1;
+        assertEquals(false, LibraryScan.run(closed, known()).complete);
+    }
 }
