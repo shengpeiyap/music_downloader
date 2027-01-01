@@ -24,6 +24,7 @@ on:
       - .github/workflows/release.yml
       - build_windows.bat
       - package_portable.py
+      - MusicDesk.exe.config
       - launcher.py
       - requirements.txt
       - requirements-build.txt
@@ -154,9 +155,18 @@ jobs:
           $zip = "dist\MusicDesk-portable.zip"
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $names = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip)).Entries.FullName
-          foreach ($required in "MusicDesk.exe", "yt-dlp/yt-dlp.exe", "spotdl/spotdl.exe", "deno.exe", "_internal/index.html", "_internal/i18n.js", "_internal/library_sort.js", "_internal/web/styles.css", "_internal/web/equalizer.js", "_internal/default_song_img.png", "_internal/ytmusicapi/locales/en/LC_MESSAGES/base.mo", "spotdl/_internal/ytmusicapi/locales/en/LC_MESSAGES/base.mo") {
+          foreach ($required in "MusicDesk.exe", "MusicDesk.exe.config", "yt-dlp/yt-dlp.exe", "spotdl/spotdl.exe", "deno.exe", "_internal/index.html", "_internal/i18n.js", "_internal/library_sort.js", "_internal/web/styles.css", "_internal/web/equalizer.js", "_internal/default_song_img.png", "_internal/ytmusicapi/locales/en/LC_MESSAGES/base.mo", "spotdl/_internal/ytmusicapi/locales/en/LC_MESSAGES/base.mo") {
             if (-not ($names | Where-Object { $_ -ieq $required })) { throw "Portable zip is missing $required" }
           }
+          # Explorer passes the mark of a downloaded zip on to every file, and the window must still open.
+          $app = Join-Path $env:RUNNER_TEMP "downloaded"
+          Expand-Archive $zip $app
+          Get-ChildItem $app -Recurse -File | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+          $process = Start-Process "$app\MusicDesk.exe" -PassThru
+          for ($i = 0; $i -lt 60 -and -not $process.HasExited -and -not $process.MainWindowTitle; $i++) { Start-Sleep 1; $process.Refresh() }
+          $title = $process.MainWindowTitle
+          Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+          if ($title -ne "MusicDesk") { throw "The window of a downloaded copy did not open: '$title'" }
           & dist\MusicDesk\yt-dlp\yt-dlp.exe --version
           & dist\MusicDesk\spotdl\spotdl.exe --version
           $version = (Select-String -Path android/app/build.gradle.kts -Pattern 'versionName = "([^"]+)"').Matches[0].Groups[1].Value

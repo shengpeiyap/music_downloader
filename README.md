@@ -17,7 +17,8 @@ MusicDesk brings local playback, metadata lookup, lyric handling, audio conversi
 - Local music library and player with search, favorites, playback queue, shuffle and repeat, an equalizer, and bilingual lyrics.
 - Playlist downloads: paste a YouTube or Spotify playlist or album link, pick the songs, and each one is saved to the library. Works on Windows and Android.
 - Windows desktop window: floating lyrics, plus optional AI lyric transcription (a draft to correct) and Discord playback status.
-- Android: background playback with the system's own player, a sleep timer, and a search for music on the phone with a choice of folders to show.
+- Android: background playback with the system's own player, a sleep timer, recently added songs, a search for music on the phone with a choice of folders to show, and updates from inside the app.
+- A new native Android interface that needs much less memory, with a queue to sort by dragging. It is being tested and off by default; turn it on in the settings.
 - Metadata and lyric lookup from public data sources, plus public information from supported YouTube and Spotify links.
 - Audio conversion to MP3, WAV, FLAC, OGG, or M4A; metadata, cover, and lyric editing; audio export.
 - Desktop downloads through yt-dlp and SpotDL. Android saves MP3 on its own; other formats need a connected desktop.

@@ -844,9 +844,14 @@ class DesktopLauncherTests(unittest.TestCase):
             import zipfile
             with zipfile.ZipFile(archive_path) as archive:
                 self.assertEqual(set(archive.namelist()), {
-                    "MusicDesk.exe", "_internal/music_tag.py", "_internal/default_song_img.png"
+                    "MusicDesk.exe", "MusicDesk.exe.config", "_internal/music_tag.py", "_internal/default_song_img.png"
                 })
                 self.assertIsNone(archive.testzip())
+                config = archive.read("MusicDesk.exe.config")
+            # .NET refuses libraries that carry Windows' mark for downloaded files unless this is switched on.
+            import xml.etree.ElementTree as ElementTree
+            setting = ElementTree.fromstring(config).find("runtime/loadFromRemoteSources")
+            self.assertEqual(setting.get("enabled"), "true")
 
     def test_portable_archive_bundles_a_javascript_runtime(self):
         with tempfile.TemporaryDirectory() as directory:

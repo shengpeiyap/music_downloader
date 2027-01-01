@@ -7,6 +7,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parent
+WINDOW_CONFIG = "MusicDesk.exe.config"
 
 
 def create_portable_archive(
@@ -19,6 +20,9 @@ def create_portable_archive(
     archive_path = Path(archive_path)
     if not package_dir.is_dir():
         raise FileNotFoundError(f"Portable app folder not found: {package_dir}")
+
+    # Without this file the window does not open in a copy that was downloaded with a browser.
+    shutil.copy2(ROOT / WINDOW_CONFIG, package_dir / WINDOW_CONFIG)
 
     # yt-dlp needs an external JS runtime for current YouTube challenge solving.
     # Keep it beside MusicDesk.exe, which tells yt-dlp where it is.
