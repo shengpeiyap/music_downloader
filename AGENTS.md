@@ -18,7 +18,7 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | 0.4.0（`android/app/build.gradle.kts` 的 `versionName` / `versionCode`） |
+| 当前版本 | 0.5.0（`android/app/build.gradle.kts` 的 `versionName` / `versionCode`） |
 | 运行形态 | Windows 桌面（原生窗口）、浏览器、Android |
 | 桌面 | Python 3.10+ 本地 HTTP 服务 + pywebview 窗口，PyInstaller 打包为便携版 |
 | Android | Java + WebView，Chaquopy 内嵌 Python 3.14，ffmpeg-kit 转码；minSdk 24 / targetSdk 35 / compileSdk 36，仅 arm64-v8a |
