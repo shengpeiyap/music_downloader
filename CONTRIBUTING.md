@@ -27,6 +27,7 @@ node tests/test_playback_modes.js
 node tests/test_clear_queue.js
 node tests/test_floating_lyrics.js
 node tests/test_desktop_settings.js
+node tests/test_android_settings.js
 node tests/test_desktop_shell.js
 node tests/test_desktop_download.js
 node tests/test_desktop_settings_page.js

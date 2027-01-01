@@ -541,6 +541,7 @@ class DesktopLauncherTests(unittest.TestCase):
             "musicdesk-api-config",      # pairing token: never copied
             "musicdesk-playback-state",  # kept by save_playback_state()
             "musicdesk-interruptions",   # Android only
+            "musicdesk-unsaved-settings",  # Android only, see web/android_settings.js
             "musicdesk-file-access",     # name of an IndexedDB database
         }
         source = "".join(path.read_text(encoding="utf-8") for path in [launcher.ROOT / "i18n.js", *(launcher.ROOT / "web").glob("*.js")])

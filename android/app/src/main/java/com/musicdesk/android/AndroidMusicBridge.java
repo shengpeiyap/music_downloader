@@ -414,6 +414,14 @@ final class AndroidMusicBridge {
         host.stopService(new Intent(host, MusicPlaybackService.class));
     }
 
+    /** Favorites and other settings that the native interface needs too; see web/android_settings.js. */
+    @JavascriptInterface
+    public String getAppSettings() { return AppSettings.get(host).forPage(); }
+
+    /** Returns false when it could not be saved; the page then keeps its own copy as the newer one. */
+    @JavascriptInterface
+    public boolean saveAppSetting(String key, String value) { return AppSettings.get(host).save(key, value); }
+
     @JavascriptInterface
     public boolean nativePlaybackEnabled() { return PlaybackStore.enabled(host); }
 

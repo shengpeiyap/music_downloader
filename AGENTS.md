@@ -42,6 +42,7 @@ index.html            # ★ 唯一的界面：页面结构与脚本清单；交�
 web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 按顺序加载（不用 ES 模块）
   styles.css          #   全部样式
   desktop_settings.js #   电脑窗口重开后恢复设置（必须最先加载，浏览器和手机上不起作用，见 §3.16）
+  android_settings.js #   手机：让网页存储和 App 里的设置文件保持一致（要在读取设置的脚本之前加载，见 §3.17）
   equalizer.js        #   均衡器（在播放器模块之后加载）
   core.js             #   公共 DOM、文案、API 与文件响应工具
   android.js          #   AndroidMusic Promise 桥接
@@ -89,6 +90,7 @@ android/app/src/main/
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存；接线 AndroidMusicBridge
     AndroidMusicBridge.java  # window.AndroidMusic 的全部 @JavascriptInterface 方法；持有 MainActivity host 引用
+    AppSettings.java      # 收藏、语言、双语歌词、均衡器和打断规则的设置文件；网页和以后的原生界面共用（见 §3.17）
     LibraryStore.java     # 音乐文件夹、曲库缓存和已隐藏的歌曲；整个进程共用一份
     PhoneMusic.java       # 读取系统的音频清单（需要“读取音频”权限）
     PhoneFolders.java     # 哪些文件夹进曲库、路径对照去重；不依赖 Android，可用 JUnit 测试
@@ -272,6 +274,12 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - “没扫描到”不等于“已删除”。权限失效、读取失败、还在加载、扫描中断或超过 5000 首时，都不能从曲库移除歌曲；判断集中在 `LibraryScan`。
 - “从曲库隐藏”只记在 App 里，不动文件，可以在设置里恢复。真正删除文件是另一个功能（见 `docs/android-native-ui.md`），必须先确认并写明歌名。
 - 曲库文件 `musicdesk-library-index.json` 的格式要能读旧版本。歌曲属于哪个文件夹由地址开头判断，不另存字段；只有系统清单里的歌多存一个 `path`。
+
+### 3.17 手机的收藏和共用设置
+
+- 以 App 的文件 `musicdesk-settings.json` 为准，网页存储里留一份相同的。网页照常读写 `localStorage`，由 `web/android_settings.js` 负责同步。
+- 原生界面也要用的新设置，把键名加进 `AppSettings.KEYS`；只给下载和编辑用的留在网页。配对令牌 `musicdesk-api-config` 永远不能加进去。
+- 只有界面进程可以使用 `AppSettings`；播放进程继续读自己的 `equalizer.json` 和 `interruptions.json`。
 
 ---
 
