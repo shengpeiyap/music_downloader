@@ -1190,6 +1190,7 @@ function openTrackMenu(index) {
   $('trackMenuTitle').textContent = track.title;
   // Only songs of the phone's music folders can be hidden for good. Elsewhere the list is all there is.
   $('trackMenuRemove').textContent = ui(canHideTrack(track) ? '从曲库隐藏' : '从列表移除');
+  $('trackMenuFavorite').textContent = ui(track.favorite ? '取消收藏' : '收藏歌曲');
   $('trackMenuSelect').hidden = !$('queueBackdrop').hidden;  // selecting happens in the library, below the queue
   $('trackMenuBackdrop').hidden = false;
   requestAnimationFrame(() => { $('trackMenuSheet').classList.add('open'); $('trackMenuCancel').focus(); });
@@ -1220,6 +1221,7 @@ function closeTrackMenu() {
 }
 $('trackMenuCancel').addEventListener('click', closeTrackMenu);
 $('trackMenuBackdrop').addEventListener('click', event => { if (event.target === $('trackMenuBackdrop')) closeTrackMenu(); });
+$('trackMenuFavorite').addEventListener('click', () => { const track = localTracks[trackMenuIndex]; closeTrackMenu(); toggleFavorite(track); });
 $('trackMenuRemove').addEventListener('click', () => { const index = trackMenuIndex; closeTrackMenu(); if (index >= 0) hideOrRemoveTrack(index); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('trackMenuBackdrop').hidden) closeTrackMenu(); });
 function openPlayAllChoice() {
