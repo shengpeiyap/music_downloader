@@ -598,6 +598,9 @@ class DesktopLauncherTests(unittest.TestCase):
         self.assertIn("androidApiConnectCard", " ".join(head for head, _ in cards if "native-setting" not in head))
         self.assertNotIn('id="languageSelect"', shown)
         self.assertIn("shell::openPageSettings", screen)
+        # Switching the scan off must leave a visible way to switch it on, with the same folders.
+        self.assertIn("scan = toggle(box, R.string.auto_scan", screen)
+        self.assertIn("shell.choosePhoneFolders(Collections.emptyMap())", screen)
         # A page that is already loaded keeps its own copy of these, and must not write an old one back.
         for field in ("languageSelect", "bilingualLyricsToggle"):
             self.assertIn(f'tellPage("{field}"', shell)

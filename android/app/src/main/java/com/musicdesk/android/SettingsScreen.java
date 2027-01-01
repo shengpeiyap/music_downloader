@@ -13,6 +13,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -35,7 +36,7 @@ final class SettingsScreen {
     final ScrollView view;
     private final LinearLayout column;
 
-    private Row translation, equalizer, preset, callAccess, scan, stopScan, hidden, notifications, version;
+    private Row translation, equalizer, preset, callAccess, scan, scanFolders, hidden, notifications, version;
     private LinearLayout bands, folders;
     private final SeekBar[] sliders = new SeekBar[BANDS.length];
     private final TextView[] levels = new TextView[BANDS.length];
@@ -359,16 +360,24 @@ final class SettingsScreen {
 
     private void addLibrary() {
         LinearLayout box = section(R.string.library_and_access);
-        scan = new Row(box, ui.say(R.string.phone_music), "", shell::findMusic);
-        stopScan = new Row(box, ui.say(R.string.stop_scan), ui.say(R.string.stop_scan_text), () -> shell.choosePhoneFolders(null));
+        scan = toggle(box, R.string.auto_scan, 0, this::switchScan);
+        scanFolders = new Row(box, ui.say(R.string.scan_folders), ui.say(R.string.scan_folders_text), shell::findMusic);
         folders = ui.stack(LinearLayout.VERTICAL);
         box.addView(folders);
         new Row(box, ui.say(R.string.add_folder), "", shell::chooseFolder).name.setTextColor(Ui.GREEN);
         hidden = new Row(box, ui.say(R.string.hidden_title), "", this::chooseHidden);
         notifications = new Row(box, ui.say(R.string.notifications), "", host::openNotificationSettings);
         new Row(box, ui.say(R.string.app_access), ui.say(R.string.app_access_text), host::openAppSettings);
-        stopScan.show(false);
+        scanFolders.show(false);
         hidden.show(false);
+    }
+
+    /** Goes on with the folders chosen before. Without any, or without the permission, they are asked for first. */
+    private void switchScan() {
+        LibraryStore library = LibraryStore.get(host);
+        if (library.usesPhoneList()) shell.choosePhoneFolders(null);
+        else if (library.hasChosenPhoneFolders() && PhoneMusic.allowed(host)) shell.choosePhoneFolders(Collections.emptyMap());
+        else shell.findMusic();
     }
 
     private static final class Folder {
@@ -399,7 +408,8 @@ final class SettingsScreen {
             scans[0] = library.usesPhoneList();
         }, () -> {
             scan.say(ui.say(!scans[0] ? R.string.scan_off : allowed ? R.string.scan_on : R.string.scan_refused));
-            stopScan.show(scans[0]);
+            scan.button.setChecked(scans[0]);
+            scanFolders.show(scans[0]);
             hidden.show(hiddenSongs[0] > 0);
             hidden.say(ui.say(R.string.hidden_count, hiddenSongs[0]));
             folders.removeAllViews();

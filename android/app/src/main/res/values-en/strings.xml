@@ -125,11 +125,12 @@
     <string name="no_call_access_text">When the phone is muted, normal calls are not noticed. Tap to allow it in the system settings; MusicDesk does not read numbers or call history.</string>
     <string name="library_and_access">Library and permissions</string>
     <string name="phone_music">Music on this phone</string>
-    <string name="scan_off">Finds the songs on this phone, then you choose which folders to show.</string>
-    <string name="scan_on">On: new songs appear by themselves, folders that are not ticked stay hidden. Tap to choose folders.</string>
+    <string name="scan_off">Off: the library only has folders you added yourself. No files are changed.</string>
+    <string name="scan_on">On: new songs appear in the library by themselves.</string>
     <string name="scan_refused">No permission to read audio, so new songs do not appear by themselves.</string>
-    <string name="stop_scan">Stop scanning the phone</string>
-    <string name="stop_scan_text">Only folders you added yourself stay in the library. No files are changed.</string>
+    <string name="auto_scan">Scan this phone for music</string>
+    <string name="scan_folders">Choose which folders to show</string>
+    <string name="scan_folders_text">Folders that are not ticked stay out of the library.</string>
     <string name="add_folder">Add a music folder</string>
     <string name="phone_root">Top folder of the phone</string>
     <string name="memory_card">Memory card</string>

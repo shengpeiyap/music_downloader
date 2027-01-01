@@ -197,6 +197,12 @@ final class LibraryStore {
         }
     }
 
+    /** Whether folders were chosen before; the choice is kept while the phone's list is not used. */
+    synchronized boolean hasChosenPhoneFolders() {
+        load();
+        return !phoneFolders.choices().isEmpty();
+    }
+
     /** Starts using the phone's list, or stops with null. Returns false when that could not be saved. */
     synchronized boolean choosePhoneFolders(Map<String, Boolean> chosen) {
         load();

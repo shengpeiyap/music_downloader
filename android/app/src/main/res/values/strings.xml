@@ -125,11 +125,12 @@
     <string name="no_call_access_text">手机静音时认不出普通来电。点这里可以在系统设置里允许；MusicDesk 不读取号码和通话记录。</string>
     <string name="library_and_access">曲库与权限</string>
     <string name="phone_music">手机里的音乐</string>
-    <string name="scan_off">找出手机里的歌，再由你选择要显示的文件夹。</string>
-    <string name="scan_on">已开启：新歌会自动出现，没有勾选的文件夹不会显示。点这里选择文件夹。</string>
+    <string name="scan_off">已关闭：曲库只有你自己添加的文件夹。文件不受影响。</string>
+    <string name="scan_on">已开启：新歌会自动出现在曲库。</string>
     <string name="scan_refused">没有读取音频的权限，新歌不会自动出现。</string>
-    <string name="stop_scan">停止自动扫描</string>
-    <string name="stop_scan_text">曲库只留下你自己添加的文件夹。文件不受影响。</string>
+    <string name="auto_scan">自动扫描手机里的音乐</string>
+    <string name="scan_folders">选择要显示的文件夹</string>
+    <string name="scan_folders_text">没有勾选的文件夹不会出现在曲库。</string>
     <string name="add_folder">添加音乐文件夹</string>
     <string name="phone_root">手机根目录</string>
     <string name="memory_card">存储卡</string>
