@@ -100,7 +100,7 @@ final class NativeShell {
     private PlaybackQueue.Track stranger;
 
     /** Only in test builds for now, and only on top of the native player. */
-    static boolean available(Context context) { return BuildConfig.DEBUG && PlaybackStore.enabled(context); }
+    static boolean available(Context context) { return PlaybackStore.enabled(context); }
 
     static boolean enabled(Context context) {
         return available(context) && context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE).getBoolean(PREF_ON, false);

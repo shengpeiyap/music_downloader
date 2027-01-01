@@ -91,7 +91,7 @@ android/app/src/main/
   java/com/musicdesk/android/
     MainActivity.java     # WebView 生命周期、SAF 文件访问、下载保存；接线 AndroidMusicBridge
     AndroidMusicBridge.java  # window.AndroidMusic 的全部 @JavascriptInterface 方法；持有 MainActivity host 引用
-    NativeShell.java      # 手机新界面（测试中，只在调试版）：底部导航、迷你播放器，和播放进程沟通（见 §3.19）
+    NativeShell.java      # 手机新界面（测试中，默认关闭）：底部导航、迷你播放器，和播放进程沟通（见 §3.19）
     LibraryScreen.java    # 新界面的曲库：列表、搜索、收藏、最近添加
     PlayerScreen.java     # 新界面的“正在播放”
     SettingsScreen.java   # 新界面的设置：语言、均衡器、打断规则、曲库与权限、更新
@@ -304,8 +304,9 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 
 ### 3.19 手机新界面（测试中）
 
-- 开关在设置页，只在调试版出现，默认关闭；它建立在原生播放之上。设计和剩余步骤见 `docs/android-native-ui.md`。
+- 开关在设置页，正式版也有，默认关闭；它建立在原生播放之上，用旧播放方式时不出现。设计和剩余步骤见 `docs/android-native-ui.md`。
 - 打开时，只有 `NativeShell` 可以向播放进程发送队列。网页靠 `inNativeShell` 判断，不恢复曲库、不收歌曲，否则会用自己的旧队列盖掉正在播放的队列。
+- 新界面支持到 Android 7（API 24）。用到更新的系统接口时，运行 `gradlew lintDebug` 看 `NewApi`，并确认每一处都有版本判断；已有的 16 处都判断过。
 - 新界面没能打开（例如启动时出错）时，下次启动自动用回旧界面：开关在 App 里面，否则用户没有办法关掉。见 `NativeShell.opening()`。
 - 播放进程可能随时被系统结束而来不及通知。超过 15 秒没有消息就重新读状态文件，不能一直推算进度。
 - 只听歌时不创建 WebView：`MainActivity.createPage()` 只在第一次打开下载、编辑或“电脑连接、AI 歌词和帮助”时调用，所以用 `webView` 前都要先判断是否为 null。

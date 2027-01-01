@@ -627,10 +627,11 @@ class DesktopLauncherTests(unittest.TestCase):
         before, after = keys.split("keys.addView(play")
         self.assertEqual((before.count("addKey(keys"), after.count("addKey(keys")), (2, 2))
 
-    def test_native_interface_is_only_in_test_builds(self):
+    def test_native_interface_is_offered_in_every_build_but_off_at_first(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")
         shell = (java / "NativeShell.java").read_text(encoding="utf-8")
-        self.assertIn("return BuildConfig.DEBUG && PlaybackStore.enabled(context);", shell)
+        self.assertIn("return PlaybackStore.enabled(context);", shell)
+        self.assertNotIn("BuildConfig.DEBUG", shell)
         self.assertIn(".getBoolean(PREF_ON, false)", shell)
         # A crash while it opens must not lock the user out: the next start uses the old interface.
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
