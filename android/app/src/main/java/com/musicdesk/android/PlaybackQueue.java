@@ -2,8 +2,11 @@ package com.musicdesk.android;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Songs in playing order, following the same rules as the page. Free of Android classes, for JUnit. */
 final class PlaybackQueue {
@@ -122,6 +125,46 @@ final class PlaybackQueue {
         if (!shuffle) for (int i = 0; i < tracks.size(); i++) tracks.get(i).place = i;
         changes++;
         return true;
+    }
+
+    /** Puts songs right after the current one, also in the list itself. Songs that are in the queue already move there. */
+    void playNext(List<Track> songs) {
+        Track playing = current();
+        Set<String> seen = new LinkedHashSet<>(Collections.singleton(playing.uri));
+        List<Track> coming = new ArrayList<>();
+        for (Track song : songs) {
+            if (!seen.add(song.uri)) continue;
+            Track known = find(song.uri);
+            coming.add(known != null ? known : song);
+        }
+        if (coming.isEmpty()) return;
+        tracks.removeAll(coming);
+        List<Track> list = new ArrayList<>(tracks);
+        list.sort((a, b) -> Integer.compare(a.place, b.place));
+        list.addAll(list.indexOf(playing) + 1, coming);
+        for (int i = 0; i < list.size(); i++) list.get(i).place = i;
+        index = tracks.indexOf(playing);
+        tracks.addAll(index + 1, coming);
+        changes++;
+    }
+
+    enum Removal { NOTHING_LEFT, SAME_SONG, NEXT_SONG, FROM_THE_TOP }
+
+    /** When the current song goes too, the next one that stays becomes current. An emptied queue is left as it was. */
+    Removal remove(Collection<String> uris) {
+        int before = 0, after = 0;
+        for (int i = 0; i < tracks.size(); i++) {
+            if (uris.contains(tracks.get(i).uri)) continue;
+            if (i < index) before++;
+            else after++;
+        }
+        if (before + after == 0) return Removal.NOTHING_LEFT;
+        if (before + after == tracks.size()) return Removal.SAME_SONG;
+        boolean stays = !uris.contains(current().uri);
+        tracks.removeIf(track -> uris.contains(track.uri));
+        index = after > 0 ? before : 0;
+        changes++;
+        return stays ? Removal.SAME_SONG : after > 0 ? Removal.NEXT_SONG : Removal.FROM_THE_TOP;
     }
 
     private Track find(String uri) {

@@ -104,4 +104,14 @@ public class PhoneFoldersTest {
         index.useFolders(null);
         assertEquals(2, index.visible().size());
     }
+
+    @Test public void aFileIsOnlyInsideFoldersAboveIt() {
+        org.junit.Assert.assertTrue(PhoneFolders.inside("primary:Music", "primary:music/Pop/a.mp3"));
+        org.junit.Assert.assertTrue(PhoneFolders.inside("primary:", "primary:a.mp3"));
+        org.junit.Assert.assertFalse(PhoneFolders.inside("primary:Music", "primary:Music 2/a.mp3"));
+        org.junit.Assert.assertFalse(PhoneFolders.inside("primary:Music/Pop", "primary:Music/a.mp3"));
+        org.junit.Assert.assertFalse(PhoneFolders.inside("1234-5678:", "primary:a.mp3"));
+        org.junit.Assert.assertFalse(PhoneFolders.inside("", "primary:a.mp3"));
+        org.junit.Assert.assertFalse(PhoneFolders.inside("primary:Music", ""));
+    }
 }

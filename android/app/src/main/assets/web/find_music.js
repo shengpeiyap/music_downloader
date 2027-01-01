@@ -2,6 +2,7 @@
 // Folders that are not ticked are remembered by the app (PhoneFolders.java) and never come back.
 
 let foundFolders = [];
+let findMusicFromLibrary = false;
 
 function openFindMusic() {
   foundFolders = [];
@@ -15,7 +16,17 @@ function openFindMusic() {
 function closeFindMusic() {
   $('findMusicBackdrop').hidden = true;
   AndroidMusic.setQueueOpen(false);
+  if (!findMusicFromLibrary) return;
+  findMusicFromLibrary = false;
+  AndroidMusic.openNativeTab('local');
 }
+
+/** The native library (NativeShell.java) opens this from its own menu, and gets the user back afterwards. */
+window.findMusicIfAsked = () => {
+  if (!AndroidMusic.takeFindMusic || !AndroidMusic.takeFindMusic()) return;
+  findMusicFromLibrary = true;
+  openFindMusic();
+};
 
 /** @param {string} body what is going on; the list and the buttons follow from what was found */
 function showFindMusic(body, denied = false) {
@@ -90,4 +101,5 @@ if (window.AndroidMusic && AndroidMusic.findMusicFolders) {
   $('findMusicSettings').addEventListener('click', () => { closeFindMusic(); AndroidMusic.openAppSettings(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('findMusicBackdrop').hidden) closeFindMusic(); });
   refreshMusicScanSettings();
+  window.findMusicIfAsked();
 }

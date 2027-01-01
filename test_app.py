@@ -525,9 +525,66 @@ class DesktopLauncherTests(unittest.TestCase):
             self.assertNotRegex(english, r"[\u4e00-\u9fff]")
             self.assertEqual(re.findall(r"%\w", texts["values"][name]), re.findall(r"%\w", english), name)
         screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
-                          for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "Ui.java"))
+                          for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
+                                       "SongDeleter.java", "Ui.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
         self.assertEqual(set(re.findall(r"R\.string\.(\w+)", screens)), set(texts["values"]))
+
+    def test_a_song_file_is_only_deleted_after_a_confirmation(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        shell = (java / "NativeShell.java").read_text(encoding="utf-8")
+        deleter = (java / "SongDeleter.java").read_text(encoding="utf-8")
+        self.assertEqual(shell.count("deleter.delete("), 1)
+        self.assertIn("R.string.delete, () -> deleter.delete(song))", shell)
+        # Hiding several songs at once must never become deleting several files.
+        bar = re.findall(r"addChoice\(R\.string\.\w+, shell::(\w+)\)", (java / "LibraryScreen.java").read_text(encoding="utf-8"))
+        self.assertEqual(bar, ["playAll", "playNext", "hide"])
+        # Songs restored or folders chosen in the settings must show up in the native list at once.
+        activity = (java / "MainActivity.java").read_text(encoding="utf-8")
+        publish = activity[activity.index("void publishTrackChunks("):]
+        self.assertIn("shell.loadSongs()", publish[:publish.index("int chunkSize")])
+        # Another folder than the song's, or a folder instead of a file, is refused.
+        self.assertIn("if (tree == null || !holds(tree, song))", deleter)
+        self.assertIn("!type.equals(Document.MIME_TYPE_DIR) && DocumentsContract.deleteDocument(files, file)", deleter)
+        # Emptying the queue leaves the library alone.
+        clear = shell[shell.index("void clearQueue()"):shell.index("// ---- Hiding and deleting")]
+        self.assertNotIn("LibraryStore", clear)
+
+    def test_the_library_does_not_use_the_systems_fast_scroll_bar(self):
+        # It takes every touch along the right edge, where each song has its menu button.
+        screen = Path("android/app/src/main/java/com/musicdesk/android/LibraryScreen.java").read_text(encoding="utf-8")
+        self.assertNotIn("setFastScrollEnabled", screen)
+        self.assertIn("new ScrollThumb(ui, list)", screen)
+
+    def test_the_native_interface_opens_as_it_was_left(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        activity = (java / "MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn("if (shell != null) state.putBundle(SAVED_PLACE, shell.save());", activity)
+        self.assertIn("if (place != null) shell.restore(place);", activity)
+        # Without this it would not close itself until the next song starts.
+        self.assertIn('playbackActive = PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains(', activity)
+        # Closing itself to save memory must not finish(): Android then forgets the saved place.
+        closing = activity[activity.index("private void closePageIfUnneeded()"):]
+        closing = closing[:closing.index("\n    }\n")]
+        self.assertLess(closing.index("else if (shell != null && openScreens == 1) {"), closing.index("finish();"))
+        self.assertIn("android.os.Process.killProcess", closing)
+        # The songs are only announced as "being read" after this, and a restored artist needs that.
+        self.assertLess(activity.index("refreshLibrary(true);"), activity.index("shell.restore(place)"))
+        saved, restored = (set(re.findall(r'place\.%s\w+\("([\w-]+)"' % way, "".join(
+            (java / name).read_text(encoding="utf-8") for name in ("NativeShell.java", "LibraryScreen.java")))) for way in ("put", "get"))
+        self.assertEqual(saved, restored)
+        # A second interface on top of the first one would hide the place that was restored.
+        manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:launchMode="singleTop"', manifest)
+
+    def test_an_empty_place_in_the_native_player_is_no_button(self):
+        # Pressing a clickable parent presses the progress bar too, whose dot then jumps.
+        player = Path("android/app/src/main/java/com/musicdesk/android/PlayerScreen.java").read_text(encoding="utf-8")
+        self.assertNotIn("view.setClickable(true)", player)
+        # Two keys on each side keep the play button in the middle.
+        keys = player[player.index("LinearLayout keys ="):player.index("lower.addView(keys")]
+        before, after = keys.split("keys.addView(play")
+        self.assertEqual((before.count("addKey(keys"), after.count("addKey(keys")), (2, 2))
 
     def test_native_interface_is_only_in_test_builds(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")

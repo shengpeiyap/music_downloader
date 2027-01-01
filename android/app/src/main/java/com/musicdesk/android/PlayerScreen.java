@@ -21,10 +21,10 @@ final class PlayerScreen {
     private final NativeShell shell;
     private final Ui ui;
     final LinearLayout view;
-    private final LinearLayout halves;
+    private final LinearLayout halves, lower;
     private final ImageView cover;
     private final TextView heading, title, artist, passed, length;
-    private final ImageButton sleep, heart, shuffle, play, repeat;
+    private final ImageButton sleep, more, heart, shuffle, play, repeat;
     private final View shuffleDot, repeatDot;
     private final SeekBar seek;
     private boolean dragging;
@@ -34,7 +34,9 @@ final class PlayerScreen {
         this.ui = ui;
         view = ui.stack(LinearLayout.VERTICAL);
         view.setBackgroundColor(Ui.BACKGROUND);
-        view.setClickable(true);  // taps must not reach the list below
+        // Taps must not reach the list below. Being clickable would do that too, but then a finger on an empty
+        // place counts as pressing everything that is no button, and the dot of the progress bar jumps.
+        view.setOnTouchListener((touched, event) -> true);
 
         LinearLayout top = ui.stack(LinearLayout.HORIZONTAL);
         top.setPadding(ui.dp(4), 0, ui.dp(4), 0);
@@ -47,8 +49,8 @@ final class PlayerScreen {
         top.addView(heading, ui.size(0, Ui.WRAP, 1));
         sleep = ui.icon(R.drawable.ic_ui_sleep, Ui.TEXT, this::showSleepMenu);
         top.addView(sleep, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
-        ImageButton more = ui.icon(R.drawable.ic_ui_more, Ui.TEXT, shell::showDetails);
-        more.setContentDescription(ui.say(R.string.song_details));
+        more = ui.icon(R.drawable.ic_ui_more, Ui.TEXT, this::showMenu);
+        more.setContentDescription(ui.say(R.string.song_menu));
         top.addView(more, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
         view.addView(top, ui.size(Ui.FILL, 56, 0));
 
@@ -59,14 +61,12 @@ final class PlayerScreen {
         stage.addView(cover, new FrameLayout.LayoutParams(Ui.FILL, Ui.FILL, Gravity.CENTER));
         halves.addView(stage);
 
-        LinearLayout lower = ui.stack(LinearLayout.VERTICAL);
+        lower = ui.stack(LinearLayout.VERTICAL);
         lower.setGravity(Gravity.CENTER_VERTICAL);
-        lower.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(20));
         LinearLayout name = ui.stack(LinearLayout.HORIZONTAL);
         name.setPadding(ui.dp(12), ui.dp(8), 0, ui.dp(8));
         LinearLayout names = ui.stack(LinearLayout.VERTICAL);
         title = ui.text(22, Ui.TEXT, true);
-        title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         artist = ui.line(15, Ui.MUTED, false);
         names.addView(title);
@@ -120,6 +120,16 @@ final class PlayerScreen {
         repeat = ui.icon(R.drawable.ic_ui_repeat, Ui.TEXT, () -> shell.control("toggle_repeat"));
         repeatDot = addKey(keys, repeat, true);
         lower.addView(keys, ui.size(Ui.FILL, Ui.WRAP, 0));
+
+        // Not among the keys: with a sixth one the play button would not be in the middle.
+        TextView queue = ui.button(R.string.queue, false, shell::openQueue);
+        queue.setTextColor(Ui.MUTED);
+        android.graphics.drawable.Drawable picture = ui.context.getDrawable(R.drawable.ic_ui_queue).mutate();
+        picture.setTint(Ui.MUTED);
+        picture.setBounds(0, 0, ui.dp(20), ui.dp(20));
+        queue.setCompoundDrawablesRelative(picture, null, null, null);
+        queue.setCompoundDrawablePadding(ui.dp(8));
+        lower.addView(queue, centered());
         halves.addView(lower);
         view.addView(halves, ui.size(Ui.FILL, 0, 1));
         arrange(ui.context.getResources().getConfiguration());
@@ -139,9 +149,17 @@ final class PlayerScreen {
         return dot;
     }
 
+    private LinearLayout.LayoutParams centered() {
+        LinearLayout.LayoutParams size = ui.size(Ui.WRAP, Ui.WRAP, 0);
+        size.gravity = Gravity.CENTER_HORIZONTAL;
+        return size;
+    }
+
     /** Lying on its side, the phone shows the cover next to the controls, which so stay visible. */
     void arrange(Configuration screen) {
         boolean wide = screen.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        lower.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(wide ? 0 : 12));
+        title.setMaxLines(wide ? 1 : 2);  // there is no room for more
         halves.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         halves.getChildAt(0).setLayoutParams(wide ? ui.size(0, Ui.FILL, 2) : ui.size(Ui.FILL, 0, 1));
         halves.getChildAt(1).setLayoutParams(wide ? ui.size(0, Ui.FILL, 3) : ui.size(Ui.FILL, Ui.WRAP, 0));
@@ -178,6 +196,17 @@ final class PlayerScreen {
         seek.setMax((int) (playback.duration() * 1000));
         seek.setProgress((int) (seconds * 1000));
         passed.setText(ShownPlayback.clock(seconds));
+    }
+
+    private void showMenu() {
+        PopupMenu menu = new PopupMenu(ui.context, more);
+        Ui.add(menu, ui.say(R.string.song_details), shell::showDetails);
+        LibraryIndex.Song song = shell.song(shell.currentUri());
+        if (song != null) {  // it may have left the library while it plays
+            Ui.add(menu, ui.say(R.string.hide), () -> shell.hide(java.util.Collections.singletonList(song)));
+            Ui.add(menu, ui.red(R.string.delete_file), () -> shell.askToDelete(song));
+        }
+        menu.show();
     }
 
     private void showSleepMenu() {

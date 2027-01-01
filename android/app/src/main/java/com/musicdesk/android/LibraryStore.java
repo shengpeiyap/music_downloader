@@ -257,12 +257,27 @@ final class LibraryStore {
 
     // ---- Hidden songs ----
 
-    synchronized boolean hide(String uri) {
+    synchronized boolean hide(String uri) { return hide(Collections.singletonList(uri)); }
+
+    /** All of them or none. */
+    synchronized boolean hide(Collection<String> uris) {
         load();
-        if (!index.hide(uri)) return false;
-        if (write(hiddenFile(), toJson(index.hidden()))) return true;
-        index.unhide(Collections.singletonList(uri));  // it would be back after a restart
+        List<String> done = new ArrayList<>();
+        boolean known = true;
+        for (String uri : uris) {
+            if (index.hide(uri)) done.add(uri);
+            else known = false;
+        }
+        if (known && write(hiddenFile(), toJson(index.hidden()))) return true;
+        index.unhide(done);  // they would be back after a restart
         return false;
+    }
+
+    /** Its file was deleted. The same file may be in the library under a second address. */
+    synchronized void forget(LibraryIndex.Song song) {
+        load();
+        index.removeFile(song);
+        saveIndex();
     }
 
     /** Returns the songs that can be shown again now, or null when the change could not be saved. */

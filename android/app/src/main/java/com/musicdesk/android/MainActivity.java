@@ -64,6 +64,8 @@ public final class MainActivity extends Activity {
     static final int BATCH_FOLDER_REQUEST = 4109;
     static final int CALL_PERMISSION_REQUEST = 4110;
     static final int MUSIC_PERMISSION_REQUEST = 4111;
+    static final int DELETE_SONG_REQUEST = 4112;
+    static final int DELETE_FOLDER_REQUEST = 4113;
 
     WebView webView;
     private ValueCallback<Uri[]> fileSelectionCallback;
@@ -93,6 +95,9 @@ public final class MainActivity extends Activity {
     volatile boolean musicNeedsNoPage;
     volatile boolean pageNeeded;
     private static int openScreens;
+    private static final String SAVED_PLACE = "native-interface-place";
+    /** The native library wants the page to look for music on the phone as soon as it can. */
+    volatile boolean findMusicAsked;
     private final BroadcastReceiver mediaCommandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (MusicPlaybackService.ACTION_STATE.equals(intent.getAction())) {
@@ -112,7 +117,9 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         openScreens++;
         boolean nativeInterface = NativeShell.enabled(this) && NativeShell.opening(this);
-        musicNeedsNoPage = nativeInterface || PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
+        // Opened while a song plays: the player only reports again when something changes.
+        playbackActive = PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
+        musicNeedsNoPage = nativeInterface || playbackActive;
         getWindow().setStatusBarColor(Color.rgb(12, 15, 13));
         getWindow().setNavigationBarColor(Color.rgb(12, 15, 13));
 
@@ -122,6 +129,8 @@ public final class MainActivity extends Activity {
             shell = new NativeShell(this);
             setContentView(shell.view());
             refreshLibrary(true);
+            Bundle place = savedInstanceState == null ? null : savedInstanceState.getBundle(SAVED_PLACE);
+            if (place != null) shell.restore(place);
             // By then it has been drawn once. Leaving the app before that is no failure either.
             new Handler(Looper.getMainLooper()).postDelayed(() -> NativeShell.opened(getApplicationContext()), 1000);
         } else setContentView(createPage());
@@ -130,6 +139,12 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaCommandReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(mediaCommandReceiver, mediaFilter);
         mediaReceiverRegistered = true;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (shell != null) state.putBundle(SAVED_PLACE, shell.save());
     }
 
     WebView createPage() {
@@ -224,6 +239,12 @@ public final class MainActivity extends Activity {
         startActivityForResult(intent, FOLDER_CHOOSER_REQUEST);
     }
 
+    /** One of Android's own questions, for example before it deletes a file. */
+    void askAndroid(android.content.IntentSender question, int request) throws android.content.IntentSender.SendIntentException {
+        startIntentSenderForResult(question, request, null, 0, 0, 0);
+        waitingForResult = true;
+    }
+
     void askForNotifications() {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -300,8 +321,12 @@ public final class MainActivity extends Activity {
         // A picker on top still needs this screen for its answer, and a download its process.
         boolean needed = pageNeeded || waitingForResult || DownloadService.tracker(this).phase() != DownloadTracker.Phase.IDLE
                 || AppUpdater.get(this).busy();
-        if (playbackActive && musicNeedsNoPage && !needed) finish();
-        else closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
+        if (!playbackActive || !musicNeedsNoPage || needed) closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
+        // Android drops the saved place of a finished screen, but keeps that of one whose process has ended.
+        else if (shell != null && openScreens == 1) {
+            removeUnfinishedFiles();  // there will be no onDestroy()
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } else finish();
     }
 
     @Override
@@ -332,6 +357,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         waitingForResult = false;
+        if (requestCode == DELETE_SONG_REQUEST || requestCode == DELETE_FOLDER_REQUEST) {
+            if (shell != null) shell.onDeleteResult(requestCode, resultCode, data);
+            return;
+        }
         if (requestCode == DOWNLOAD_DESTINATION_REQUEST) {
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 notifyDownloadReady("已取消保存文件。");
@@ -696,6 +725,8 @@ public final class MainActivity extends Activity {
     }
 
     void publishTrackChunks(JSONArray tracks, boolean finalChunk) {
+            // The settings page restores songs and chooses folders while the native list stands behind it.
+            runOnUiThread(() -> { if (shell != null) shell.loadSongs(); });
             int chunkSize = 100;
             int total = tracks.length();
             if (total == 0) {
@@ -870,15 +901,8 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
-    @Override
-    protected void onDestroy() {
-        closePageHandler.removeCallbacksAndMessages(null);
-        openScreens--;
-        folderExecutor.shutdownNow();
-        audioExecutor.shutdownNow();
-        artworkExecutor.shutdownNow();
-        updateExecutor.shutdownNow();
-        nativeDownloadExecutor.shutdownNow();
+    /** A file that was only partly saved, and the audio lent to the page. */
+    private void removeUnfinishedFiles() {
         if (downloadOutput != null) {
             try { downloadOutput.close(); } catch (IOException ignored) {}
             downloadOutput = null;
@@ -892,6 +916,18 @@ public final class MainActivity extends Activity {
         File[] cachedFiles = audioCache.listFiles();
         if (cachedFiles != null) for (File file : cachedFiles) file.delete();
         audioCache.delete();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closePageHandler.removeCallbacksAndMessages(null);
+        openScreens--;
+        folderExecutor.shutdownNow();
+        audioExecutor.shutdownNow();
+        artworkExecutor.shutdownNow();
+        updateExecutor.shutdownNow();
+        nativeDownloadExecutor.shutdownNow();
+        removeUnfinishedFiles();
         if (fileSelectionCallback != null) {
             fileSelectionCallback.onReceiveValue(null);
             fileSelectionCallback = null;
@@ -923,7 +959,8 @@ public final class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (shell != null && shell.back()) return;
+        // A panel of the page closes first, unless the native interface covers it.
+        if (shell != null && !(queueOpen && shell.showsPage()) && shell.back()) return;
         if (queueOpen && webView != null) {
             queueOpen = false;
             webView.evaluateJavascript("window.closeQueue && window.closeQueue()", null);

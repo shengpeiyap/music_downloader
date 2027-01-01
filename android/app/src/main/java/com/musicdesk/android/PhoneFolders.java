@@ -130,6 +130,13 @@ final class PhoneFolders {
         return end >= 0 ? path.substring(0, end) : path.substring(0, path.indexOf(':') + 1);
     }
 
+    /** Whether a file is somewhere inside a folder, both written like "primary:Music/Album". */
+    static boolean inside(String folder, String path) {
+        String start = key(folder);
+        if (start.isEmpty() || path.isEmpty()) return false;
+        return key(path).startsWith(start.endsWith(":") ? start : start + "/");
+    }
+
     /** Phone storage does not tell upper from lower case. */
     static String key(String path) { return path.toLowerCase(Locale.ROOT); }
 

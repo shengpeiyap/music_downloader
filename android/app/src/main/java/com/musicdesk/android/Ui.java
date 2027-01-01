@@ -8,7 +8,9 @@ import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableString;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -16,13 +18,14 @@ import android.view.ViewOutlineProvider;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import java.util.Locale;
 
 /** Colours, sizes, texts and small building blocks of the native interface. The colours are those of web/styles.css. */
 final class Ui {
     static final int BACKGROUND = 0xFF0C0F0D, PANEL = 0xFF151A17, RAISED = 0xFF202321, LINE = 0xFF29332C, BAR = 0xFF101512;
-    static final int TEXT = 0xFFF3F6F1, MUTED = 0xFF9BA89E, GREEN = 0xFFB8F36B, ON_GREEN = 0xFF17200F, CHIP = 0xFF232C25, CURRENT = 0xFF182413;
+    static final int TEXT = 0xFFF3F6F1, MUTED = 0xFF9BA89E, GREEN = 0xFFB8F36B, ON_GREEN = 0xFF17200F, CHIP = 0xFF232C25, CURRENT = 0xFF182413, RED = 0xFFFF8A80;
     /** Nothing that can be tapped is smaller than this. */
     static final int TOUCH = 48;
     static final int FILL = LinearLayout.LayoutParams.MATCH_PARENT, WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
@@ -146,6 +149,20 @@ final class Ui {
         android.graphics.drawable.Drawable note = context.getDrawable(R.drawable.ic_ui_note).mutate();
         note.setTint(0xFF7F8F84);
         return note;
+    }
+
+    static void add(PopupMenu menu, CharSequence name, Runnable action) {
+        menu.getMenu().add(name).setOnMenuItemClickListener(item -> {
+            action.run();
+            return true;
+        });
+    }
+
+    /** For what cannot be undone. */
+    CharSequence red(int text) {
+        SpannableString red = new SpannableString(say(text));
+        red.setSpan(new ForegroundColorSpan(RED), 0, red.length(), 0);
+        return red;
     }
 
     /** Lets a screen reader announce a tappable text or row as a button. */

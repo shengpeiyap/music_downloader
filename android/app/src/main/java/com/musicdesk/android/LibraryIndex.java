@@ -87,6 +87,11 @@ final class LibraryIndex {
 
     void remove(Collection<String> uris) { songs.keySet().removeAll(uris); }
 
+    void removeFile(Song gone) {
+        songs.values().removeIf(song -> song.uri.equals(gone.uri)
+                || !gone.path.isEmpty() && PhoneFolders.key(song.path).equals(PhoneFolders.key(gone.path)));
+    }
+
     Map<String, Song> inFolder(String prefix) {
         Map<String, Song> found = new LinkedHashMap<>();
         for (Song song : songs.values()) if (song.uri.startsWith(prefix)) found.put(song.uri, song);

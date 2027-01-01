@@ -34,6 +34,10 @@ public final class MusicPlaybackService extends Service {
     static final String ACTION_RELOAD_QUEUE = "com.musicdesk.android.RELOAD_QUEUE";
     /** Puts EXTRA_SONG right after EXTRA_AFTER, or first when that is empty. Both are addresses, as the song may change meanwhile. */
     static final String ACTION_MOVE_SONG = "com.musicdesk.android.MOVE_SONG";
+    /** EXTRA_SONGS is a JSON array: of songs as in a queue file here, and of addresses for removing. */
+    static final String ACTION_PLAY_NEXT = "com.musicdesk.android.PLAY_NEXT";
+    static final String ACTION_REMOVE_SONGS = "com.musicdesk.android.REMOVE_SONGS";
+    static final String EXTRA_SONGS = "songs";
     static final String EXTRA_SONG = "song";
     static final String EXTRA_AFTER = "after";
     static final String ACTION_RELOAD_EQUALIZER = "com.musicdesk.android.RELOAD_EQUALIZER";
@@ -49,7 +53,7 @@ public final class MusicPlaybackService extends Service {
     /** Sent to the page whenever something changes; the state is JSON in EXTRA_STATE. */
     static final String ACTION_STATE = "com.musicdesk.android.PLAYBACK_STATE";
     static final String EXTRA_STATE = "state";
-    private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_MOVE_SONG, ACTION_RELOAD_EQUALIZER,
+    private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_MOVE_SONG, ACTION_PLAY_NEXT, ACTION_REMOVE_SONGS, ACTION_RELOAD_EQUALIZER,
             ACTION_RELOAD_INTERRUPTIONS, ACTION_SLEEP_TIMER, ACTION_CONTROL,
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
     private static final long REST_AFTER_PAUSE_MS = 10 * 60_000L;
@@ -162,23 +166,81 @@ public final class MusicPlaybackService extends Service {
                     tellPage();
                 }
                 break;
+            case ACTION_PLAY_NEXT:
+                PlaybackQueue growing = nativePlayback != null ? nativePlayback.queue() : queueAtRest();
+                if (growing == null) break;
+                growing.playNext(PlaybackStore.toTracks(intent.getStringExtra(EXTRA_SONGS)));
+                if (nativePlayback != null) showNative();
+                else {
+                    saveQueue(growing);
+                    tellPage();
+                }
+                break;
+            case ACTION_REMOVE_SONGS:
+                if (removeSongs(PlaybackStore.toAddresses(intent.getStringExtra(EXTRA_SONGS)))) break;
+                forgetQueue();
+                sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName())
+                        .putExtra(EXTRA_STATE, "{\"uri\":\"\",\"playing\":false,\"mode\":\"" + mode + "\"}"));
+                return false;
             default:
-                stopNative();
-                resting = false;
-                sleep.clear();
-                PlaybackStore.stateFile(this).delete();
-                PlaybackStore.actualQueueFile(this).delete();
-                savedQueue = null;
+                forgetQueue();
                 return false;
         }
         return nativePlayback != null || resting;
     }
 
-    private void changeModeAtRest(String command) {
+    private void forgetQueue() {
+        stopNative();
+        resting = false;
+        sleep.clear();
+        PlaybackStore.stateFile(this).delete();
+        PlaybackStore.actualQueueFile(this).delete();
+        savedQueue = null;
+    }
+
+    /** Returns false when the queue would be empty. */
+    private boolean removeSongs(java.util.Set<String> uris) {
+        if (nativePlayback != null) return nativePlayback.remove(uris);
+        PlaybackQueue queue = queueAtRest();
+        if (queue == null) return true;
+        PlaybackQueue.Removal removal = queue.remove(uris);
+        if (removal == PlaybackQueue.Removal.NOTHING_LEFT) return false;
+        saveQueue(queue);
+        JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+        if (removal != PlaybackQueue.Removal.SAME_SONG && state != null) {
+            PlaybackQueue.Track track = queue.current();
+            try {
+                state.put("uri", track.uri).put("position", 0).put("duration", 0).put("playing", false).remove("interrupted");
+                PlaybackStore.write(PlaybackStore.stateFile(this), state.toString());
+            } catch (JSONException impossible) { return true; }
+            if (resting) {
+                title = track.title;
+                artist = track.artist;
+                album = track.album;
+                position = duration = 0;
+                nativeUri = track.uri;
+                artwork = "";
+                loadArtwork(track.uri);
+                updateSession();
+                showForeground();
+            }
+        }
+        tellPage();
+        return true;
+    }
+
+    /** The queue while no player is running, at the song where the music stopped. */
+    private PlaybackQueue queueAtRest() {
         PlaybackQueue queue = readQueue();
         JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
-        if (queue == null || state == null) return;
-        queue.resumeAt(state.optString("uri"), state.optString("mode"));  // shuffling starts at the current song
+        if (queue == null || state == null) return null;
+        queue.resumeAt(state.optString("uri"), state.optString("mode"));
+        return queue;
+    }
+
+    private void changeModeAtRest(String command) {
+        PlaybackQueue queue = queueAtRest();  // shuffling starts at the current song
+        if (queue == null) return;
         if (command.equals("toggle_shuffle")) queue.toggleShuffle(); else queue.toggleRepeat();
         saveQueue(queue);
         noteMode(queue.mode());

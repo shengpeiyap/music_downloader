@@ -91,4 +91,16 @@ public class LibraryIndexTest {
         assertEquals(Collections.singletonList(MUSIC + "a"), uris(index.unhide(Arrays.asList(MUSIC + "a", MUSIC + "b", "x"))));
         assertEquals(Collections.emptyList(), index.hidden());
     }
+
+    @Test public void aDeletedFileLeavesUnderBothItsAddresses() {
+        LibraryIndex index = new LibraryIndex();
+        LibraryIndex.Song picked = new LibraryIndex.Song("content://tree/1", "a.mp3", "", 0, "a", "", "", "primary:Music/a.mp3");
+        LibraryIndex.Song noPath = new LibraryIndex.Song("content://other/2", "b.mp3", "", 0, "b", "", "", "");
+        LibraryIndex.Song alsoNoPath = new LibraryIndex.Song("content://other/3", "c.mp3", "", 0, "c", "", "", "");
+        index.add(java.util.Arrays.asList(picked, new LibraryIndex.Song("content://media/1", "a.mp3", "", 0, "a", "", "", "primary:music/A.mp3"), noPath, alsoNoPath));
+        index.removeFile(picked);
+        org.junit.Assert.assertEquals(2, index.all().size());
+        index.removeFile(noPath);
+        org.junit.Assert.assertEquals("c", index.all().get(0).title);
+    }
 }

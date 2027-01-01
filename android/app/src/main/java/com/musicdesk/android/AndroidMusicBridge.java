@@ -349,6 +349,14 @@ final class AndroidMusicBridge {
     @JavascriptInterface
     public String nativeInterfaceTab() { return host.nativeInterfaceTab(); }
 
+    /** True once after the native library asked for the page's search for music on the phone. */
+    @JavascriptInterface
+    public boolean takeFindMusic() {
+        boolean asked = host.findMusicAsked;
+        host.findMusicAsked = false;
+        return asked;
+    }
+
     /** The page went to another tab, or to "local", which the native interface shows itself. */
     @JavascriptInterface
     public void openNativeTab(String tab) { host.runOnUiThread(() -> host.openFromPage(tab)); }

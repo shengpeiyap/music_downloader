@@ -56,6 +56,14 @@ final class ShownPlayback {
         settled = now + SETTLE_MS;
     }
 
+    /** The queue was emptied. A last report about the song may still be on its way. */
+    void clear(long now) {
+        uri = "";
+        position = duration = 0;
+        playing = false;
+        settled = now + SETTLE_MS;
+    }
+
     void seek(double seconds, long now) { position = Math.max(0, seconds); since = now; }
 
     void setPlaying(boolean plays, long now) {
