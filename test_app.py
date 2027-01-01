@@ -544,6 +544,9 @@ class DesktopLauncherTests(unittest.TestCase):
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
         publish = activity[activity.index("void publishTrackChunks("):]
         self.assertIn("shell.loadSongs()", publish[:publish.index("int chunkSize")])
+        # Scanning a folder again must also drop songs that only the phone's own list still has.
+        scan = activity[activity.index("void scanFolderAsync("):]
+        self.assertIn("scanPhoneMusic(library.visibleAddresses())", scan[:scan.index("\n    }\n")])
         # Another folder than the song's, or a folder instead of a file, is refused.
         self.assertIn("if (tree == null || !holds(tree, song))", deleter)
         self.assertIn("!type.equals(Document.MIME_TYPE_DIR) && DocumentsContract.deleteDocument(files, file)", deleter)
@@ -574,6 +577,9 @@ class DesktopLauncherTests(unittest.TestCase):
         saved, restored = (set(re.findall(r'place\.%s\w+\("([\w-]+)"' % way, "".join(
             (java / name).read_text(encoding="utf-8") for name in ("NativeShell.java", "LibraryScreen.java")))) for way in ("put", "get"))
         self.assertEqual(saved, restored)
+        # Before its folders are listed, the settings page is too short to scroll there.
+        settings = (java / "SettingsScreen.java").read_text(encoding="utf-8")
+        self.assertLess(settings.index("for (Folder folder : chosen)"), settings.index("view.scrollTo(0, place)"))
         # A second interface on top of the first one would hide the place that was restored.
         manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:launchMode="singleTop"', manifest)

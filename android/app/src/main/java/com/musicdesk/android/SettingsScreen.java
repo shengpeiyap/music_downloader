@@ -44,6 +44,8 @@ final class SettingsScreen {
     /** What the last check found, or null. */
     private JSONObject found;
     private boolean checking;
+    /** Where to scroll once the folders are listed, which makes the screen long enough; or -1. */
+    private int returnPlace = -1;
 
     SettingsScreen(NativeShell shell, MainActivity host, Ui ui) {
         this.shell = shell;
@@ -68,6 +70,10 @@ final class SettingsScreen {
         showEqualizer();
         showUpdate();
     }
+
+    int place() { return returnPlace >= 0 ? returnPlace : view.getScrollY(); }
+
+    void returnTo(int place) { returnPlace = place; }
 
     // ---- Building blocks ----
 
@@ -403,6 +409,10 @@ final class SettingsScreen {
                         ui.say(folder.readable ? R.string.folder_ready : R.string.folder_lost), () -> showFolderMenu(row[0].view, folder));
                 if (!folder.readable) row[0].below.setTextColor(Ui.RED);
             }
+            if (returnPlace < 0) return;
+            int place = returnPlace;
+            returnPlace = -1;
+            view.post(() -> view.scrollTo(0, place));
         });
     }
 

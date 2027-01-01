@@ -751,9 +751,12 @@ public final class MainActivity extends Activity {
     void scanFolderAsync(Uri tree) {
         if (shell != null) runOnUiThread(shell::searchStarted);
         folderExecutor.execute(() -> {
-            LibraryStore.Changes changes = LibraryStore.get(this).scan(tree);
+            LibraryStore library = LibraryStore.get(this);
+            LibraryStore.Changes changes = library.scan(tree);
             publishGoneSongs(changes.gone);
             publishTrackChunks(changes.songs, true);
+            // The phone's own list may know the same songs, and would keep showing one whose file is gone.
+            if (library.usesPhoneList()) scanPhoneMusic(library.visibleAddresses());
             runOnUiThread(() -> { if (shell != null) shell.searchEnded(false); });
         });
     }

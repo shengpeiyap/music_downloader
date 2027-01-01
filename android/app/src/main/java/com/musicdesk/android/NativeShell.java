@@ -407,16 +407,11 @@ final class NativeShell {
         tellPage("languageSelect", "value", "'" + language + "'");
         Bundle place = new Bundle();
         library.save(place);
-        int scrolled = settings.view.getScrollY();
+        int scrolled = settings.place();
         build();
         library.restore(place);
+        settings.returnTo(scrolled);
         settings.refresh();
-        showSettingsAt(scrolled);
-    }
-
-    private void showSettingsAt(int scrolled) {
-        SettingsScreen screen = settings;
-        screen.view.post(() -> screen.view.scrollTo(0, scrolled));
     }
 
     /** From a line of the lyrics, also when the music was paused. */
@@ -858,7 +853,7 @@ final class NativeShell {
         Bundle place = new Bundle();
         place.putString("tab", tab.name());
         place.putBoolean("page-settings", pageSettings);
-        place.putInt("settings-place", settings.view.getScrollY());
+        place.putInt("settings-place", settings.place());
         place.putBoolean("player", playerOpen);
         place.putBoolean("lyrics", lyricsOpen);
         library.save(place);
@@ -867,8 +862,8 @@ final class NativeShell {
 
     void restore(Bundle place) {
         library.restore(place);
+        settings.returnTo(place.getInt("settings-place"));
         for (Tab each : Tab.values()) if (each.name().equals(place.getString("tab"))) open(each, place.getBoolean("page-settings"));
-        showSettingsAt(place.getInt("settings-place"));
         lyricsOpen = place.getBoolean("lyrics");
         if (place.getBoolean("player")) openPlayer();
     }
