@@ -525,9 +525,26 @@ class DesktopLauncherTests(unittest.TestCase):
             self.assertNotRegex(english, r"[\u4e00-\u9fff]")
             self.assertEqual(re.findall(r"%\w", texts["values"][name]), re.findall(r"%\w", english), name)
         screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
-                          for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "Ui.java"))
+                          for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
+                                       "SongDeleter.java", "Ui.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
         self.assertEqual(set(re.findall(r"R\.string\.(\w+)", screens)), set(texts["values"]))
+
+    def test_a_song_file_is_only_deleted_after_a_confirmation(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        shell = (java / "NativeShell.java").read_text(encoding="utf-8")
+        deleter = (java / "SongDeleter.java").read_text(encoding="utf-8")
+        self.assertEqual(shell.count("deleter.delete("), 1)
+        self.assertIn("R.string.delete, () -> deleter.delete(song))", shell)
+        # Hiding several songs at once must never become deleting several files.
+        bar = re.findall(r"addChoice\(R\.string\.\w+, shell::(\w+)\)", (java / "LibraryScreen.java").read_text(encoding="utf-8"))
+        self.assertEqual(bar, ["playAll", "playNext", "hide"])
+        # Another folder than the song's, or a folder instead of a file, is refused.
+        self.assertIn("if (tree == null || !holds(tree, song))", deleter)
+        self.assertIn("!type.equals(Document.MIME_TYPE_DIR) && DocumentsContract.deleteDocument(files, file)", deleter)
+        # Emptying the queue leaves the library alone.
+        clear = shell[shell.index("void clearQueue()"):shell.index("// ---- Hiding and deleting")]
+        self.assertNotIn("LibraryStore", clear)
 
     def test_native_interface_is_only_in_test_builds(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")

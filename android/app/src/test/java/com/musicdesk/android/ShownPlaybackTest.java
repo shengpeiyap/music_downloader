@@ -72,4 +72,13 @@ public class ShownPlaybackTest {
         assertEquals("4:03", ShownPlayback.clock(243.9));
         assertEquals("1:02:05", ShownPlayback.clock(3725));
     }
+
+    @Test public void anEmptiedQueueStaysEmptyWhenALateReportArrives() {
+        ShownPlayback playback = new ShownPlayback();
+        playback.start("a", 1_000);
+        playback.clear(5_000);
+        org.junit.Assert.assertFalse(playback.report("a", 3, 100, true, "sequential", "", 5_000, 5_100));
+        org.junit.Assert.assertEquals("", playback.uri());
+        org.junit.Assert.assertFalse(playback.playing());
+    }
 }

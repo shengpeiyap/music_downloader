@@ -186,4 +186,45 @@ public class PlaybackQueueTest {
         assertThrows(IllegalArgumentException.class, () -> queue(2, -1, "shuffle"));
         assertEquals("sequential", queue(1, 0, "?").mode());
     }
+
+    private static String songs(PlaybackQueue queue) {
+        StringBuilder order = new StringBuilder();
+        for (PlaybackQueue.Track track : queue.tracks()) order.append(track.title.substring(1));
+        return order.toString();
+    }
+
+    private static PlaybackQueue.Track song(int number) { return new PlaybackQueue.Track("uri" + number, "T" + number, "A", "", 0); }
+
+    @Test public void playNextAddsNewSongsAndMovesKnownOnes() {
+        PlaybackQueue queue = queue(5, 2, "sequential");
+        queue.playNext(Arrays.asList(song(7), song(0), song(2), song(7), song(8)));
+        assertEquals("12708" + "34", songs(queue));
+        assertEquals("T2", queue.current().title);
+        assertEquals(1, queue.changes());
+        queue.playNext(Collections.singletonList(song(2)));  // only the song that is playing
+        assertEquals(1, queue.changes());
+    }
+
+    @Test public void playNextWhileShuffledAlsoHoldsInTheListItself() {
+        PlaybackQueue queue = queue(6, 3, "sequential");
+        queue.toggleShuffle();
+        queue.playNext(Arrays.asList(song(9), song(0)));
+        assertTrue(songs(queue).startsWith("390"));
+        queue.toggleShuffle();
+        assertEquals("1239045", songs(queue));
+        assertEquals("T3", queue.current().title);
+    }
+
+    @Test public void removingSongsKeepsOrReplacesTheCurrentOne() {
+        PlaybackQueue queue = queue(6, 3, "sequential");
+        assertEquals(PlaybackQueue.Removal.SAME_SONG, queue.remove(Arrays.asList("uri0", "uri5", "unknown")));
+        assertEquals("1234", songs(queue));
+        assertEquals("T3", queue.current().title);
+        assertEquals(PlaybackQueue.Removal.NEXT_SONG, queue.remove(Arrays.asList("uri2", "uri3")));
+        assertEquals("T4", queue.current().title);
+        assertEquals(PlaybackQueue.Removal.FROM_THE_TOP, queue.remove(Collections.singletonList("uri4")));
+        assertEquals("T1", queue.current().title);
+        assertEquals(PlaybackQueue.Removal.NOTHING_LEFT, queue.remove(Collections.singletonList("uri1")));
+        assertEquals("1", songs(queue));
+    }
 }

@@ -75,6 +75,11 @@ final class NativeShell {
     private ImageView miniCover;
     private TextView miniTitle, miniArtist;
     private ImageButton miniPlay;
+    private QueuePanel queuePanel;
+    private final SongDeleter deleter;
+    private final Collator order = order();
+    /** Identifies the order of the songs that the panel shows, as the player reports it. */
+    private long shownOrder;
     private final Map<Tab, LinearLayout> tabs = new EnumMap<>(Tab.class);
     private Tab tab = Tab.PLAY;
     private boolean playerOpen, keyboardOpen, resumed, closed;
@@ -119,6 +124,10 @@ final class NativeShell {
         this.host = host;
         player = new PlayerLink(host);
         covers = new Covers(host);
+        deleter = new SongDeleter(host, worker, new SongDeleter.Listener() {
+            @Override public void onAccessNeeded() { explainFolderAccess(); }
+            @Override public void onDone(LibraryIndex.Song song, boolean deleted) { afterDeleting(song, deleted); }
+        });
         favorites = AppSettings.get(host).favorites();
         root = new FrameLayout(host);
         root.setBackgroundColor(Ui.BAR);
@@ -171,6 +180,8 @@ final class NativeShell {
         root.addView(main);
         playerScreen = new PlayerScreen(this, ui);
         root.addView(playerScreen.view);
+        queuePanel = new QueuePanel(this, ui);
+        root.addView(queuePanel.view);
         library.refresh(true);
         showSong();
         arrange();
@@ -193,6 +204,15 @@ final class NativeShell {
         row.addView(names, ui.size(0, Ui.WRAP, 1));
         miniPlay = ui.icon(R.drawable.ic_ui_play, Ui.TEXT, this::togglePlaying);
         row.addView(miniPlay, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
+        // On a very narrow screen the title needs the room more.
+        if (host.getResources().getConfiguration().smallestScreenWidthDp >= 350) {
+            ImageButton next = ui.icon(R.drawable.ic_ui_next, Ui.TEXT, () -> control("next"));
+            next.setContentDescription(ui.say(R.string.next));
+            row.addView(next, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
+        }
+        ImageButton queue = ui.icon(R.drawable.ic_ui_queue, Ui.TEXT, this::openQueue);
+        queue.setContentDescription(ui.say(R.string.queue));
+        row.addView(queue, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
         frame.addView(row);
         miniProgress = new View(host);
         miniProgress.setBackgroundColor(Ui.GREEN);
@@ -228,13 +248,13 @@ final class NativeShell {
         return bar;
     }
 
-    private void arrange() {
+    void arrange() {
         boolean known = !playback.uri().isEmpty();
         boolean wide = host.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         library.view.setVisibility(tab == Tab.PLAY ? View.VISIBLE : View.GONE);
         if (host.webView != null) host.webView.setVisibility(tab == Tab.PLAY ? View.GONE : View.VISIBLE);
         // Fields need the room, as in the page so far.
-        mini.setVisibility(known && !keyboardOpen && tab != Tab.EDIT ? View.VISIBLE : View.GONE);
+        mini.setVisibility(known && !keyboardOpen && tab != Tab.EDIT && !library.selecting() ? View.VISIBLE : View.GONE);
         navigation.setVisibility(keyboardOpen ? View.GONE : View.VISIBLE);
         main.setVisibility(playerOpen ? View.INVISIBLE : View.VISIBLE);
         playerScreen.view.setVisibility(playerOpen ? View.VISIBLE : View.GONE);
@@ -250,6 +270,7 @@ final class NativeShell {
     }
 
     void onConfigurationChanged(Configuration screen) {
+        queuePanel.close();  // its height depends on that of the screen
         playerScreen.arrange(screen);
         library.arrange(screen);
         arrange();
@@ -276,6 +297,8 @@ final class NativeShell {
         boolean fromPage = tab != Tab.PLAY;
         tab = chosen;
         playerOpen = false;
+        queuePanel.close();
+        library.stopSelecting();
         hideKeyboard();
         if (chosen != Tab.PLAY) {
             if (host.webView == null) content.addView(host.createPage());
@@ -310,9 +333,11 @@ final class NativeShell {
 
     /** Closes what is on top. Returns false when there is nothing left but the app itself. */
     boolean back() {
+        if (queuePanel.isOpen()) { queuePanel.close(); return true; }
+        if (library.stopSelecting()) return true;
         if (playerOpen) { closePlayer(); return true; }
         if (tab != Tab.PLAY) { open(Tab.PLAY); return true; }
-        return library.clearSearch();
+        return library.back();
     }
 
     void chooseFolder() { host.pickMusicFolder(); }
@@ -339,10 +364,15 @@ final class NativeShell {
     }
 
     /** The same order as in library_sort.js: "Night 2" before "Night 10", capitals and accents alike. */
-    private static void sort(List<LibraryIndex.Song> songs) {
+    private static Collator order() {
         Collator rules = Collator.getInstance();
         rules.setStrength(Collator.PRIMARY);
         if (rules instanceof RuleBasedCollator) ((RuleBasedCollator) rules).setNumericCollation(true);
+        return rules;
+    }
+
+    private static void sort(List<LibraryIndex.Song> songs) {
+        Collator rules = order();
         songs.sort((a, b) -> {
             int order = rules.compare(a.title, b.title);
             if (order == 0) order = rules.compare(a.artist, b.artist);
@@ -350,6 +380,10 @@ final class NativeShell {
             return order != 0 ? order : rules.compare(a.folderPath, b.folderPath);
         });
     }
+
+    List<LibraryView.Group> groups(LibraryView.Category by, String search) { return LibraryView.groups(songs, by, search, order::compare); }
+
+    LibraryIndex.Song song(String uri) { return byUri.get(uri); }
 
     void searchStarted() {
         searches++;
@@ -399,14 +433,150 @@ final class NativeShell {
         showSong();
         worker.execute(() -> {
             List<PlaybackQueue.Track> tracks = new ArrayList<>();
-            for (LibraryIndex.Song song : chosen) tracks.add(new PlaybackQueue.Track(song.uri, song.title, song.artist, song.album, tracks.size()));
+            for (LibraryIndex.Song song : chosen) tracks.add(track(song, tracks.size()));
             PlaybackQueue queue = new PlaybackQueue(tracks, place, "sequential");
             queue.resumeAt(first.uri, mode);  // shuffles when that is on, with the chosen song first
-            try { player.playQueue(PlaybackStore.toJson(queue).put("request", request).toString()); }
-            catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+            send(queue, request);
         });
-        // The player skips a song it cannot read; its report about the next one came while this one was expected.
+        checkSoon();
+    }
+
+    private static PlaybackQueue.Track track(LibraryIndex.Song song, int place) {
+        return new PlaybackQueue.Track(song.uri, song.title, song.artist, song.album, place);
+    }
+
+    private void send(PlaybackQueue queue, long request) {
+        try { player.playQueue(PlaybackStore.toJson(queue).put("request", request).toString()); }
+        catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    /** The player skips a song it cannot read; its report about the next one came while this one was expected. */
+    private void checkSoon() {
         handler.postDelayed(() -> { if (!closed) showReport(player.state()); }, ShownPlayback.SETTLE_MS + 500);
+    }
+
+    /** With nothing to go after, the songs start at once. */
+    void playNext(List<LibraryIndex.Song> chosen) {
+        List<PlaybackQueue.Track> tracks = new ArrayList<>();
+        for (LibraryIndex.Song song : chosen) if (!song.uri.equals(playback.uri())) tracks.add(track(song, 0));
+        if (playback.uri().isEmpty()) {
+            playAll(chosen);
+            return;
+        }
+        if (tracks.isEmpty()) return;  // only the song that is playing
+        player.playNext(tracks);
+        say(tracks.size() == 1 ? ui.say(R.string.plays_next, tracks.get(0).title) : ui.say(R.string.songs_play_next, tracks.size()));
+    }
+
+    void say(String message) { Toast.makeText(host, message, Toast.LENGTH_LONG).show(); }
+
+    void ask(String title, String text, int yes, Runnable confirmed) {
+        AlertDialog dialog = new AlertDialog.Builder(host, AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(title).setMessage(text)
+                .setNegativeButton(ui.say(R.string.cancel), null).setPositiveButton(ui.say(yes), (question, button) -> confirmed.run()).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.RED);
+    }
+
+    // ---- Queue ----
+
+    void openQueue() {
+        if (playback.uri().isEmpty()) return;
+        hideKeyboard();
+        queuePanel.show(Collections.emptyList(), false);
+        queuePanel.open();
+        readQueue(true, 3);
+    }
+
+    /** @param tries the file is unreadable for a moment while the player writes it */
+    private void readQueue(boolean first, int tries) {
+        worker.execute(() -> {
+            PlaybackQueue queue = queueNow();
+            handler.post(() -> {
+                if (closed || !queuePanel.isOpen()) return;
+                if (queue != null) queuePanel.show(queue.tracks(), first);
+                else if (tries > 1) handler.postDelayed(() -> { if (!closed) readQueue(first, tries - 1); }, 200);
+            });
+        });
+    }
+
+    private PlaybackQueue queueNow() {
+        try { return PlaybackStore.toQueue(new JSONObject(player.queue())); }
+        catch (JSONException none) { return null; }
+    }
+
+    void playFromQueue(String uri) {
+        if (uri.equals(playback.uri())) {
+            if (!playback.playing()) togglePlaying();
+            return;
+        }
+        long request = System.currentTimeMillis();
+        host.quietPage();
+        playback.start(uri, request);
+        showSong();
+        worker.execute(() -> {
+            PlaybackQueue queue = queueNow();
+            // Its own mode, so that the order stays as it is shown.
+            if (queue != null && queue.resumeAt(uri, queue.mode())) send(queue, request);
+        });
+        checkSoon();
+    }
+
+    void moveInQueue(String uri, String after) { player.moveSong(uri, after); }
+
+    void removeFromQueue(List<String> uris) { if (!playback.uri().isEmpty()) player.removeSongs(uris); }
+
+    /** Only the queue: the songs stay in the library. */
+    void clearQueue() {
+        queuePanel.close();
+        playerOpen = false;
+        player.stop();
+        playback.clear(System.currentTimeMillis());
+        showSong();
+    }
+
+    // ---- Hiding and deleting ----
+
+    /** The files stay; the settings can show the songs again. */
+    void hide(List<LibraryIndex.Song> chosen) {
+        List<String> uris = new ArrayList<>();
+        for (LibraryIndex.Song song : chosen) uris.add(song.uri);
+        if (uris.isEmpty()) return;
+        worker.execute(() -> {
+            boolean hidden = LibraryStore.get(host).hide(uris);
+            handler.post(() -> {
+                if (closed) return;
+                say(hidden ? ui.say(R.string.hidden_songs, uris.size()) : ui.say(R.string.not_saved));
+                if (!hidden) return;
+                removeFromQueue(uris);
+                loadSongs();
+            });
+        });
+    }
+
+    void askToDelete(LibraryIndex.Song song) {
+        ask(ui.say(R.string.delete_title), ui.say(R.string.delete_text, song.title, song.name), R.string.delete, () -> deleter.delete(song));
+    }
+
+    private void explainFolderAccess() {
+        if (closed) return;
+        new AlertDialog.Builder(host, AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(ui.say(R.string.access_title)).setMessage(ui.say(R.string.access_text))
+                .setNegativeButton(ui.say(R.string.cancel), (question, button) -> deleter.cancel())
+                .setPositiveButton(ui.say(R.string.choose_folder), (question, button) -> deleter.pickFolder())
+                .setOnCancelListener(question -> deleter.cancel()).show();
+    }
+
+    void onDeleteResult(int request, int result, android.content.Intent data) { deleter.onResult(request, result, data); }
+
+    private void afterDeleting(LibraryIndex.Song song, boolean deleted) {
+        if (closed) {
+            if (deleted) LibraryStore.get(host).forget(song);
+            return;
+        }
+        say(ui.say(deleted ? R.string.deleted : R.string.not_deleted, song.title));
+        if (!deleted) return;
+        removeFromQueue(Collections.singletonList(song.uri));
+        if (favorites.contains(song.uri)) toggleFavorite(song.uri);
+        worker.execute(() -> LibraryStore.get(host).forget(song));
+        loadSongs();
     }
 
     void togglePlaying() {
@@ -432,15 +602,17 @@ final class NativeShell {
     void control(String command) { player.control(command); }
 
     /** What is known about the song that is playing. One outside the library only has its names. */
-    void showDetails() {
-        String uri = playback.uri();
+    void showDetails() { showDetails(playback.uri()); }
+
+    void showDetails(String uri) {
         if (uri.isEmpty()) return;
         LibraryIndex.Song song = byUri.get(uri);
         StringBuilder text = new StringBuilder();
+        boolean current = uri.equals(playback.uri());
         addDetail(text, R.string.detail_title, song != null ? song.title : stranger != null ? stranger.title : "");
         addDetail(text, R.string.detail_artist, LibraryView.credits(song != null ? song.artist : stranger != null ? stranger.artist : "", "", ""));
         addDetail(text, R.string.detail_album, LibraryView.credits("", song != null ? song.album : stranger != null ? stranger.album : "", ""));
-        if (playback.duration() > 0) addDetail(text, R.string.detail_length, ShownPlayback.clock(playback.duration()));
+        if (current && playback.duration() > 0) addDetail(text, R.string.detail_length, ShownPlayback.clock(playback.duration()));
         if (song != null) {
             addDetail(text, R.string.detail_file, song.name);
             addDetail(text, R.string.detail_folder, PhoneFolders.folderOf(song.path).replaceFirst("^[^:]*:", ""));
@@ -468,6 +640,14 @@ final class NativeShell {
         if (!playback.report(report.optString("uri"), report.optDouble("position", 0), report.optDouble("duration", 0), report.optBoolean("playing"),
                 report.optString("mode", "sequential"), report.optString("sleep"), report.optLong("time", now), now)) return;
         if (before.equals(playback.uri())) showState(); else showSong();
+        if (playback.uri().isEmpty()) {
+            queuePanel.close();
+            closePlayer();
+        }
+        if (report.optLong("order") != shownOrder) {
+            shownOrder = report.optLong("order");
+            if (queuePanel.isOpen()) readQueue(false, 3);
+        }
     }
 
     private void showSong() {
@@ -485,15 +665,14 @@ final class NativeShell {
         else covers.showLarge(miniCover, uri);
         playerScreen.showSong(uri, title, title.isEmpty() ? "" : LibraryView.credits(artist, album, by), favorites.contains(uri));
         library.refreshRows();
+        queuePanel.refreshRows();
         showState();
         arrange();
     }
 
     private PlaybackQueue.Track findInQueue(String uri) {
-        try {
-            PlaybackQueue queue = PlaybackStore.toQueue(new JSONObject(player.queue()));
-            if (queue != null) for (PlaybackQueue.Track track : queue.tracks()) if (track.uri.equals(uri)) return track;
-        } catch (JSONException none) { /* no title then */ }
+        PlaybackQueue queue = queueNow();
+        if (queue != null) for (PlaybackQueue.Track track : queue.tracks()) if (track.uri.equals(uri)) return track;
         return null;
     }
 

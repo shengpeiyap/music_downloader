@@ -48,4 +48,32 @@ public class LibraryViewTest {
         assertEquals("c", pick(LibraryView.Category.RECENT, 7, ""));
         assertEquals("cba", pick(LibraryView.Category.RECENT, 90, ""));
     }
+
+    private static LibraryIndex.Song tagged(String title, String artist, String album, String path) {
+        return new LibraryIndex.Song("content://x/" + title, title + ".mp3", "", 0, title, artist, album, path, 0);
+    }
+
+    private static final List<LibraryIndex.Song> TAGGED = Arrays.asList(tagged("a", "ABBA", "Arrival", "primary:Music/Pop/a.mp3"),
+            tagged("b", "未知歌手", "未知专辑", "primary:b.mp3"), tagged("c", "abba ", "Waterloo", "primary:music/pop/c.mp3"),
+            tagged("d", "Zedd", "arrival", "primary:Download/Pop/d.mp3"));
+
+    private static String groups(LibraryView.Category by, String search) {
+        return LibraryView.groups(TAGGED, by, search, String.CASE_INSENSITIVE_ORDER).stream()
+                .map(group -> group.name + ":" + group.songs.stream().map(song -> song.title).collect(Collectors.joining())).collect(Collectors.joining(" "));
+    }
+
+    @Test public void groupsIgnoreCapitalsAndPutSongsWithoutATagLast() {
+        assertEquals("ABBA:ac Zedd:d :b", groups(LibraryView.Category.ARTISTS, ""));
+        assertEquals("Arrival:ad Waterloo:c :b", groups(LibraryView.Category.ALBUMS, ""));
+    }
+
+    @Test public void foldersWithTheSameNameStayApart() {
+        assertEquals("Pop:ac Pop:d :b", groups(LibraryView.Category.FOLDERS, ""));
+    }
+
+    @Test public void groupsAreFoundByTheirNameOrTheirSongs() {
+        assertEquals("ABBA:ac Zedd:d", groups(LibraryView.Category.ARTISTS, "arrival"));
+        assertEquals("Pop:ac Pop:d", groups(LibraryView.Category.FOLDERS, "POP"));
+        assertEquals("", groups(LibraryView.Category.ALBUMS, "nothing"));
+    }
 }

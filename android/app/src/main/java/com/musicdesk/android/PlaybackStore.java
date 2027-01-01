@@ -10,7 +10,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -82,24 +84,45 @@ final class PlaybackStore {
     static PlaybackQueue toQueue(JSONObject data) {
         if (data == null) return null;
         try {
-            JSONArray items = data.getJSONArray("tracks");
-            List<PlaybackQueue.Track> tracks = new ArrayList<>();
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.getJSONObject(i);
-                tracks.add(new PlaybackQueue.Track(item.getString("uri"), item.optString("title"),
-                        item.optString("artist"), item.optString("album"), item.optInt("place", i)));
-            }
-            return new PlaybackQueue(tracks, data.getInt("index"), data.optString("mode"));
+            return new PlaybackQueue(toTracks(data.getJSONArray("tracks")), data.getInt("index"), data.optString("mode"));
         } catch (JSONException | IllegalArgumentException unusable) { return null; }
     }
 
+    private static List<PlaybackQueue.Track> toTracks(JSONArray items) throws JSONException {
+        List<PlaybackQueue.Track> tracks = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.getJSONObject(i);
+            tracks.add(new PlaybackQueue.Track(item.getString("uri"), item.optString("title"),
+                    item.optString("artist"), item.optString("album"), item.optInt("place", i)));
+        }
+        return tracks;
+    }
+
+    static List<PlaybackQueue.Track> toTracks(String songs) {
+        try { return toTracks(new JSONArray(String.valueOf(songs))); }
+        catch (JSONException unusable) { return new ArrayList<>(); }
+    }
+
+    static Set<String> toAddresses(String songs) {
+        Set<String> addresses = new HashSet<>();
+        try {
+            JSONArray items = new JSONArray(String.valueOf(songs));
+            for (int i = 0; i < items.length(); i++) addresses.add(items.getString(i));
+        } catch (JSONException unusable) { /* then nothing is removed */ }
+        return addresses;
+    }
+
     static JSONObject toJson(PlaybackQueue queue) throws JSONException {
+        return new JSONObject().put("index", queue.index()).put("mode", queue.mode()).put("tracks", toJson(queue.tracks()));
+    }
+
+    static JSONArray toJson(List<PlaybackQueue.Track> tracks) throws JSONException {
         JSONArray items = new JSONArray();
-        for (PlaybackQueue.Track track : queue.tracks()) {
+        for (PlaybackQueue.Track track : tracks) {
             items.put(new JSONObject().put("uri", track.uri).put("title", track.title).put("artist", track.artist)
                     .put("album", track.album).put("place", track.place()));
         }
-        return new JSONObject().put("index", queue.index()).put("mode", queue.mode()).put("tracks", items);
+        return items;
     }
 
     static JSONObject read(AtomicFile file) {

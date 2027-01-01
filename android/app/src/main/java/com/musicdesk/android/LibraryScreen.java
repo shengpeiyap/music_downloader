@@ -2,8 +2,11 @@ package com.musicdesk.android;
 
 import android.content.res.Configuration;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Parcelable;
 import android.text.Editable;
+import android.text.SpannableString;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,8 +22,10 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -32,7 +37,7 @@ final class LibraryScreen {
     private final Ui ui;
     final LinearLayout view;
     private final LinearLayout head;
-    private final FrameLayout body;
+    private final LinearLayout column;
     private final EditText search;
     private final TextView count, days, playAll;
     private final ListView list;
@@ -42,6 +47,18 @@ final class LibraryScreen {
     private final Map<LibraryView.Category, TextView> chips = new EnumMap<>(LibraryView.Category.class);
     private LibraryView.Category category = LibraryView.Category.SONGS;
     private List<LibraryIndex.Song> shown = Collections.emptyList();
+    private List<LibraryView.Group> groups = Collections.emptyList();
+    /** The key of the artist, album or folder whose songs are shown, or null. */
+    private String group;
+    private String wordsBefore = "";
+    private Parcelable placeBefore;
+    /** In the order of choosing, which becomes the order of playing; null while not selecting. */
+    private LinkedHashSet<String> chosen;
+
+    private final LinearLayout top, selectTop, selectBar;
+    private final ImageButton leaveGroup;
+    private final TextView heading, chosenCount;
+    private final View chipRow;
 
     LibraryScreen(NativeShell shell, Ui ui) {
         this.shell = shell;
@@ -49,16 +66,29 @@ final class LibraryScreen {
         view = ui.stack(LinearLayout.VERTICAL);
 
         head = ui.stack(LinearLayout.VERTICAL);
-        LinearLayout top = ui.stack(LinearLayout.HORIZONTAL);
-        top.setPadding(ui.dp(16), 0, ui.dp(4), 0);
-        TextView heading = ui.line(24, Ui.TEXT, true);
-        heading.setText(ui.say(R.string.library));
+        top = ui.stack(LinearLayout.HORIZONTAL);
+        leaveGroup = ui.icon(R.drawable.ic_ui_back, Ui.TEXT, this::closeGroup);
+        leaveGroup.setContentDescription(ui.say(R.string.back));
+        top.addView(leaveGroup, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
+        heading = ui.line(24, Ui.TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         top.addView(heading, ui.size(0, Ui.WRAP, 1));
         ImageButton add = ui.icon(R.drawable.ic_ui_add, Ui.TEXT, shell::chooseFolder);
         add.setContentDescription(ui.say(R.string.add_music));
         top.addView(add, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
         head.addView(top, ui.size(Ui.FILL, 56, 0));
+
+        selectTop = ui.stack(LinearLayout.HORIZONTAL);
+        selectTop.setPadding(ui.dp(4), 0, ui.dp(8), 0);
+        ImageButton stop = ui.icon(R.drawable.ic_ui_close, Ui.TEXT, this::stopSelecting);
+        stop.setContentDescription(ui.say(R.string.stop_selecting));
+        selectTop.addView(stop, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
+        chosenCount = ui.line(18, Ui.TEXT, true);
+        chosenCount.setPadding(ui.dp(8), 0, 0, 0);
+        chosenCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        selectTop.addView(chosenCount, ui.size(0, Ui.WRAP, 1));
+        selectTop.addView(ui.button(R.string.select_all, false, this::chooseAll));
+        head.addView(selectTop, ui.size(Ui.FILL, 56, 0));
 
         search = new EditText(ui.context);
         search.setHint(ui.say(R.string.search_hint));
@@ -86,12 +116,16 @@ final class LibraryScreen {
         LinearLayout row = ui.stack(LinearLayout.HORIZONTAL);
         row.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), 0);
         addChip(row, LibraryView.Category.SONGS, R.string.songs);
+        addChip(row, LibraryView.Category.ARTISTS, R.string.artists);
+        addChip(row, LibraryView.Category.ALBUMS, R.string.albums);
+        addChip(row, LibraryView.Category.FOLDERS, R.string.folders);
         addChip(row, LibraryView.Category.FAVORITES, R.string.favorites);
         addChip(row, LibraryView.Category.RECENT, R.string.recently_added);
-        HorizontalScrollView chipRow = new HorizontalScrollView(ui.context);
-        chipRow.setHorizontalScrollBarEnabled(false);
-        chipRow.addView(row);
-        head.addView(chipRow, ui.size(Ui.FILL, Ui.WRAP, 0));
+        HorizontalScrollView sliding = new HorizontalScrollView(ui.context);
+        sliding.setHorizontalScrollBarEnabled(false);
+        sliding.addView(row);
+        chipRow = sliding;
+        head.addView(sliding, ui.size(Ui.FILL, Ui.WRAP, 0));
 
         LinearLayout summary = ui.stack(LinearLayout.HORIZONTAL);
         summary.setPadding(ui.dp(16), 0, ui.dp(8), 0);
@@ -107,15 +141,24 @@ final class LibraryScreen {
         summary.setMinimumHeight(ui.dp(Ui.TOUCH));
         head.addView(summary, ui.size(Ui.FILL, Ui.WRAP, 0));
 
-        body = new FrameLayout(ui.context);
+        column = ui.stack(LinearLayout.VERTICAL);
+        FrameLayout body = new FrameLayout(ui.context);
         list = new ListView(ui.context);
         list.setDivider(null);
         list.setFastScrollEnabled(true);
         list.setDrawSelectorOnTop(true);  // the current song's row has a colour that would cover it
         list.setAdapter(rows);
         list.setOnItemClickListener((parent, item, place, id) -> {
-            if (shown.get(place).uri.equals(shell.currentUri())) shell.openPlayer();
+            if (listsGroups()) openGroup(groups.get(place).key);
+            else if (chosen != null) choose(shown.get(place).uri);
+            else if (shown.get(place).uri.equals(shell.currentUri())) shell.openPlayer();
             else shell.play(shown, place);
+        });
+        // The list itself gives the short buzz, and takes a finger that moves for scrolling.
+        list.setOnItemLongClickListener((parent, item, place, id) -> {
+            if (listsGroups()) return false;
+            choose(shown.get(place).uri);
+            return true;
         });
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView view, int state) { if (state == SCROLL_STATE_TOUCH_SCROLL) shell.hideKeyboard(); }
@@ -140,8 +183,16 @@ final class LibraryScreen {
         empty.addView(emptyText);
         empty.addView(buttons);
         body.addView(empty);
+        column.addView(body, ui.size(Ui.FILL, 0, 1));
+        selectBar = ui.stack(LinearLayout.HORIZONTAL);
+        selectBar.setBackgroundColor(Ui.RAISED);
+        selectBar.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+        addChoice(R.string.play_chosen, shell::playAll);
+        addChoice(R.string.play_next, shell::playNext);
+        addChoice(R.string.hide, shell::hide);
+        column.addView(selectBar, ui.size(Ui.FILL, Ui.WRAP, 0));
         view.addView(head);
-        view.addView(body);
+        view.addView(column);
         arrange(ui.context.getResources().getConfiguration());
         showCategory();
     }
@@ -151,7 +202,7 @@ final class LibraryScreen {
         boolean wide = screen.orientation == Configuration.ORIENTATION_LANDSCAPE;
         view.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         head.setLayoutParams(wide ? ui.size(0, Ui.WRAP, 2) : ui.size(Ui.FILL, Ui.WRAP, 0));
-        body.setLayoutParams(wide ? ui.size(0, Ui.FILL, 3) : ui.size(Ui.FILL, 0, 1));
+        column.setLayoutParams(wide ? ui.size(0, Ui.FILL, 3) : ui.size(Ui.FILL, 0, 1));
     }
 
     private void addChip(LinearLayout row, LibraryView.Category of, int name) {
@@ -167,6 +218,7 @@ final class LibraryScreen {
         chip.setPadding(ui.dp(17), 0, ui.dp(17), 0);
         chip.setOnClickListener(tapped -> {
             category = of;
+            group = null;
             showCategory();
             refresh(true);
         });
@@ -197,9 +249,101 @@ final class LibraryScreen {
         menu.show();
     }
 
-    /** Back leaves the search first. Returns false when there was none. */
-    boolean clearSearch() {
-        if (search.length() == 0) return false;
+    // ---- Artists, albums and folders ----
+
+    private boolean listsGroups() { return category.grouped() && group == null; }
+
+    private void openGroup(String key) {
+        placeBefore = list.onSaveInstanceState();
+        wordsBefore = search.getText().toString();
+        group = key;
+        search.setText("");  // they found the group; inside it they would hide songs
+        shell.hideKeyboard();
+        refresh(true);
+    }
+
+    private void closeGroup() {
+        group = null;
+        search.setText(wordsBefore);
+        refresh(false);
+        if (placeBefore != null) list.onRestoreInstanceState(placeBefore);
+    }
+
+    // ---- Selecting ----
+
+    boolean selecting() { return chosen != null; }
+
+    private void choose(String uri) {
+        if (chosen == null) chosen = new LinkedHashSet<>();
+        if (!chosen.remove(uri)) chosen.add(uri);
+        showSelecting();
+    }
+
+    /** Takes the choice back when all shown songs have it already. Songs of other categories stay chosen. */
+    private void chooseAll() {
+        List<String> all = new ArrayList<>();
+        for (LibraryIndex.Song song : shown) all.add(song.uri);
+        if (chosen.containsAll(all)) chosen.removeAll(all);
+        else chosen.addAll(all);
+        showSelecting();
+    }
+
+    /** Returns false when nothing was being selected. */
+    boolean stopSelecting() {
+        if (chosen == null) return false;
+        chosen = null;
+        showSelecting();
+        return true;
+    }
+
+    private void showSelecting() {
+        showTop();
+        if (chosen != null) {
+            chosenCount.setText(ui.say(R.string.chosen_songs, chosen.size()));
+            for (int i = 0; i < selectBar.getChildCount(); i++) {
+                selectBar.getChildAt(i).setEnabled(!chosen.isEmpty());
+                selectBar.getChildAt(i).setAlpha(chosen.isEmpty() ? .4f : 1);
+            }
+        }
+        rows.notifyDataSetChanged();
+        shell.arrange();
+    }
+
+    private interface Use { void of(List<LibraryIndex.Song> songs); }
+
+    private void addChoice(int name, Use use) {
+        TextView button = ui.button(name, false, () -> {
+            List<LibraryIndex.Song> songs = new ArrayList<>();
+            for (String uri : chosen) if (shell.song(uri) != null) songs.add(shell.song(uri));
+            stopSelecting();
+            use.of(songs);
+        });
+        button.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6));
+        selectBar.addView(button, ui.size(0, Ui.WRAP, 1));
+    }
+
+    private void showTop() {
+        boolean inGroup = group != null;
+        top.setVisibility(chosen == null ? View.VISIBLE : View.GONE);
+        selectTop.setVisibility(chosen != null ? View.VISIBLE : View.GONE);
+        selectBar.setVisibility(chosen != null ? View.VISIBLE : View.GONE);
+        leaveGroup.setVisibility(inGroup ? View.VISIBLE : View.GONE);
+        top.setPadding(ui.dp(inGroup ? 4 : 16), 0, ui.dp(4), 0);
+        chipRow.setVisibility(inGroup ? View.GONE : View.VISIBLE);
+    }
+
+    private String nameOf(LibraryView.Group of) {
+        return !of.name.isEmpty() ? of.name : ui.say(category == LibraryView.Category.ARTISTS ? R.string.unknown_artist
+                : category == LibraryView.Category.ALBUMS ? R.string.unknown_album : R.string.phone_storage);
+    }
+
+    /** Back leaves the search first and then the group. Returns false when there was neither. */
+    boolean back() {
+        if (search.length() == 0) {
+            if (group == null) return false;
+            closeGroup();
+            return true;
+        }
         search.setText("");
         search.clearFocus();
         shell.hideKeyboard();
@@ -209,14 +353,33 @@ final class LibraryScreen {
     /** @param fromTop another list than before, as opposed to the same one with changes */
     void refresh(boolean fromTop) {
         String words = search.getText().toString();
-        shown = LibraryView.pick(shell.songs(), category, shell.favorites(), shell.recentDays(), System.currentTimeMillis(), words);
+        List<LibraryIndex.Song> among = shell.songs();
+        if (category.grouped()) {
+            groups = shell.groups(category, group == null ? words : "");
+            LibraryView.Group open = null;
+            for (LibraryView.Group each : groups) if (each.key.equals(group)) open = each;
+            if (open == null) group = null;  // its last song is gone
+            else {
+                among = open.songs;
+                heading.setText(nameOf(open));
+            }
+        }
+        if (group == null) heading.setText(ui.say(R.string.library));
+        boolean grouped = listsGroups();
+        shown = grouped ? Collections.emptyList()
+                : LibraryView.pick(among, category, shell.favorites(), shell.recentDays(), System.currentTimeMillis(), words);
+        if (chosen != null && !shell.songs().isEmpty() && chosen.removeIf(uri -> shell.song(uri) == null)) showSelecting();
+        showTop();
+        boolean nothing = grouped ? groups.isEmpty() : shown.isEmpty();
         rows.notifyDataSetChanged();
         if (fromTop) list.setSelection(0);
-        count.setText(shell.searching() ? ui.say(R.string.scanning) : ui.say(R.string.song_count, shown.size()));
+        count.setText(shell.searching() ? ui.say(R.string.scanning) : grouped ? ui.say(category == LibraryView.Category.ARTISTS ? R.string.artist_count
+                : category == LibraryView.Category.ALBUMS ? R.string.album_count : R.string.folder_count, groups.size())
+                : ui.say(R.string.song_count, shown.size()));
         playAll.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
-        list.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
-        empty.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
-        if (!shown.isEmpty()) return;
+        list.setVisibility(nothing ? View.GONE : View.VISIBLE);
+        empty.setVisibility(nothing ? View.VISIBLE : View.GONE);
+        if (!nothing) return;
         boolean noSongs = shell.songs().isEmpty(), waiting = noSongs && shell.searching();
         emptyTitle.setText(ui.say(waiting ? R.string.scanning : noSongs ? R.string.empty_title
                 : !words.trim().isEmpty() ? R.string.no_match
@@ -231,17 +394,51 @@ final class LibraryScreen {
     private static final class Row {
         ImageView cover;
         TextView title, artist;
-        ImageButton heart;
+        ImageView heart;
+        ImageButton more;
+    }
+
+    private void showMenu(View button, LibraryIndex.Song song) {
+        PopupMenu menu = new PopupMenu(ui.context, button);
+        boolean favorite = shell.favorites().contains(song.uri);
+        addAction(menu, ui.say(R.string.play_next), () -> shell.playNext(Collections.singletonList(song)));
+        addAction(menu, ui.say(favorite ? R.string.remove_favorite : R.string.add_favorite), () -> shell.toggleFavorite(song.uri));
+        addAction(menu, ui.say(R.string.select_songs), () -> choose(song.uri));
+        addAction(menu, ui.say(R.string.hide), () -> shell.hide(Collections.singletonList(song)));
+        addAction(menu, ui.say(R.string.song_details), () -> shell.showDetails(song.uri));
+        // Away from hiding, and red, because it cannot be undone.
+        SpannableString delete = new SpannableString(ui.say(R.string.delete_file));
+        delete.setSpan(new ForegroundColorSpan(Ui.RED), 0, delete.length(), 0);
+        addAction(menu, delete, () -> shell.askToDelete(song));
+        menu.show();
+    }
+
+    private static void addAction(PopupMenu menu, CharSequence name, Runnable action) {
+        menu.getMenu().add(name).setOnMenuItemClickListener(item -> {
+            action.run();
+            return true;
+        });
     }
 
     private final BaseAdapter rows = new BaseAdapter() {
-        @Override public int getCount() { return shown.size(); }
-        @Override public Object getItem(int place) { return shown.get(place); }
+        @Override public int getCount() { return listsGroups() ? groups.size() : shown.size(); }
+        @Override public Object getItem(int place) { return listsGroups() ? groups.get(place) : shown.get(place); }
         @Override public long getItemId(int place) { return place; }
 
         @Override public View getView(int place, View old, ViewGroup parent) {
             View view = old == null ? create() : old;
             Row row = (Row) view.getTag();
+            row.more.setVisibility(listsGroups() ? View.GONE : View.VISIBLE);
+            if (listsGroups()) {
+                LibraryView.Group of = groups.get(place);
+                row.title.setText(nameOf(of));
+                row.title.setTextColor(Ui.TEXT);
+                row.artist.setText(ui.say(R.string.song_count, of.songs.size()));
+                row.heart.setVisibility(View.GONE);
+                view.setBackgroundColor(0);
+                shell.covers().showSmall(row.cover, of.songs.get(0));
+                return view;
+            }
             LibraryIndex.Song song = shown.get(place);
             boolean current = song.uri.equals(shell.currentUri());
             row.title.setText(song.title);
@@ -250,9 +447,12 @@ final class LibraryScreen {
             view.setBackgroundColor(current ? Ui.CURRENT : 0);
             shell.covers().showSmall(row.cover, song);
             boolean favorite = shell.favorites().contains(song.uri);
-            ui.label(row.heart, favorite ? R.drawable.ic_ui_heart_full : R.drawable.ic_ui_heart, favorite ? Ui.GREEN : Ui.MUTED,
-                    favorite ? R.string.remove_favorite : R.string.add_favorite);
-            row.heart.setOnClickListener(tapped -> shell.toggleFavorite(song.uri));
+            row.heart.setVisibility(favorite ? View.VISIBLE : View.GONE);
+            boolean picked = chosen != null && chosen.contains(song.uri);
+            if (picked) view.setBackgroundColor(Ui.CURRENT);
+            ui.label(row.more, chosen == null ? R.drawable.ic_ui_more : picked ? R.drawable.ic_ui_checked : R.drawable.ic_ui_circle,
+                    picked ? Ui.GREEN : Ui.MUTED, chosen == null ? R.string.song_menu : picked ? R.string.chosen : R.string.not_chosen);
+            row.more.setOnClickListener(tapped -> { if (chosen == null) showMenu(tapped, song); else choose(song.uri); });
             return view;
         }
 
@@ -260,7 +460,7 @@ final class LibraryScreen {
             Row row = new Row();
             LinearLayout view = ui.stack(LinearLayout.HORIZONTAL);
             view.setMinimumHeight(ui.dp(64));
-            view.setPadding(ui.dp(16), ui.dp(6), ui.dp(12), ui.dp(6));
+            view.setPadding(ui.dp(16), ui.dp(6), ui.dp(8), ui.dp(6));
             row.cover = ui.cover(8);
             view.addView(row.cover, ui.size(48, 48, 0));
             LinearLayout names = ui.stack(LinearLayout.VERTICAL);
@@ -268,11 +468,18 @@ final class LibraryScreen {
             row.title = ui.line(16, Ui.TEXT, true);
             row.artist = ui.line(14, Ui.MUTED, false);
             names.addView(row.title);
-            names.addView(row.artist);
+            LinearLayout below = ui.stack(LinearLayout.HORIZONTAL);
+            row.heart = new ImageView(ui.context);
+            ui.label(row.heart, R.drawable.ic_ui_heart_full, Ui.GREEN, R.string.favorite);
+            LinearLayout.LayoutParams heartSize = ui.size(13, 13, 0);
+            heartSize.setMarginEnd(ui.dp(5));
+            below.addView(row.heart, heartSize);
+            below.addView(row.artist, ui.size(0, Ui.WRAP, 1));
+            names.addView(below);
             view.addView(names, ui.size(0, Ui.WRAP, 1));
-            row.heart = ui.icon(R.drawable.ic_ui_heart, Ui.MUTED, () -> { });
-            row.heart.setFocusable(false);  // otherwise the list would not get taps on the row
-            view.addView(row.heart, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
+            row.more = ui.icon(R.drawable.ic_ui_more, Ui.MUTED, () -> { });
+            row.more.setFocusable(false);  // otherwise the list would not get taps on the row
+            view.addView(row.more, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
             view.setTag(row);
             return view;
         }

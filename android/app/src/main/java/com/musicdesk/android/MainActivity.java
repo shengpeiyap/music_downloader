@@ -64,6 +64,8 @@ public final class MainActivity extends Activity {
     static final int BATCH_FOLDER_REQUEST = 4109;
     static final int CALL_PERMISSION_REQUEST = 4110;
     static final int MUSIC_PERMISSION_REQUEST = 4111;
+    static final int DELETE_SONG_REQUEST = 4112;
+    static final int DELETE_FOLDER_REQUEST = 4113;
 
     WebView webView;
     private ValueCallback<Uri[]> fileSelectionCallback;
@@ -224,6 +226,12 @@ public final class MainActivity extends Activity {
         startActivityForResult(intent, FOLDER_CHOOSER_REQUEST);
     }
 
+    /** One of Android's own questions, for example before it deletes a file. */
+    void askAndroid(android.content.IntentSender question, int request) throws android.content.IntentSender.SendIntentException {
+        startIntentSenderForResult(question, request, null, 0, 0, 0);
+        waitingForResult = true;
+    }
+
     void askForNotifications() {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -332,6 +340,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         waitingForResult = false;
+        if (requestCode == DELETE_SONG_REQUEST || requestCode == DELETE_FOLDER_REQUEST) {
+            if (shell != null) shell.onDeleteResult(requestCode, resultCode, data);
+            return;
+        }
         if (requestCode == DOWNLOAD_DESTINATION_REQUEST) {
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
                 notifyDownloadReady("已取消保存文件。");

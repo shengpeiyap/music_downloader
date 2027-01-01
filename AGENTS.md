@@ -94,6 +94,8 @@ android/app/src/main/
     NativeShell.java      # 手机新界面（测试中，只在调试版）：底部导航、迷你播放器，和播放进程沟通（见 §3.19）
     LibraryScreen.java    # 新界面的曲库：列表、搜索、收藏、最近添加
     PlayerScreen.java     # 新界面的“正在播放”
+    QueuePanel.java       # 新界面的播放列表面板：拖动排序、往下拖收起
+    SongDeleter.java      # 删除一首歌的文件：取得许可后才删（见 §3.19）
     Ui.java               # 新界面共用的颜色、尺寸、按钮和文案语言
     Covers.java           # 读取和缓存封面
     LibraryView.java      # 列表里显示哪些歌；不依赖 Android，可用 JUnit 测试
@@ -302,6 +304,8 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 播放进程可能随时被系统结束而来不及通知。超过 15 秒没有消息就重新读状态文件，不能一直推算进度。
 - 只听歌时不创建 WebView：`MainActivity.createPage()` 只在第一次打开下载、编辑或设置时调用，所以用 `webView` 前都要先判断是否为 null。
 - 文案写在 `res/values/strings.xml`（中文）和 `res/values-en/strings.xml`，两边名称一致；Java 里不写中文文案。语言按 App 内的选择，不跟随系统。
+- 改动正在播放的队列要用 `PlayerLink` 的 `moveSong`、`playNext`、`removeSongs`，由播放进程自己改：界面读到的队列可能已经过时，整个盖回去会丢掉刚换的歌。
+- 只有 `SongDeleter` 会删除曲库里的文件，一次一首，而且必须先经过写明歌名的确认。没有许可、选错文件夹或中途重启都不删。不要在多选里加“删除文件”。
 - 搜索、筛选、进度推算等规则放在不依赖 Android 的类里并配 JUnit 测试；画面类只负责显示。
 
 ---

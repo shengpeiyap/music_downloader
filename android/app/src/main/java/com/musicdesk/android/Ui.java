@@ -22,7 +22,7 @@ import java.util.Locale;
 /** Colours, sizes, texts and small building blocks of the native interface. The colours are those of web/styles.css. */
 final class Ui {
     static final int BACKGROUND = 0xFF0C0F0D, PANEL = 0xFF151A17, RAISED = 0xFF202321, LINE = 0xFF29332C, BAR = 0xFF101512;
-    static final int TEXT = 0xFFF3F6F1, MUTED = 0xFF9BA89E, GREEN = 0xFFB8F36B, ON_GREEN = 0xFF17200F, CHIP = 0xFF232C25, CURRENT = 0xFF182413;
+    static final int TEXT = 0xFFF3F6F1, MUTED = 0xFF9BA89E, GREEN = 0xFFB8F36B, ON_GREEN = 0xFF17200F, CHIP = 0xFF232C25, CURRENT = 0xFF182413, RED = 0xFFFF8A80;
     /** Nothing that can be tapped is smaller than this. */
     static final int TOUCH = 48;
     static final int FILL = LinearLayout.LayoutParams.MATCH_PARENT, WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;

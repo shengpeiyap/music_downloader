@@ -2,6 +2,9 @@ package com.musicdesk.android;
 
 import android.content.Context;
 import android.content.Intent;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -38,6 +41,27 @@ final class PlayerLink {
     void moveSong(String song, String after) {
         send(intent(MusicPlaybackService.ACTION_MOVE_SONG)
                 .putExtra(MusicPlaybackService.EXTRA_SONG, song).putExtra(MusicPlaybackService.EXTRA_AFTER, after));
+    }
+
+    /** An order has room for some hundred songs, so many of them go in several. */
+    private static final int SONGS_PER_ORDER = 200;
+
+    void playNext(List<PlaybackQueue.Track> songs) {
+        // The last ones first: each part goes right after the current song, in front of the part before.
+        for (int end = songs.size(); end > 0; end -= SONGS_PER_ORDER) {
+            try { sendSongs(MusicPlaybackService.ACTION_PLAY_NEXT, PlaybackStore.toJson(songs.subList(Math.max(0, end - SONGS_PER_ORDER), end))); }
+            catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+        }
+    }
+
+    /** Takes songs out of the queue. When the current one goes, the next one follows, and without any the music stops. */
+    void removeSongs(List<String> uris) {
+        for (int from = 0; from < uris.size(); from += SONGS_PER_ORDER)
+            sendSongs(MusicPlaybackService.ACTION_REMOVE_SONGS, new JSONArray(uris.subList(from, Math.min(uris.size(), from + SONGS_PER_ORDER))));
+    }
+
+    private void sendSongs(String action, JSONArray songs) {
+        send(intent(action).putExtra(MusicPlaybackService.EXTRA_SONGS, songs.toString()));
     }
 
     /** @param command "next", "previous", "toggle_shuffle" or "toggle_repeat" */

@@ -119,6 +119,9 @@ final class PlayerScreen {
         addKey(keys, next, false);
         repeat = ui.icon(R.drawable.ic_ui_repeat, Ui.TEXT, () -> shell.control("toggle_repeat"));
         repeatDot = addKey(keys, repeat, true);
+        ImageButton queue = ui.icon(R.drawable.ic_ui_queue, Ui.TEXT, shell::openQueue);
+        queue.setContentDescription(ui.say(R.string.queue));
+        addKey(keys, queue, false);
         lower.addView(keys, ui.size(Ui.FILL, Ui.WRAP, 0));
         halves.addView(lower);
         view.addView(halves, ui.size(Ui.FILL, 0, 1));

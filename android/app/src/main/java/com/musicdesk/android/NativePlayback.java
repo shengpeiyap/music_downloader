@@ -139,6 +139,18 @@ final class NativePlayback {
     /** Take over a new order without touching the song, unless the page is behind and means another one. */
     void replaceQueue(PlaybackQueue changed) { if (changed.current().uri.equals(queue.current().uri)) queue = changed; }
 
+    /** Returns false when no song would be left; the music then has to be stopped. */
+    boolean remove(java.util.Collection<String> uris) {
+        switch (queue.remove(uris)) {
+            case NOTHING_LEFT: return false;
+            case SAME_SONG: listener.onChanged(); break;
+            case FROM_THE_TOP: if (!queue.repeat().equals("repeat-all")) wanted = false;  // that was the end of the queue
+            // fall through
+            default: open(0);
+        }
+        return true;
+    }
+
     void reloadEqualizer() { equalizer.apply(PlaybackStore.peek(PlaybackStore.equalizerFile(context))); }
 
     boolean isPlaying() { return wanted && !isInterrupted(); }
