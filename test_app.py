@@ -566,6 +566,9 @@ class DesktopLauncherTests(unittest.TestCase):
         saved, restored = (set(re.findall(r'place\.%s\w+\("([\w-]+)"' % way, "".join(
             (java / name).read_text(encoding="utf-8") for name in ("NativeShell.java", "LibraryScreen.java")))) for way in ("put", "get"))
         self.assertEqual(saved, restored)
+        # A second interface on top of the first one would hide the place that was restored.
+        manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:launchMode="singleTop"', manifest)
 
     def test_an_empty_place_in_the_native_player_is_no_button(self):
         # Pressing a clickable parent presses the progress bar too, whose dot then jumps.
