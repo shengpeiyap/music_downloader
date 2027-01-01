@@ -1359,8 +1359,11 @@ class LocalTagMetadataTests(unittest.TestCase):
         self.assertIn("docs/release-notes/$tag.md", workflow)
         self.assertIn('rm -f "$RUNNER_TEMP/musicdesk-release.jks"', workflow)
         # Every file the portable package must contain is checked after the CI build.
-        for required in ("MusicDesk.exe", "yt-dlp/yt-dlp.exe", "spotdl/spotdl.exe", "deno.exe", "_internal/library_sort.js"):
+        for required in ("MusicDesk.exe", "MusicDesk.exe.config", "yt-dlp/yt-dlp.exe", "spotdl/spotdl.exe", "deno.exe", "_internal/library_sort.js"):
             self.assertIn(f'"{required}"', workflow)
+        # A copy marked as downloaded is opened; marking the programs too makes Windows ask, and the job hangs.
+        self.assertRegex(workflow, r"-File -Exclude \*\.exe \| ForEach-Object \{ Set-Content [^\n]*Zone\.Identifier")
+        self.assertIn('if ($title -ne "MusicDesk") { throw', workflow)
 
     def test_ci_runs_every_test_suite(self):
         root = Path(__file__).parent

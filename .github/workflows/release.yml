@@ -150,6 +150,7 @@ jobs:
         shell: cmd
         run: build_windows.bat
       - name: Check the package contents and bundled tools
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $zip = "dist\MusicDesk-portable.zip"
@@ -159,9 +160,10 @@ jobs:
             if (-not ($names | Where-Object { $_ -ieq $required })) { throw "Portable zip is missing $required" }
           }
           # Explorer passes the mark of a downloaded zip on to every file, and the window must still open.
+          # Not on the programs: Windows then asks whether to run them, and nobody is here to answer.
           $app = Join-Path $env:RUNNER_TEMP "downloaded"
           Expand-Archive $zip $app
-          Get-ChildItem $app -Recurse -File | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+          Get-ChildItem $app -Recurse -File -Exclude *.exe | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
           $process = Start-Process "$app\MusicDesk.exe" -PassThru
           for ($i = 0; $i -lt 60 -and -not $process.HasExited -and -not $process.MainWindowTitle; $i++) { Start-Sleep 1; $process.Refresh() }
           $title = $process.MainWindowTitle
