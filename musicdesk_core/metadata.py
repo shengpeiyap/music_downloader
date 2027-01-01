@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 import urllib.parse
 
@@ -43,6 +44,27 @@ def parse_share_url(raw: str) -> dict:
         if re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
             return {"provider": "youtube", "id": video_id, "url": f"https://www.youtube.com/watch?v={video_id}"}
     raise ValueError("目前支持 Spotify 单曲链接，以及 YouTube Music / YouTube 视频链接。")
+
+
+def parse_spotify_track_page(page: str) -> dict:
+    """Read a song from the <meta> tags that Spotify's song page has for programs that make link previews.
+
+    What the page does not say stays empty. Only this public page also names the album.
+    """
+    tags: dict = {}
+    for name, content in re.findall(r'<meta (?:property|name)="([^"]+)" content="([^"]*)"', page):
+        tags.setdefault(name, html.unescape(content).strip())
+    artist = album = year = ""
+    # "Artist · Album · Song · 1987"; an album name may contain the separator itself.
+    parts = tags.get("og:description", "").split(" · ")
+    if len(parts) >= 4 and re.fullmatch(r"\d{4}", parts[-1]):
+        artist, album, year = parts[0], " · ".join(parts[1:-2]), parts[-1]
+    duration = tags.get("music:duration", "")
+    return {
+        "title": tags.get("og:title", ""), "artist": tags.get("music:musician_description") or artist,
+        "album": album, "year": year, "track_num": tags.get("music:album:track", ""),
+        "thumbnail": tags.get("og:image") or None, "duration": int(duration) if duration.isdecimal() else 0,
+    }
 
 
 def quote_musicbrainz_phrase(value: str) -> str:

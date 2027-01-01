@@ -196,7 +196,7 @@ if (nativePlayer) {
 
 // The way back for phones that have trouble with the native player.
 if (window.AndroidMusic && AndroidMusic.nativePlaybackEnabled) {
-  $('playbackWayCard').hidden = false;
+  $('playbackWayCard').hidden = inNativeShell;
   $('pagePlaybackToggle').checked = !nativePlayer;
   $('pagePlaybackToggle').addEventListener('change', event => {
     $('localAudioPlayer').pause();

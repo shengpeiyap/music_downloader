@@ -122,6 +122,12 @@ final class LibraryStore {
         return toJson(index.visible());
     }
 
+    /** All songs to show, as far as they are known now. */
+    synchronized List<LibraryIndex.Song> songs() {
+        load();
+        return index.visible();
+    }
+
     static final class Changes {
         final JSONArray songs;
         final JSONArray gone;

@@ -40,6 +40,11 @@ final class PlayerLink {
                 .putExtra(MusicPlaybackService.EXTRA_SONG, song).putExtra(MusicPlaybackService.EXTRA_AFTER, after));
     }
 
+    /** @param command "next", "previous", "toggle_shuffle" or "toggle_repeat" */
+    void control(String command) {
+        send(intent(MusicPlaybackService.ACTION_CONTROL).putExtra(MusicPlaybackService.EXTRA_COMMAND, command));
+    }
+
     void play(double seconds) { order(MusicPlaybackService.ACTION_NATIVE_PLAY, seconds); }
     void pause() { order(MusicPlaybackService.ACTION_NATIVE_PAUSE, 0); }
     void seek(double seconds) { order(MusicPlaybackService.ACTION_NATIVE_SEEK, seconds); }

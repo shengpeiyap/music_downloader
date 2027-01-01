@@ -9,8 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -55,6 +57,21 @@ final class AppSettings {
         try { return new JSONObject().put("keys", new JSONArray(KEYS)).put("values", new JSONObject(values)).toString(); }
         catch (JSONException impossible) { throw new IllegalStateException(impossible); }
     }
+
+    /** "" when it was never set. */
+    synchronized String value(String key) { return values.containsKey(key) ? values.get(key) : ""; }
+
+    /** The addresses of the favorite songs, in a set of the caller's own. */
+    Set<String> favorites() {
+        Set<String> songs = new LinkedHashSet<>();
+        try {
+            JSONArray saved = new JSONArray(value("musicdesk-favorites"));
+            for (int i = 0; i < saved.length(); i++) songs.add(saved.getString(i));
+        } catch (JSONException neverUsed) { /* then there are none */ }
+        return songs;
+    }
+
+    boolean saveFavorites(Set<String> songs) { return save("musicdesk-favorites", new JSONArray(songs).toString()); }
 
     /** Returns false when the value could not be saved; the old one then stays valid. */
     synchronized boolean save(String key, String value) {

@@ -113,7 +113,7 @@ async function collectDirectoryAudio(handle, prefix = '', root = '') {
 }
 
 function persistAndroidPlayback(force = false) {
-  if (restoringSavedPlayback) return;
+  if (restoringSavedPlayback || inNativeShell) return;
   const player = $('localAudioPlayer');
   const track = localTracks[currentTrackIdx] || null;
   const seconds = track && Number.isFinite(player.currentTime) ? player.currentTime : 0;
@@ -178,6 +178,7 @@ window.addEventListener('pagehide', () => persistAndroidPlayback(true));
 // Tab 切换逻辑
 function switchTab(tabName) {
   if (!['online', 'custom', 'local', 'settings'].includes(tabName)) tabName = 'online';
+  if (openedByNativeShell(tabName)) return;
   document.querySelectorAll('.tab-btn').forEach(btn => {
     const on = btn.dataset.tab === tabName;
     btn.classList.toggle('active', on);
@@ -555,6 +556,7 @@ $('androidLibraryTab').addEventListener('click', () => showAndroidLocalTab('libr
 $('androidNowPlayingTab').addEventListener('click', () => showAndroidLocalTab('player'));
 
 window.onAndroidFolderPicked = (raw, isFinal = true, wasCapped = false) => {
+  if (inNativeShell) { if (isFinal) refreshAndroidSettingsFolders(); return; }
   let records = [];
   try { records = JSON.parse(raw); } catch (_) {}
   const known = new Set(localTracks.map(localTrackKey));
@@ -1641,11 +1643,14 @@ if (/MusicDeskAndroid/i.test(navigator.userAgent)) {
   $('libraryFilterTabs').style.display = 'flex';
   $('recentCategoryBtn').hidden = false;
   $('recentDaysSelect').value = String(recentDays());
-  showAndroidLocalTab('library');
-  switchTab('local');
-  renderLocalPlaylist('');
-  renderQueue();
-  AndroidMusic.restoreFolders();
+  if (inNativeShell) window.openPageTab(nativeShellTab);
+  else {
+    showAndroidLocalTab('library');
+    switchTab('local');
+    renderLocalPlaylist('');
+    renderQueue();
+    AndroidMusic.restoreFolders();
+  }
 }
 
 // Until the last library is back, an empty list does not mean that there is no music.

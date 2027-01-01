@@ -417,6 +417,11 @@ body.android-app .collapse-btn{display:flex}
 .player-page-tabs{position:relative}
 .collapse-btn{position:absolute;left:-8px;top:-4px}
 body.android-app .android-local-tabs{display:none}
+/* Inside the native Android interface, which has its own navigation and player. */
+body.native-shell .nav-tabs,body.native-shell #androidMiniPlayer,body.native-shell .help-button{display:none!important}
+body.native-shell.android-app main{padding-bottom:0}
+body.native-shell #tab-online,body.native-shell #tab-custom{max-height:none}
+body.native-shell #tab-settings.active{padding-bottom:20px}
 
 /* Parts of the library that only the desktop layout shows. */
 .library-empty,.library-loading,.track-album,.track-fav{display:none}

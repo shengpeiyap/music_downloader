@@ -342,12 +342,23 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public void pickFolder() {
-        host.runOnUiThread(() -> {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            host.startActivityForResult(intent, MainActivity.FOLDER_CHOOSER_REQUEST);
-        });
+        host.runOnUiThread(host::pickMusicFolder);
     }
+
+    /** The page's tab to show inside the native interface, or null when the page is the whole interface. */
+    @JavascriptInterface
+    public String nativeInterfaceTab() { return host.nativeInterfaceTab(); }
+
+    /** The page went to another tab, or to "local", which the native interface shows itself. */
+    @JavascriptInterface
+    public void openNativeTab(String tab) { host.runOnUiThread(() -> host.openFromPage(tab)); }
+
+    @JavascriptInterface
+    public boolean canUseNativeInterface() { return NativeShell.available(host); }
+
+    /** Opens the screen again with the other interface. */
+    @JavascriptInterface
+    public void useNativeInterface(boolean on) { host.runOnUiThread(() -> host.useNativeInterface(on)); }
 
     @JavascriptInterface
     public void restoreFolders() {
@@ -752,10 +763,7 @@ final class AndroidMusicBridge {
     }
 
     private void requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33
-                && host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            host.runOnUiThread(() -> host.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, MainActivity.NOTIFICATION_PERMISSION_REQUEST));
-        }
+        host.runOnUiThread(host::askForNotifications);
     }
 
     @JavascriptInterface

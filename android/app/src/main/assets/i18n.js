@@ -2,6 +2,8 @@
   'use strict';
 
   const translations = {
+    '新界面（测试中）': 'New interface (being tested)', '使用新的手机界面': 'Use the new phone interface',
+    '曲库和播放改由手机直接显示，下载、编辑和设置不变。切换时会重新打开界面，音乐不会停，但还没保存的编辑会丢失。': 'The phone then draws the library and the player itself; downloading, editing and settings stay as they are. Switching opens the interface again. The music goes on, but edits that are not saved are lost.',
     '后台播放': 'Background playback', '使用旧的播放方式': 'Use the old way of playing',
     '只有播放不正常时才需要打开。旧方式更占内存，锁屏后较容易被系统关闭，也没有睡眠计时。切换时会停止播放。': 'Only needed when playback misbehaves. The old way uses more memory, is more likely to be closed while the phone is locked, and has no sleep timer. Switching stops the music.',
     '扫描手机里的音乐': 'Find music on this phone', '手机里的音乐': 'Music on this phone', '先不扫描': 'Not now', '停用': 'Turn off', '扫描': 'Scan', '存储卡': 'SD card', '手机根目录': 'Phone storage',
@@ -286,7 +288,9 @@
   "音频抓取来源:": "Audio source:",
     "想让手机用这台电脑处理下载和转换：": "To let your phone use this computer for downloads and conversion:",
     "暂无内嵌歌词": "No embedded lyrics",
-    "Spotify 曲目信息需要连接电脑服务；手机可直接搜索 MusicBrainz。": "Spotify track info needs the computer service. Your phone can search MusicBrainz directly.",
+    "请粘贴 Spotify 的分享链接（https 开头）。": "Please paste the Spotify share link (it starts with https).",
+    "已读取 Spotify 曲目信息，并按时长在 YouTube 找到对应的音频，可直接下载。": "The Spotify track info was read, and audio of the same length was found on YouTube. You can download it now.",
+    "Spotify 的页面改版了，手机暂时读不到这首歌，请用“作者 - 标题”搜索。": "Spotify changed its page, so the phone cannot read this song for now. Please search by \"artist - title\".",
     "电脑服务未连通，在线功能已锁定：检查同一 Wi‑Fi、电脑 LAN 地址/端口、配对码及防火墙。": "Cannot reach the computer service, so online features stay locked. Check the Wi‑Fi, the computer’s LAN address and port, the pairing token and the firewall.",
     "播放进度": "Playback position",
     "音轨编号": "Track number",
