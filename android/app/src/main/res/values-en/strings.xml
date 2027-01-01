@@ -96,7 +96,7 @@
     <string name="access_text">MusicDesk can only read this song so far. In the next step, choose the folder with this song and allow access. If you choose another folder or cancel, nothing is deleted.</string>
     <string name="lyrics">Lyrics</string>
     <string name="lyrics_reading">Reading the lyrics…</string>
-    <string name="lyrics_none">This song has no lyrics. You can add them on the Edit page.</string>
+    <string name="lyrics_none">This song has no lyrics.\nYou can add them on the Edit page.</string>
     <string name="lyrics_unreadable">The lyrics of this song cannot be read.</string>
     <string name="translation">Translation</string>
     <string name="translation_on">Translation: on</string>
