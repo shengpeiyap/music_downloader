@@ -657,6 +657,12 @@ class DesktopLauncherTests(unittest.TestCase):
         for row in rows:
             self.assertIn('class="switch"', row)
 
+    def test_native_interface_works_with_large_text_and_a_screen_reader(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        self.assertEqual((java / "SettingsScreen.java").read_text(encoding="utf-8").count(", wideEnough("), 2)
+        queue = (java / "QueuePanel.java").read_text(encoding="utf-8")
+        self.assertIn("view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);", queue)
+
     def test_native_interface_does_not_open_the_keyboard_by_itself(self):
         shell = Path("android/app/src/main/java/com/musicdesk/android/NativeShell.java").read_text(encoding="utf-8")
         self.assertIn("root.setFocusableInTouchMode(true);", shell)

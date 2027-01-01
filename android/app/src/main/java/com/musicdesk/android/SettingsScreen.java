@@ -237,7 +237,7 @@ final class SettingsScreen {
         LinearLayout row = ui.stack(LinearLayout.HORIZONTAL);
         TextView name = ui.line(14, Ui.MUTED, false);
         name.setText(BANDS[band]);
-        row.addView(name, ui.size(56, Ui.WRAP, 0));
+        row.addView(name, wideEnough(name, 56, "250 Hz"));
         SeekBar slider = sliders[band] = new SeekBar(host);
         slider.setMax(2 * LOUDEST);  // below zero only works from Android 8 on
         slider.setContentDescription(BANDS[band]);
@@ -257,8 +257,14 @@ final class SettingsScreen {
         row.addView(slider, ui.size(0, Ui.TOUCH, 1));
         levels[band] = ui.line(14, Ui.TEXT, false);
         levels[band].setGravity(android.view.Gravity.END);
-        row.addView(levels[band], ui.size(56, Ui.WRAP, 0));
+        row.addView(levels[band], wideEnough(levels[band], 56, "-12 dB"));
         bands.addView(row);
+    }
+
+    /** One width for all rows, so that the sliders line up; large text needs more than the usual one. */
+    private LinearLayout.LayoutParams wideEnough(TextView text, int usual, String longest) {
+        int needed = (int) Math.ceil(text.getPaint().measureText(longest)) + ui.dp(8);
+        return new LinearLayout.LayoutParams(Math.max(ui.dp(usual), needed), Ui.WRAP);
     }
 
     private JSONObject equalizerNow() { return read(EQUALIZER); }
