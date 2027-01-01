@@ -30,6 +30,27 @@ function setup(count, mode = 'sequential') {
       get mode() { return playbackMode; }, get current() { return currentTrackIdx; }, get plays() { return plays; }};
   `)(tracks, mode);
 }
+{ // The Android player's order is shown as it is; the list itself comes from the songs' places.
+  const native = fs.readFileSync(path.join(__dirname, '..', 'web', 'native_player.js'), 'utf8').replace(/\r\n/g, '\n');
+  const from = native.indexOf('    setQueue(actual, uri) {'), to = native.indexOf('    showSong(uri) {');
+  assert(from > 0 && to > from);
+  const songs = ['a', 'b', 'c'].map(uri => ({contentUri: uri})), file = {title: 'only the page can play it'};
+  const page = new Function('localTracks', 'file', `
+    ${between('const PLAYBACK_MODES', 'let libraryCategory')}
+    let playbackQueue = [...localTracks, file], playbackOrder = [], queueCleared = false;
+    const $ = () => ({hidden: true}), syncPlayerControls = () => {}, persistAndroidPlayback = () => {};
+    ${between('function shownQueue()', 'function updatePlaybackOrder(')}
+    const page = {${native.slice(from, to)}};
+    return {take: page.setQueue, get order() { return getPlaybackOrder(); }, get list() { return playbackQueue; }, get mode() { return playbackMode; }};
+  `)(songs, file);
+  const actual = {mode: 'shuffle', tracks: [{uri: 'c', place: 2}, {uri: 'deleted', place: 3}, {uri: 'a', place: 0}, {uri: 'b', place: 1}]};
+  page.take(actual, 'deleted');
+  assert.strictEqual(page.mode, 'sequential', 'a song the page does not have yet');
+  page.take(actual, 'a');
+  assert.strictEqual(page.mode, 'shuffle');
+  assert.deepStrictEqual(page.order, [songs[2], songs[0], songs[1], file]);
+  assert.deepStrictEqual(page.list, [...songs, file]);
+}
 const round = (player, count) => [player.current, ...Array.from({length: count - 1}, () => { player.next(); return player.current; })];
 const everySong = songs => assert.deepStrictEqual([...songs].sort((a, b) => a - b), songs.map((_, i) => i));
 

@@ -40,9 +40,11 @@ import java.util.Set;
  */
 final class AndroidMusicBridge {
     private final MainActivity host;
+    private final PlayerLink player;
 
     AndroidMusicBridge(MainActivity host) {
         this.host = host;
+        player = new PlayerLink(host);
     }
 
     @JavascriptInterface
@@ -432,44 +434,42 @@ final class AndroidMusicBridge {
     @JavascriptInterface
     public void playQueue(String queue) {
         requestNotificationPermission();
-        PlaybackStore.write(PlaybackStore.queueFile(host), queue);
-        order(MusicPlaybackService.ACTION_PLAY_QUEUE, 0);
+        player.playQueue(queue);
     }
 
     @JavascriptInterface
-    public void updateQueue(String queue) {
-        PlaybackStore.write(PlaybackStore.queueFile(host), queue);
-        order(MusicPlaybackService.ACTION_RELOAD_QUEUE, 0);
-    }
+    public void updateQueue(String queue) { player.updateQueue(queue); }
+
+    /** The queue as the player really plays it, or "" when it has none. */
+    @JavascriptInterface
+    public String actualQueue() { return player.queue(); }
 
     @JavascriptInterface
-    public void nativePlay(double seconds) { order(MusicPlaybackService.ACTION_NATIVE_PLAY, seconds); }
+    public void nativePlay(double seconds) { player.play(seconds); }
 
     @JavascriptInterface
-    public void nativePause() { order(MusicPlaybackService.ACTION_NATIVE_PAUSE, 0); }
+    public void nativePause() { player.pause(); }
 
     @JavascriptInterface
-    public void nativeSeek(double seconds) { order(MusicPlaybackService.ACTION_NATIVE_SEEK, seconds); }
+    public void nativeSeek(double seconds) { player.seek(seconds); }
 
     @JavascriptInterface
-    public void nativeStop() { order(MusicPlaybackService.ACTION_NATIVE_STOP, 0); }
+    public void nativeStop() { player.stop(); }
 
     @JavascriptInterface
     public void setNativeEqualizer(String settings) {
-        PlaybackStore.write(PlaybackStore.equalizerFile(host), settings);
-        if (host.musicNeedsNoPage) order(MusicPlaybackService.ACTION_RELOAD_EQUALIZER, 0);
+        player.setEqualizer(settings, host.musicNeedsNoPage);
     }
 
     /** @param rules {ringing, others}, each "play", "duck" or "pause" */
     @JavascriptInterface
     public void setInterruptionRules(String rules) {
-        PlaybackStore.write(PlaybackStore.interruptionsFile(host), rules);
-        if (host.musicNeedsNoPage) order(MusicPlaybackService.ACTION_RELOAD_INTERRUPTIONS, 0);
+        player.setInterruptionRules(rules, host.musicNeedsNoPage);
     }
 
     /** @param minutes 0 switches the timer off, -1 stops the music after the current song */
     @JavascriptInterface
-    public void setSleepTimer(int minutes) { order(MusicPlaybackService.ACTION_SLEEP_TIMER, minutes * 60.0); }
+    public void setSleepTimer(int minutes) { player.setSleepTimer(minutes); }
 
     @JavascriptInterface
     public boolean hasCallPermission() { return CallWatcher.allowed(host); }
@@ -486,16 +486,7 @@ final class AndroidMusicBridge {
     public void setPageNeeded(boolean needed) { host.pageNeeded = needed; }
 
     @JavascriptInterface
-    public String nativePlaybackState() { return PlaybackStore.lastState(host); }
-
-    private void order(String action, double seconds) {
-        try {
-            host.startService(new Intent(host, MusicPlaybackService.class).setAction(action)
-                    .putExtra(MusicPlaybackService.EXTRA_POSITION, (long) (seconds * 1000)));
-        } catch (IllegalStateException notInForeground) {
-            // Android refuses to start the player from a hidden page; the next tap in the app will do it.
-        }
-    }
+    public String nativePlaybackState() { return player.state(); }
 
     /** Needs no permission, and is silent when the user has switched touch vibration off. */
     @JavascriptInterface

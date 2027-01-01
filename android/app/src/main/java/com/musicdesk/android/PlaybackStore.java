@@ -3,16 +3,22 @@ package com.musicdesk.android;
 import android.content.Context;
 import android.os.SystemClock;
 import android.util.AtomicFile;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * What the page and the native player both need: the queue and the last known state. The player may
- * live in its own process, so this uses small files and never static fields.
+ * What the page and the native player both need: the queue and the last known state. The player
+ * lives in its own process, so this uses small files and never static fields. Nothing locks a file
+ * between processes, so each has only one writer, and everybody else reads it with peek().
  */
 final class PlaybackStore {
     private static final String PREF_ENABLED = "native-playback";
@@ -32,7 +38,11 @@ final class PlaybackStore {
                 .putBoolean(PREF_ENABLED, enabled).apply();
     }
 
+    /** The queue the page asks for. Only the page writes it. */
     static AtomicFile queueFile(Context context) { return new AtomicFile(new File(context.getFilesDir(), "playback-queue.json")); }
+    /** The queue as it is really played, which the notification can change too. Only the player writes it. */
+    static AtomicFile actualQueueFile(Context context) { return new AtomicFile(new File(context.getFilesDir(), "playback-actual-queue.json")); }
+    /** Only the player writes it. */
     static AtomicFile stateFile(Context context) { return new AtomicFile(new File(context.getFilesDir(), "playback-state.json")); }
 
     static AtomicFile equalizerFile(Context context) { return new AtomicFile(new File(context.getFilesDir(), "equalizer.json")); }
@@ -41,7 +51,7 @@ final class PlaybackStore {
 
     /** The state for a page that has just opened, or "" when nothing was played yet. */
     static String lastState(Context context) {
-        JSONObject state = read(stateFile(context));
+        JSONObject state = peek(stateFile(context));
         if (state == null) return "";
         // The clock starts again with the phone, so a state from before a restart looks newer than now.
         long age = SystemClock.elapsedRealtime() - state.optLong("at");
@@ -49,6 +59,47 @@ final class PlaybackStore {
             // Music that Android ended must not start again by itself just because the app was opened.
             return state.put("playing", state.optBoolean("playing") && age >= 0 && age < FRESH_MS).toString();
         } catch (JSONException impossible) { return ""; }
+    }
+
+    /**
+     * For a file that another process writes: AtomicFile.readFully() would repair it, and so undo a
+     * write that is just going on. Null when there is nothing whole to read right now.
+     */
+    static JSONObject peek(AtomicFile file) {
+        File base = file.getBaseFile();
+        for (File candidate : new File[]{base, new File(base.getPath() + ".bak")}) {  // the old one, before Android 11
+            try (FileInputStream input = new FileInputStream(candidate)) {
+                ByteArrayOutputStream text = new ByteArrayOutputStream();
+                byte[] buffer = new byte[65536];
+                for (int count; (count = input.read(buffer)) > 0; ) text.write(buffer, 0, count);
+                return new JSONObject(text.toString("UTF-8"));
+            } catch (IOException | JSONException unusable) { /* try the other one */ }
+        }
+        return null;
+    }
+
+    /** Null when the data holds no usable queue. */
+    static PlaybackQueue toQueue(JSONObject data) {
+        if (data == null) return null;
+        try {
+            JSONArray items = data.getJSONArray("tracks");
+            List<PlaybackQueue.Track> tracks = new ArrayList<>();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                tracks.add(new PlaybackQueue.Track(item.getString("uri"), item.optString("title"),
+                        item.optString("artist"), item.optString("album"), item.optInt("place", i)));
+            }
+            return new PlaybackQueue(tracks, data.getInt("index"), data.optString("mode"));
+        } catch (JSONException | IllegalArgumentException unusable) { return null; }
+    }
+
+    static JSONObject toJson(PlaybackQueue queue) throws JSONException {
+        JSONArray items = new JSONArray();
+        for (PlaybackQueue.Track track : queue.tracks()) {
+            items.put(new JSONObject().put("uri", track.uri).put("title", track.title).put("artist", track.artist)
+                    .put("album", track.album).put("place", track.place()));
+        }
+        return new JSONObject().put("index", queue.index()).put("mode", queue.mode()).put("tracks", items);
     }
 
     static JSONObject read(AtomicFile file) {

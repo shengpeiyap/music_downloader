@@ -80,7 +80,7 @@ public class PlaybackQueueTest {
             String last = queue.current().title;
             assertTrue(queue.next(true));
             assertNotEquals(last, queue.current().title);
-            assertEquals(i, queue.round());
+            assertEquals(i, queue.changes());
         }
         PlaybackQueue single = queue(1, 0, "shuffle+repeat-all");
         assertTrue(single.next(true));
@@ -94,6 +94,65 @@ public class PlaybackQueueTest {
         assertEquals(Arrays.asList("shuffle+repeat-all", "shuffle+repeat-one", "shuffle"), modes);
         assertTrue(queue.next(true));
         assertEquals("T1", queue.current().title);
+    }
+
+    private static String order(PlaybackQueue queue) {
+        StringBuilder titles = new StringBuilder();
+        for (PlaybackQueue.Track track : queue.tracks()) titles.append(track.title);
+        return titles.toString();
+    }
+
+    @Test public void aMovedSongIsPlayedWhereItWasPut() {
+        PlaybackQueue queue = queue(4, 1, "sequential");
+        assertTrue(queue.move("uri3", "uri1"));
+        assertEquals("T0T1T3T2", order(queue));
+        assertEquals("T1", queue.current().title);
+        assertTrue(queue.next(true));
+        assertEquals("T3", queue.current().title);
+        assertTrue(queue.move("uri2", ""));
+        assertEquals("T2T0T1T3", order(queue));
+    }
+
+    @Test public void movingTheCurrentSongKeepsItPlaying() {
+        PlaybackQueue queue = queue(4, 0, "sequential");
+        assertTrue(queue.move("uri0", "uri2"));
+        assertEquals("T0", queue.current().title);
+        assertTrue(queue.next(true));
+        assertEquals("T3", queue.current().title);
+    }
+
+    @Test public void theOrderByHandBecomesTheListUnlessShuffled() {
+        PlaybackQueue queue = queue(5, 2, "sequential");
+        queue.move("uri4", "");
+        queue.toggleShuffle();
+        queue.move(queue.tracks().get(4).uri, queue.current().uri);
+        queue.toggleShuffle();
+        assertEquals("T4T0T1T2T3", order(queue));
+        assertEquals("T2", queue.current().title);
+    }
+
+    @Test public void aMoveThatMakesNoSenseChangesNothing() {
+        PlaybackQueue queue = queue(3, 1, "sequential");
+        assertFalse(queue.move("gone", "uri1"));
+        assertFalse(queue.move("uri0", "gone"));
+        assertFalse(queue.move("uri0", "uri0"));
+        assertEquals("T0T1T2", order(queue));
+        assertEquals(0, queue.changes());
+    }
+
+    @Test public void onlyAChangeOfOrderOrModeCounts() {
+        PlaybackQueue queue = queue(5, 0, "sequential");
+        queue.next(true);
+        queue.previous();
+        queue.resumeAt("uri3", "sequential");
+        assertEquals(0, queue.changes());
+        queue.toggleRepeat();
+        queue.toggleShuffle();
+        queue.move("uri0", "");
+        assertTrue(queue.changes() >= 2);
+        int before = queue.changes();
+        queue.resumeAt("uri3", "repeat-one");
+        assertTrue(queue.changes() > before);
     }
 
     @Test public void resumesAtTheSongAndModeOfTheEarlierPlayer() {

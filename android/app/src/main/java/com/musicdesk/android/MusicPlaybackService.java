@@ -32,6 +32,10 @@ public final class MusicPlaybackService extends Service {
     /** Orders for the native player; the queue itself is too large for an intent and comes as a file. */
     static final String ACTION_PLAY_QUEUE = "com.musicdesk.android.PLAY_QUEUE";
     static final String ACTION_RELOAD_QUEUE = "com.musicdesk.android.RELOAD_QUEUE";
+    /** Puts EXTRA_SONG right after EXTRA_AFTER, or first when that is empty. Both are addresses, as the song may change meanwhile. */
+    static final String ACTION_MOVE_SONG = "com.musicdesk.android.MOVE_SONG";
+    static final String EXTRA_SONG = "song";
+    static final String EXTRA_AFTER = "after";
     static final String ACTION_RELOAD_EQUALIZER = "com.musicdesk.android.RELOAD_EQUALIZER";
     static final String ACTION_RELOAD_INTERRUPTIONS = "com.musicdesk.android.RELOAD_INTERRUPTIONS";
     static final String ACTION_NATIVE_PLAY = "com.musicdesk.android.NATIVE_PLAY";
@@ -43,7 +47,7 @@ public final class MusicPlaybackService extends Service {
     /** Sent to the page whenever something changes; the state is JSON in EXTRA_STATE. */
     static final String ACTION_STATE = "com.musicdesk.android.PLAYBACK_STATE";
     static final String EXTRA_STATE = "state";
-    private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_RELOAD_EQUALIZER,
+    private static final List<String> ORDERS = Arrays.asList(ACTION_PLAY_QUEUE, ACTION_RELOAD_QUEUE, ACTION_MOVE_SONG, ACTION_RELOAD_EQUALIZER,
             ACTION_RELOAD_INTERRUPTIONS, ACTION_SLEEP_TIMER,
             ACTION_NATIVE_PLAY, ACTION_NATIVE_PAUSE, ACTION_NATIVE_SEEK, ACTION_NATIVE_STOP);
     private static final long REST_AFTER_PAUSE_MS = 10 * 60_000L;
@@ -75,6 +79,12 @@ public final class MusicPlaybackService extends Service {
     private boolean playing;
     private String mode = "sequential";
     private NativePlayback nativePlayback;
+    /** Identifies what is in the actual queue's file, so that the page knows when to read it again. */
+    private long order;
+    /** The page's last queue that arrived here. */
+    private long request;
+    private PlaybackQueue savedQueue;
+    private int savedChanges;
     /** Paused for long: the player is released, but the media session still takes the headset's buttons. */
     private boolean resting;
     private final SleepTimer sleep = new SleepTimer();
@@ -88,11 +98,17 @@ public final class MusicPlaybackService extends Service {
     };
 
     /** Returns false when the order needed a running player or a queue and there is none. */
-    private boolean obey(String action, long time) {
-        switch (action) {
-            case ACTION_PLAY_QUEUE: return open(readQueue(), 0, null);
+    private boolean obey(Intent intent) {
+        long time = intent.getLongExtra(EXTRA_POSITION, 0);
+        switch (intent.getAction()) {
+            case ACTION_PLAY_QUEUE: return open(readRequest(), 0, null);
             case ACTION_NATIVE_PLAY:
-                if (nativePlayback == null) return open(readQueue(), time, null);
+                if (nativePlayback == null) {
+                    PlaybackQueue last = readQueue();
+                    JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
+                    if (last != null && state != null) last.resumeAt(state.optString("uri"), state.optString("mode"));
+                    return open(last, time, null);
+                }
                 nativePlayback.play();
                 return true;
             case ACTION_NATIVE_PAUSE:
@@ -112,19 +128,36 @@ public final class MusicPlaybackService extends Service {
                 break;
             case ACTION_SLEEP_TIMER:
                 sleep.set(time, System.currentTimeMillis());
-                if (nativePlayback != null) showNative(); else noteSleep();
+                if (nativePlayback != null) showNative(); else tellPage();
                 break;
             case ACTION_RELOAD_QUEUE:
-                PlaybackQueue queue = readQueue();
+                PlaybackQueue queue = readRequest();
                 if (queue == null) break;
-                if (nativePlayback != null) nativePlayback.replaceQueue(queue);
-                else noteMode(queue.mode());
+                if (nativePlayback != null) {
+                    nativePlayback.replaceQueue(queue);
+                    showNative();
+                } else {
+                    saveQueue(queue);
+                    noteMode(queue.mode());
+                }
+                break;
+            case ACTION_MOVE_SONG:
+                PlaybackQueue moving = nativePlayback != null ? nativePlayback.queue() : readQueue();
+                String song = intent.getStringExtra(EXTRA_SONG), after = intent.getStringExtra(EXTRA_AFTER);
+                if (moving == null || song == null || after == null || !moving.move(song, after)) break;
+                if (nativePlayback != null) showNative();
+                else {
+                    saveQueue(moving);
+                    tellPage();
+                }
                 break;
             default:
                 stopNative();
                 resting = false;
                 sleep.clear();
                 PlaybackStore.stateFile(this).delete();
+                PlaybackStore.actualQueueFile(this).delete();
+                savedQueue = null;
                 return false;
         }
         return nativePlayback != null || resting;
@@ -222,12 +255,13 @@ public final class MusicPlaybackService extends Service {
         if (wait >= 0) handler.postDelayed(checkSleep, wait);
     }
 
-    /** Without a player, the state file keeps the timer for the next one. */
-    private void noteSleep() {
+    /** Without a player, the state file keeps the timer and the order of the songs for the next one. */
+    private void tellPage() {
+        if (savedQueue == null) readQueue();  // for its order, when this process has only just started
         JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
         if (state == null) return;
         try {
-            PlaybackStore.write(PlaybackStore.stateFile(this), state.put("sleep", sleep.toString()).toString());
+            PlaybackStore.write(PlaybackStore.stateFile(this), state.put("sleep", sleep.toString()).put("order", order).put("request", request).toString());
             sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName())
                     .putExtra(EXTRA_STATE, state.put("playing", false).toString()));
         } catch (JSONException impossible) { /* no timer then */ }
@@ -237,7 +271,7 @@ public final class MusicPlaybackService extends Service {
     private void noteMode(String chosen) {
         JSONObject state = PlaybackStore.read(PlaybackStore.stateFile(this));
         if (state == null) return;
-        try { PlaybackStore.write(PlaybackStore.stateFile(this), state.put("mode", chosen).toString()); }
+        try { PlaybackStore.write(PlaybackStore.stateFile(this), state.put("mode", chosen).put("order", order).put("request", request).toString()); }
         catch (JSONException impossible) { return; }
         if (!resting) return;
         mode = chosen;
@@ -245,19 +279,35 @@ public final class MusicPlaybackService extends Service {
         showForeground();
     }
 
+    /** What the page asks for. From here on the player counts as having heard of it. */
+    private PlaybackQueue readRequest() {
+        JSONObject data = PlaybackStore.peek(PlaybackStore.queueFile(this));
+        PlaybackQueue queue = PlaybackStore.toQueue(data);
+        if (queue == null) return null;
+        request = data.optLong("request");
+        savedQueue = null;  // even if it is not taken over, the page has to hear what is played instead
+        return queue;
+    }
+
+    /** The queue as it was last played. Before the first one, or when the file is damaged, the page's. */
     private PlaybackQueue readQueue() {
-        JSONObject data = PlaybackStore.read(PlaybackStore.queueFile(this));
-        if (data == null) return null;
-        try {
-            JSONArray items = data.getJSONArray("tracks");
-            List<PlaybackQueue.Track> tracks = new ArrayList<>();
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.getJSONObject(i);
-                tracks.add(new PlaybackQueue.Track(item.getString("uri"), item.optString("title"),
-                        item.optString("artist"), item.optString("album"), item.optInt("place", i)));
-            }
-            return new PlaybackQueue(tracks, data.getInt("index"), data.optString("mode"));
-        } catch (JSONException | IllegalArgumentException unusable) { return null; }
+        JSONObject data = PlaybackStore.read(PlaybackStore.actualQueueFile(this));
+        PlaybackQueue queue = PlaybackStore.toQueue(data);
+        if (queue == null) return readRequest();
+        order = data.optLong("order");
+        request = data.optLong("request");
+        savedQueue = queue;
+        savedChanges = queue.changes();
+        return queue;
+    }
+
+    private void saveQueue(PlaybackQueue queue) {
+        if (queue == savedQueue && queue.changes() == savedChanges) return;
+        order = Math.max(order + 1, System.currentTimeMillis());
+        try { PlaybackStore.write(PlaybackStore.actualQueueFile(this), PlaybackStore.toJson(queue).put("order", order).put("request", request).toString()); }
+        catch (JSONException impossible) { return; }
+        savedQueue = queue;
+        savedChanges = queue.changes();
     }
 
     private void stopNative() {
@@ -303,6 +353,7 @@ public final class MusicPlaybackService extends Service {
         }
         handler.removeCallbacks(rest);
         if (!playing && !nativePlayback.isInterrupted()) handler.postDelayed(rest, REST_AFTER_PAUSE_MS);
+        saveQueue(nativePlayback.queue());  // before the page hears of it
         sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName()).putExtra(EXTRA_STATE, remember()));
         updateSession();
         showForeground();
@@ -344,7 +395,7 @@ public final class MusicPlaybackService extends Service {
                     .put("uri", nativePlayback.queue().current().uri).put("position", nativePlayback.position() / 1000.0)
                     .put("duration", nativePlayback.duration() / 1000.0)
                     .put("playing", nativePlayback.isPlaying()).put("mode", nativePlayback.queue().mode())
-                    .put("round", nativePlayback.queue().round())
+                    .put("order", order).put("request", request)
                     .put("at", SystemClock.elapsedRealtime()).put("time", System.currentTimeMillis())
                     .put("sleep", sleep.toString())
                     .put("headset", NativePlayback.usesHeadset(this)).put("voice", NativePlayback.inVoiceMode(this))
@@ -401,7 +452,7 @@ public final class MusicPlaybackService extends Service {
             return START_NOT_STICKY;
         }
         if (action != null && ORDERS.contains(action)) {
-            if (!obey(action, intent.getLongExtra(EXTRA_POSITION, 0))) {
+            if (!obey(intent)) {
                 stopForeground(true);
                 stopSelf(startId);  // not when a newer order, such as "play", is already waiting
             }

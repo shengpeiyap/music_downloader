@@ -2344,6 +2344,21 @@ class EqualizerWiringTests(unittest.TestCase):
         self.assertIn('id="pagePlaybackToggle"', page)
         self.assertIn("AndroidMusic.setNativePlaybackEnabled(!event.target.checked)", page)
 
+    def test_each_playback_file_has_one_writer(self):
+        # Nothing locks these files between the two processes, and readFully() repairs, which is a write.
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        files = {path.name: path.read_text(encoding="utf-8") for path in java.glob("*.java")}
+        for name, text in files.items():
+            in_player = name in ("MusicPlaybackService.java", "NativePlayback.java")
+            theirs = "queueFile|equalizerFile|interruptionsFile" if in_player else "actualQueueFile|stateFile"
+            self.assertNotRegex(text, rf"(?<!void )\b(?:read|write)\((?:PlaybackStore\.)?(?:{theirs})\(", name)
+        service = files["MusicPlaybackService.java"]
+        # The page reads the actual queue as soon as it hears of it, so it has to be there by then.
+        show = service.split("private void showNative() {", 1)[1].split("\n    }\n", 1)[0]
+        self.assertLess(show.index("saveQueue("), show.index("sendBroadcast("))
+        # After "stop" the next queue starts from the page again.
+        self.assertIn("PlaybackStore.actualQueueFile(this).delete();", service)
+
     def test_a_long_pause_keeps_the_media_session_for_the_headset(self):
         service = Path("android/app/src/main/java/com/musicdesk/android/MusicPlaybackService.java").read_text(encoding="utf-8")
         rest = service.split("Runnable rest = () -> {", 1)[1].split("};", 1)[0]

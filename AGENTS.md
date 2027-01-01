@@ -110,7 +110,8 @@ android/app/src/main/
     Interruptions.java    # 来电、通话和其他声音打断时怎么处理；不依赖 Android，可用 JUnit 测试
     SleepTimer.java       # 睡眠计时：到点或播完这首就停、最后 10 秒渐弱；不依赖 Android，可用 JUnit 测试
     CallWatcher.java      # 有“电话”权限时得知响铃和通话，不读取号码
-    PlaybackStore.java    # 网页和播放进程共用的队列与状态文件；两者不在同一进程，不能用静态变量沟通
+    PlaybackStore.java    # 网页和播放进程共用的队列与状态文件；两者不在同一进程，不能用静态变量沟通。每个文件只有一方写，另一方用 peek() 读
+    PlayerLink.java       # 界面给播放进程下命令、读取状态和实际队列；网页桥接和以后的原生界面共用
     PlaybackQueue.java    # 播放顺序与播放模式；不依赖 Android，可用 JUnit 测试
   python/musicdesk_downloader.py  # 手机端 Python：yt-dlp 下载、MusicBrainz、LRCLIB、标签读写
 android/ffmpeg-kit-maven/  # 本地 Maven 仓库里的 ffmpeg-kit AAR

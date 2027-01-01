@@ -20,17 +20,27 @@ let later = [];
 const create = new Function('HTMLMediaElement', 'Date', 'document', 'setInterval', 'setTimeout', 'window', '$', 'AndroidMusic',
   `${source}\nreturn Object.assign(createNativePlayer, {describeSleepTimer});`)(HTMLMediaElement, FakeDate, {hidden: false}, () => {}, fn => later.push(fn), {}, null, undefined);
 
+const queueOf = (uris, mode = 'sequential') => ({index: 0, mode, tracks: uris.map((uri, place) => ({uri, place}))});
 function setup(onShow = () => {}) {
   later = [];
-  const orders = [], events = [], shown = [], state = {mode: 'sequential', queue: {index: 0}};
-  const bridge = new Proxy({}, {get: (_, name) => (...args) => { orders.push([name, ...args]); }});
+  const orders = [], events = [], shown = [], state = {queue: queueOf(['a', 'b', 'c']), actual: null, taken: 0};
+  const bridge = new Proxy({}, {get: (_, name) => (...args) => {
+    if (name === 'actualQueue') return state.actual ? JSON.stringify(state.actual) : '';
+    orders.push([name, ...args]);
+  }});
   const element = new HTMLMediaElement();
   for (const type of ['play', 'pause', 'timeupdate']) element.addEventListener(type, () => events.push(type));
-  const page = {queue: () => state.queue, mode: () => state.mode, setMode: mode => { state.mode = mode; }, showSong: uri => { shown.push(uri); onShow(uri, player); }};
+  const page = {queue: () => state.queue, setQueue: actual => { state.taken++; state.queue = {index: 0, mode: actual.mode, tracks: actual.tracks}; },
+    showSong: uri => { shown.push(uri); onShow(uri, player); }};
   const player = create(element, bridge, page);
-  return {page, orders, events, shown, state, element, player};
+  /** What the Android player does after an order from the page, or by itself: a new actual queue. */
+  const play = (queue, order, request = orders.length ? JSON.parse(orders.findLast(([name]) => name.endsWith('Queue'))[1]).request : 0) => {
+    state.actual = {...queue, order, request};
+    return {order, request};
+  };
+  return {play, orders, events, shown, state, element, player};
 }
-const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true, mode: 'sequential', time: now, ...extra});
+const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true, time: now, ...extra});
 
 { // Until a song starts, and for files only the page can read, the element stays an ordinary one.
   const {element, orders, player} = setup();
@@ -42,7 +52,8 @@ const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true,
 { // Orders go to the player, and the clock runs without asking it.
   const {element, orders, events, player} = setup();
   player.start('a');
-  assert.deepStrictEqual([orders[0], element.paused, element.src], [['playQueue', '{"index":0}'], false, 'a']);
+  const sent = JSON.parse(orders[0][1]);
+  assert.deepStrictEqual([orders[0][0], sent.tracks.length, sent.request, element.paused, element.src], ['playQueue', 3, now, false, 'a']);
   player.report(report('a'));
   now += 5000;
   assert.strictEqual(element.currentTime, 5);
@@ -58,12 +69,36 @@ const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true,
   assert.strictEqual(orders.at(-1)[0], 'nativeStop');
   assert.strictEqual(player.active, false);
 }
-{ // The player moves on by itself and the notification changes the mode: the page follows.
-  const {shown, orders, state, player} = setup();
-  player.start('a'); player.report(report('a'));
-  now += 2000;
-  player.report(report('b', {mode: 'shuffle'}));
-  assert.deepStrictEqual([shown, state.mode, orders.length], [['b'], 'shuffle', 1]);
+{ // The player moves on by itself and the notification shuffles: the page shows that very order.
+  const {shown, orders, state, player, play} = setup((song, player) => player.syncQueue());
+  player.start('a'); player.report(report('a', play(state.queue, 1)));
+  assert.strictEqual(state.taken, 0, 'the queue the page sent itself is nothing new');
+  player.report(report('b', play(queueOf(['a', 'c', 'b'], 'shuffle'), 2)));
+  assert.deepStrictEqual([shown, state.queue.mode, state.queue.tracks.map(track => track.uri), orders.length], [['b'], 'shuffle', ['a', 'c', 'b'], 1]);
+  player.report(report('b', {order: 2, request: state.actual.request}));
+  assert.strictEqual(state.taken, 1, 'the same order is taken over only once');
+}
+{ // A queue the player has not heard of yet is newer than the one it reports.
+  const {orders, state, player, play} = setup();
+  player.start('a'); player.report(report('a', play(state.queue, 1)));
+  state.queue = queueOf(['a', 'c']); player.syncQueue();
+  const late = play(queueOf(['c', 'b', 'a'], 'shuffle'), 2, JSON.parse(orders[0][1]).request);
+  player.report(report('a', late));
+  assert.deepStrictEqual([state.taken, state.queue.tracks.length], [0, 2]);
+  // It was not taken over, because the player was at another song: then the player's queue counts.
+  player.report(report('b', play(queueOf(['c', 'b', 'a'], 'shuffle'), 3)));
+  assert.deepStrictEqual([state.taken, state.queue.tracks.length], [1, 3]);
+}
+{ // A file that is being written, or newer than the report, waits for the next report.
+  const {state, player, play} = setup();
+  player.start('a');
+  const first = play(queueOf(['c', 'a'], 'shuffle'), 5); state.actual = null;
+  player.report(report('a', first));
+  play(queueOf(['c', 'a'], 'shuffle'), 6);
+  player.report(report('a', first));
+  assert.strictEqual(state.taken, 0);
+  player.report(report('a', {...first, order: 6}));
+  assert.strictEqual(state.taken, 1);
 }
 { // A late report about the old song is ignored, unless the new one turned out to be unreadable.
   const {shown, player, element} = setup();
@@ -79,30 +114,22 @@ const report = (uri, extra) => ({uri, position: 0, duration: 200, playing: true,
   const {orders, element, player, state} = setup();
   player.restore('a', {position: 30, duration: 200, playing: true, time: now - 4000});
   assert.deepStrictEqual([element.currentTime, element.paused, orders], [34, false, []]);
-  player.syncQueue(); player.syncQueue(); state.queue = {index: 1}; player.syncQueue();
-  assert.strictEqual(orders.length, 2, 'the queue is only sent when it changed');
+  player.syncQueue(); player.syncQueue(); state.queue = {...state.queue, index: 1}; player.syncQueue();
+  assert.strictEqual(orders.length, 1, 'the queue is only sent when its songs or mode changed');
 }
 { // A mode chosen on the page reaches the player, and the player's next report keeps it.
-  const {orders, player, state} = setup();
+  const {orders, player, state, play} = setup();
   player.restore('a', {position: 30, duration: 200, playing: true, time: now});
-  state.mode = 'repeat-one'; state.queue = {index: 0, mode: 'repeat-one'}; player.syncQueue();
+  state.queue = queueOf(['a', 'b', 'c'], 'repeat-one'); player.syncQueue();
   assert.strictEqual(JSON.parse(orders[0][1]).mode, 'repeat-one');
-  player.report(report('a', {mode: 'repeat-one'}));
-  assert.strictEqual(state.mode, 'repeat-one');
+  player.report(report('a', play(state.queue, 1)));
+  assert.strictEqual(state.queue.mode, 'repeat-one');
 }
-{ // Song and mode changed while the page slept: it must not send its old mode back.
-  const {orders, shown, player, state} = setup((song, player) => { state.queue = {mode: state.mode}; player.syncQueue(); });
-  player.restore('a', {position: 30, duration: 200, playing: true, time: now});
-  player.report(report('b', {mode: 'repeat-one'}));
-  assert.deepStrictEqual([shown, JSON.parse(orders[0][1]).mode], [['b'], 'repeat-one']);
-}
-{ // The player shuffled for another round: the page needs a new order from that song on, but only once.
-  const {player, page} = setup();
-  const rounds = []; page.newRound = uri => rounds.push(uri);
-  player.start('a'); player.report(report('a')); now += 2000;
-  player.report(report('b', {round: 1})); player.report(report('b', {round: 1}));
-  player.report(report('b', {round: 0})); player.report(report('c', {round: 1}));
-  assert.deepStrictEqual(rounds, ['b', 'c']);
+{ // The order changed while the page was closed: it shows the new one and must not send its old one back.
+  const {orders, player, state, play} = setup();
+  player.restore('a', {position: 30, duration: 200, playing: true, time: now, ...play(queueOf(['b', 'a', 'c'], 'shuffle'), 7, 123)});
+  player.syncQueue();
+  assert.deepStrictEqual([orders, state.queue.mode, state.queue.tracks[0].uri], [[], 'shuffle', 'b']);
 }
 { // The sleep timer's list shows what is left of it.
   const describe = create.describeSleepTimer;

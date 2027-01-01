@@ -16,7 +16,7 @@ final class PlaybackQueue {
         final String artist;
         final String album;
         /** Where the song is in the list itself, whatever order it is played in. */
-        final int place;
+        private int place;
 
         Track(String uri, String title, String artist, String album, int place) {
             this.uri = uri;
@@ -25,13 +25,15 @@ final class PlaybackQueue {
             this.album = album;
             this.place = place;
         }
+
+        int place() { return place; }
     }
 
     private final List<Track> tracks;
     private int index;
     private boolean shuffle;
     private String repeat = NO_REPEAT;
-    private int round;
+    private int changes;
 
     /** @param tracks in playing order, so already shuffled when the mode says so */
     PlaybackQueue(List<Track> tracks, int index, String mode) {
@@ -42,11 +44,13 @@ final class PlaybackQueue {
     }
 
     Track current() { return tracks.get(index); }
+    int index() { return index; }
     int size() { return tracks.size(); }
+    List<Track> tracks() { return Collections.unmodifiableList(tracks); }
     boolean shuffle() { return shuffle; }
     String repeat() { return repeat; }
-    /** How often this queue was shuffled again after its last song. The page then needs a new order too. */
-    int round() { return round; }
+    /** Counts every change of order or mode; going to another song is none. */
+    int changes() { return changes; }
 
     /** "sequential", "repeat-all", "repeat-one", "shuffle", "shuffle+repeat-all" or "shuffle+repeat-one". */
     String mode() {
@@ -80,12 +84,15 @@ final class PlaybackQueue {
             Track last = current();
             Collections.shuffle(tracks);
             if (tracks.get(0) == last) Collections.swap(tracks, 0, 1 + (int) (Math.random() * (tracks.size() - 1)));
-            round++;
+            changes++;
         }
         index = 0;
     }
 
-    void toggleRepeat() { repeat = REPEATS.get((REPEATS.indexOf(repeat) + 1) % REPEATS.size()); }
+    void toggleRepeat() {
+        repeat = REPEATS.get((REPEATS.indexOf(repeat) + 1) % REPEATS.size());
+        changes++;
+    }
 
     /** On: the current song first and then all others. Off: back to the list, going on after the current song. */
     void toggleShuffle() {
@@ -98,18 +105,39 @@ final class PlaybackQueue {
             tracks.sort((a, b) -> Integer.compare(a.place, b.place));
         }
         index = tracks.indexOf(playing);
+        changes++;
+    }
+
+    /**
+     * Puts a song right after another one, or first when {@code after} is empty. The current song goes on.
+     * Shuffled, only this round changes; switching shuffle off still goes back to the list as it was.
+     */
+    boolean move(String uri, String after) {
+        Track song = find(uri), before = find(after);
+        if (song == null || song == before || before == null && !after.isEmpty()) return false;
+        Track playing = current();
+        tracks.remove(song);
+        tracks.add(before == null ? 0 : tracks.indexOf(before) + 1, song);
+        index = tracks.indexOf(playing);
+        if (!shuffle) for (int i = 0; i < tracks.size(); i++) tracks.get(i).place = i;
+        changes++;
+        return true;
+    }
+
+    private Track find(String uri) {
+        for (Track track : tracks) if (track.uri.equals(uri)) return track;
+        return null;
     }
 
     /** Go to the song and mode of an earlier player. Returns false when the song is not in the queue. */
     boolean resumeAt(String uri, String lastMode) {
-        for (int i = 0; i < tracks.size(); i++) {
-            if (!tracks.get(i).uri.equals(uri)) continue;
-            index = i;
-            if (lastMode.isEmpty()) return true;
-            if (lastMode.startsWith("shuffle") != shuffle) toggleShuffle();
-            readMode(lastMode);
-            return true;
-        }
-        return false;
+        Track song = find(uri);
+        if (song == null) return false;
+        index = tracks.indexOf(song);
+        if (lastMode.isEmpty() || lastMode.equals(mode())) return true;
+        if (lastMode.startsWith("shuffle") != shuffle) toggleShuffle();
+        readMode(lastMode);
+        changes++;
+        return true;
     }
 }
