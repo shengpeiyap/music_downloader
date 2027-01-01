@@ -128,6 +128,8 @@ final class LibraryScreen {
         addChip(row, LibraryView.Category.RECENT, R.string.recently_added);
         HorizontalScrollView sliding = new HorizontalScrollView(ui.context);
         sliding.setHorizontalScrollBarEnabled(false);
+        sliding.setHorizontalFadingEdgeEnabled(true);  // shows that there is more to the side
+        sliding.setFadingEdgeLength(ui.dp(48));
         sliding.addView(row);
         chipRow = sliding;
         head.addView(sliding, ui.size(Ui.FILL, Ui.WRAP, 0));

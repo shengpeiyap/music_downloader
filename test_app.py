@@ -650,6 +650,11 @@ class DesktopLauncherTests(unittest.TestCase):
         for rule in found:
             self.assertIn(rule.replace("dvh", "vh") + ";" + rule, styles)
 
+    def test_native_interface_says_what_is_going_on(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        self.assertIn("playback.playing() ? R.string.now_playing : R.string.paused", (java / "PlayerScreen.java").read_text(encoding="utf-8"))
+        self.assertIn("sliding.setHorizontalFadingEdgeEnabled(true);", (java / "LibraryScreen.java").read_text(encoding="utf-8"))
+
     def test_settings_switches_all_look_the_same(self):
         rows = [line for line in Path("index.html").read_text(encoding="utf-8").splitlines()
                 if "settings-row" in line and 'type="checkbox"' in line]

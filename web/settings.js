@@ -19,7 +19,7 @@ function updateStatusChip(connected) {
   const chip = $('statusChip'), text = $('statusChipText');
   if (!chip || !text) return;
   if (!window.AndroidMusic) { text.textContent = '本机运行'; chip.classList.remove('local'); return; }
-  text.textContent = connected ? '已连接电脑' : '本机处理';
+  text.textContent = connected ? '已连接电脑' : '未连接电脑';
   chip.classList.toggle('local', !connected);
 }
 function updateApiConnectionMessage(connected, message = '') {
@@ -33,7 +33,7 @@ function updateApiConnectionMessage(connected, message = '') {
   $('apiConnectionStatus').textContent = message || (connected ? `已连接：${androidApiConfig.url}` : saved ? `已保存：${androidApiConfig.url}（点按钮测试连接）` : '尚未连接');
   $('androidOnlineNote').textContent = connected
     ? `已连接电脑服务：${androidApiConfig.url}。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。`
-    : saved ? `已保存电脑地址 ${androidApiConfig.url}；验证连接后，相关任务将由电脑处理。当前使用手机本机能力。` : '当前使用手机本机能力；连接电脑 API 后，相关任务将交给电脑处理并回传结果。';
+    : saved ? `已保存电脑地址 ${androidApiConfig.url}，但现在没有连上，歌曲由手机直接下载。连上后，查找、下载和转换会交给电脑。` : '歌曲由手机直接下载，不需要电脑。连接电脑后，查找、下载和转换会交给电脑，完成后传回手机。';
   $('androidCustomNote').firstChild.textContent = connected
     ? '已连接电脑：封装与格式转换会在电脑完成后回传；所选音频将通过配对的局域网连接发送到电脑。'
     : '未连接电脑：选择本地音频后，可在手机本机编辑标签、裁剪、转换格式并封装导出。';

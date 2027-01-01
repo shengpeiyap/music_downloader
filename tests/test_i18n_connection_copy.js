@@ -32,6 +32,10 @@ for (const sentence of sentences) {
 const dynamic = '已连接电脑服务：http://192.168.1.20:8765。解析、歌词、下载、转换和封装任务由电脑处理，结果回传到手机。';
 assert.doesNotMatch(lookup(dynamic, 'en'), /[一-鿿]/);
 assert.equal(lookup(lookup(dynamic, 'en'), 'zh'), dynamic);
+const savedOnly = '已保存电脑地址 http://192.168.1.20:8765，但现在没有连上，歌曲由手机直接下载。连上后，查找、下载和转换会交给电脑。';
+assert.doesNotMatch(lookup(savedOnly, 'en'), /[一-鿿]/);
+assert.equal(lookup(lookup(savedOnly, 'en'), 'zh'), savedOnly);
+for (const chip of ['已连接电脑', '未连接电脑']) assert.doesNotMatch(lookup(chip, 'en'), /[一-鿿]/);
 console.log('connection copy translations passed (' + sentences.length + ' static sentences)');
 
 // Editor summaries are built from numbers, so they round-trip through patterns rather than the dictionary.

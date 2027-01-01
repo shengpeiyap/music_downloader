@@ -18,7 +18,7 @@
         <button id="androidSettingsNav" type="button" class="tab-btn" data-tab="settings" onclick="switchTab('settings')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>设置</span></button>
       </nav>
     </div>
-    <button id="statusChip" class="status-chip" type="button" onclick="switchTab('settings')" aria-label="处理位置，点按查看设置"><span class="dot" aria-hidden="true"></span><span id="statusChipText">本机运行</span></button>
+    <button id="statusChip" class="status-chip" type="button" onclick="switchTab('settings')" aria-label="连接状态，点按查看设置"><span class="dot" aria-hidden="true"></span><span id="statusChipText">本机运行</span></button>
   </div>
   <dialog id="helpDialog" class="help-dialog" aria-labelledby="helpTitle">
     <div class="help-dialog-header">
@@ -56,7 +56,7 @@
     <div class="online-layout">
     <div class="online-main">
     <div class="grid">
-      <section class="card"><h2>曲目信息搜索</h2><p id="downloadHint" class="hint">粘贴 Spotify / YouTube 分享链接，或搜索“作者 - 标题”及单独标题</p>
+      <section class="card"><h2>曲目信息搜索</h2><p id="downloadHint" class="hint">粘贴 Spotify / YouTube 分享链接，或搜索“作者 - 标题”及单独标题。找到后先确认歌曲，再选择下载。</p>
         <form id="lookup"><label for="share">分享链接或关键词</label><input id="share" type="text" placeholder="Spotify 链接，或 作者 - 标题 / 标题" required><button id="lookupBtn">读取 / 搜索曲目信息</button></form>
 
         <div class="result" id="result">
