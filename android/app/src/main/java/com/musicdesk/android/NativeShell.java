@@ -62,6 +62,7 @@ final class NativeShell {
     private final MainActivity host;
     private final PlayerLink player;
     private final Covers covers;
+    private final SongLyrics lyrics;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ShownPlayback playback = new ShownPlayback();
@@ -83,7 +84,7 @@ final class NativeShell {
     private long shownOrder;
     private final Map<Tab, LinearLayout> tabs = new EnumMap<>(Tab.class);
     private Tab tab = Tab.PLAY;
-    private boolean playerOpen, keyboardOpen, resumed, closed;
+    private boolean playerOpen, lyricsOpen, loaded, keyboardOpen, resumed, closed;
 
     private List<LibraryIndex.Song> songs = Collections.emptyList();
     private Map<String, LibraryIndex.Song> byUri = Collections.emptyMap();
@@ -125,6 +126,7 @@ final class NativeShell {
         this.host = host;
         player = new PlayerLink(host);
         covers = new Covers(host);
+        lyrics = new SongLyrics(host);
         deleter = new SongDeleter(host, worker, new SongDeleter.Listener() {
             @Override public void onAccessNeeded() { explainFolderAccess(); }
             @Override public void onDone(LibraryIndex.Song song, boolean deleted) { afterDeleting(song, deleted); }
@@ -323,8 +325,53 @@ final class NativeShell {
         if (playback.uri().isEmpty()) return;
         hideKeyboard();
         playerOpen = true;
+        showLyrics();
         showState();
         arrange();
+    }
+
+    void toggleLyrics() {
+        lyricsOpen = !lyricsOpen;
+        showLyrics();
+        showState();
+    }
+
+    /** They are only read while somebody looks at them: that takes a copy of the song, and Python. */
+    private void showLyrics() {
+        playerScreen.showLyrics(lyricsOpen);
+        String uri = playback.uri();
+        // Before the library is there, the date of the song is not known, and it would be read twice.
+        if (!lyricsOpen || !playerOpen || !loaded || uri.isEmpty()) return;
+        LyricsPanel panel = playerScreen.lyrics;
+        panel.setTranslate(translates());
+        LibraryIndex.Song song = byUri.get(uri);
+        long modified = song == null ? 0 : song.modified;
+        if (panel.expect(SongLyrics.key(uri, modified))) lyrics.read(uri, song == null ? "" : song.name, modified, text -> {
+            if (closed || panel != playerScreen.lyrics) return;
+            panel.showText(text);
+            showState();
+        });
+    }
+
+    /** On unless it was switched off, as in the page. */
+    private boolean translates() { return !AppSettings.get(host).value("musicdesk-bilingual-lyrics").equals("0"); }
+
+    void toggleTranslation() {
+        boolean on = !translates();
+        if (!AppSettings.get(host).save("musicdesk-bilingual-lyrics", on ? "1" : "0")) {
+            say(ui.say(R.string.not_saved));
+            return;
+        }
+        playerScreen.lyrics.setTranslate(on);
+        // A page that is already loaded has its own copy of the switch.
+        if (host.webView != null) host.webView.evaluateJavascript("(box => { if (!box || box.checked === " + on + ") return; box.checked = " + on
+                + "; box.dispatchEvent(new Event('change')); })(document.getElementById('bilingualLyricsToggle'))", null);
+    }
+
+    /** From a line of the lyrics, also when the music was paused. */
+    void playFrom(double seconds) {
+        seek(seconds);
+        if (!playback.playing()) togglePlaying();
     }
 
     void closePlayer() {
@@ -369,6 +416,7 @@ final class NativeShell {
                 boolean first = songs.isEmpty();
                 songs = sorted;
                 byUri = index;
+                loaded = true;
                 library.refresh(first);
                 showSong();
             });
@@ -678,6 +726,7 @@ final class NativeShell {
         playerScreen.showSong(uri, title, title.isEmpty() ? "" : LibraryView.credits(artist, album, by), favorites.contains(uri));
         library.refreshRows();
         queuePanel.refreshRows();
+        showLyrics();
         showState();
         arrange();
     }
@@ -705,10 +754,16 @@ final class NativeShell {
         double part = playback.duration() > 0 ? playback.position(System.currentTimeMillis()) / playback.duration() : 0;
         miniProgress.setScaleX((float) part);
         if (playerOpen) playerScreen.showTime(playback);
-        if (resumed && playback.playing()) handler.postDelayed(tick, TICK_MS);
+        if (resumed && playback.playing()) handler.postDelayed(tick, untilTick());
     }
 
     private final Runnable tick = this::tick;
+
+    /** A line of the lyrics must light up when it is sung, not at the next round half second. */
+    private long untilTick() {
+        double next = playerOpen && lyricsOpen ? playerScreen.lyrics.untilNext(playback.position(System.currentTimeMillis())) : -1;
+        return next < 0 ? TICK_MS : Math.min(TICK_MS, (long) (next * 1000) + 10);
+    }
 
     // ---- Life ----
 
@@ -725,6 +780,7 @@ final class NativeShell {
         Bundle place = new Bundle();
         place.putString("tab", tab.name());
         place.putBoolean("player", playerOpen);
+        place.putBoolean("lyrics", lyricsOpen);
         library.save(place);
         return place;
     }
@@ -732,6 +788,7 @@ final class NativeShell {
     void restore(Bundle place) {
         library.restore(place);
         for (Tab each : Tab.values()) if (each.name().equals(place.getString("tab"))) open(each);
+        lyricsOpen = place.getBoolean("lyrics");
         if (place.getBoolean("player")) openPlayer();
     }
 
@@ -740,6 +797,7 @@ final class NativeShell {
         handler.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         covers.close();
+        lyrics.close();
         root.removeAllViews();
         content.removeAllViews();
     }

@@ -9,11 +9,9 @@ import java.util.Iterator;
 import java.util.Map;
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
@@ -505,13 +503,6 @@ final class AndroidMusicBridge {
         host.queueOpen = open;
     }
 
-    /** The address of a song from the phone's list is only a number; its name tells the format. */
-    private String displayName(Uri song) {
-        try (Cursor row = host.getContentResolver().query(song, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            return row != null && row.moveToFirst() ? row.getString(0) : null;
-        }
-    }
-
     @JavascriptInterface
     public void loadAudio(String contentUri, int index) {
         host.audioExecutor.execute(() -> {
@@ -523,7 +514,7 @@ final class AndroidMusicBridge {
                 Uri source = Uri.parse(contentUri);
                 artworkData = host.readArtwork(source);
                 String extension = ".audio";
-                String path = contentUri.startsWith(PhoneMusic.PREFIX) ? displayName(source) : source.getLastPathSegment();
+                String path = contentUri.startsWith(PhoneMusic.PREFIX) ? SongLyrics.nameOf(host, source) : source.getLastPathSegment();
                 if (path != null && path.matches("(?i).*\\.(mp3|m4a|flac|wav|ogg|opus|aac|wma)$")) {
                     extension = path.substring(path.lastIndexOf('.'));
                 }

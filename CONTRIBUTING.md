@@ -31,6 +31,7 @@ node tests/test_android_settings.js
 node tests/test_app_update.js
 node tests/test_native_shell.js
 node tests/test_recently_added.js
+node tests/test_lyrics_samples.js
 node tests/test_desktop_shell.js
 node tests/test_desktop_download.js
 node tests/test_desktop_settings_page.js

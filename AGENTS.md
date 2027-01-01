@@ -95,6 +95,9 @@ android/app/src/main/
     LibraryScreen.java    # 新界面的曲库：列表、搜索、收藏、最近添加
     PlayerScreen.java     # 新界面的“正在播放”
     QueuePanel.java       # 新界面的播放列表面板：拖动排序、往下拖收起
+    LyricsPanel.java      # 新界面的歌词：跟着歌滚动、译文、点一句跳到那里
+    Lyrics.java           # 把歌词拆成一句一句；规则和 web/player.js 相同，不依赖 Android
+    SongLyrics.java       # 读取歌曲里的歌词并存下结果（见 §3.19）
     SongDeleter.java      # 删除一首歌的文件：取得许可后才删（见 §3.19）
     ScrollThumb.java      # 曲库右侧可以拖的细滚动条，只在滚动时出现
     Ui.java               # 新界面共用的颜色、尺寸、按钮和文案语言
@@ -310,6 +313,8 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 放歌时离开 20 秒，App 会自己结束界面进程来省内存（`closePageIfUnneeded()`）。这里不能用 `finish()`：那样系统会丢掉保存的位置。测试时要真的等过这 20 秒，只用 `adb shell am kill` 测不到。
 - 锁屏听歌时系统也可能结束界面而音乐继续，所以回来要停在离开时的地方：新增页面状态时，也要加进 `NativeShell.save()` / `restore()`。
 - 整页背景不要用 `setClickable(true)` 挡点击：按空白处会让进度条等子控件一起显示按下状态。用会吃掉触摸的 `OnTouchListener`。
+- 歌词怎么拆句、哪一句是译文，网页和手机各写了一份。改规则时两边一起改，并在 `tests/lyrics_samples.txt` 加样例，两边的测试都读它。
+- 歌词只在打开歌词页时才读：要复制整首歌并启动 Python，很占内存。结果按歌曲地址和修改时间存在缓存里。
 - 不要用系统的 `setFastScrollEnabled`：它看不见时也会抢走右侧边缘的点击，每首歌的菜单按钮就按不到。用 `ScrollThumb`。
 - 搜索、筛选、进度推算等规则放在不依赖 Android 的类里并配 JUnit 测试；画面类只负责显示。
 
@@ -324,7 +329,7 @@ python -m unittest test_app -v
 python -m unittest discover -s android/app/src/test/python -v
 python tests/test_batch_queue.py
 python tools/sync_android_assets.py --check
-node tests/test_android_search_fallback.js   # tests/ 下 19 个 .js 都要跑，见 CONTRIBUTING.md
+node tests/test_android_search_fallback.js   # tests/ 下 24 个 .js 都要跑，见 CONTRIBUTING.md
 cd android; .\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
