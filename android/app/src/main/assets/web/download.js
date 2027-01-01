@@ -476,6 +476,7 @@ async function loadCandidates(query) {
 $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('lookupBtn').disabled = true;
   // Spotify's own apps can also copy an address of this form.
   const lookupValue = $('share').value.trim().replace(/^spotify:track:([A-Za-z0-9]+)$/i, 'https://open.spotify.com/track/$1');
+  if (!lookupValue) { $('lookupStatus').textContent = '请输入链接或歌名。'; $('lookupBtn').disabled = false; return; }
   if (PLAYLIST_URL_RE.test(lookupValue) || SPOTIFY_PLAYLIST_URL_RE.test(lookupValue)) {
     $('result').style.display = 'none';
     $('lookupStatus').textContent = '正在读取播放列表…';
