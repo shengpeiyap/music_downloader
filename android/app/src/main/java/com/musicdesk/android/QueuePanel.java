@@ -43,6 +43,7 @@ final class QueuePanel {
         view = new FrameLayout(ui.context);
         view.setBackgroundColor(0x99000000);
         view.setOnClickListener(beside -> close());
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);  // the screen reader has the close button
         view.setVisibility(View.GONE);
         // Otherwise a screen reader would offer the dark part beside the panel as a nameless button.
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

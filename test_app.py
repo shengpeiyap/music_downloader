@@ -627,10 +627,11 @@ class DesktopLauncherTests(unittest.TestCase):
         before, after = keys.split("keys.addView(play")
         self.assertEqual((before.count("addKey(keys"), after.count("addKey(keys")), (2, 2))
 
-    def test_native_interface_is_only_in_test_builds(self):
+    def test_native_interface_is_offered_in_every_build_but_off_at_first(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")
         shell = (java / "NativeShell.java").read_text(encoding="utf-8")
-        self.assertIn("return BuildConfig.DEBUG && PlaybackStore.enabled(context);", shell)
+        self.assertIn("return PlaybackStore.enabled(context);", shell)
+        self.assertNotIn("BuildConfig.DEBUG", shell)
         self.assertIn(".getBoolean(PREF_ON, false)", shell)
         # A crash while it opens must not lock the user out: the next start uses the old interface.
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
@@ -640,6 +641,32 @@ class DesktopLauncherTests(unittest.TestCase):
         # Listening to music must not load the page.
         self.assertEqual(shell.count("host.createPage()"), 1)
         self.assertEqual((java / "MainActivity.java").read_text(encoding="utf-8").count("createPage()"), 2)
+
+    def test_screen_heights_have_a_form_that_older_web_engines_know(self):
+        # Before Chrome 108 a rule with dvh is dropped; without the page height nothing could be scrolled.
+        styles = Path("web/styles.css").read_text(encoding="utf-8")
+        found = re.findall(r"[{;\n]\s*([a-z-]+:[^;{}]*dvh[^;{}]*)", styles)
+        self.assertGreater(len(found), 5)
+        for rule in found:
+            self.assertIn(rule.replace("dvh", "vh") + ";" + rule, styles)
+
+    def test_settings_switches_all_look_the_same(self):
+        rows = [line for line in Path("index.html").read_text(encoding="utf-8").splitlines()
+                if "settings-row" in line and 'type="checkbox"' in line]
+        self.assertGreater(len(rows), 3)
+        for row in rows:
+            self.assertIn('class="switch"', row)
+
+    def test_native_interface_works_with_large_text_and_a_screen_reader(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        self.assertEqual((java / "SettingsScreen.java").read_text(encoding="utf-8").count(", wideEnough("), 2)
+        queue = (java / "QueuePanel.java").read_text(encoding="utf-8")
+        self.assertIn("view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);", queue)
+
+    def test_native_interface_does_not_open_the_keyboard_by_itself(self):
+        shell = Path("android/app/src/main/java/com/musicdesk/android/NativeShell.java").read_text(encoding="utf-8")
+        self.assertIn("root.setFocusableInTouchMode(true);", shell)
+        self.assertIn("root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);", shell)
 
     def test_page_settings_survive_a_restart_without_the_pairing_token(self):
         with tempfile.TemporaryDirectory() as directory:
