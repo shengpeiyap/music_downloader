@@ -30,7 +30,6 @@
     <string name="now_playing">Now playing</string>
     <string name="open_player">Show what is playing</string>
     <string name="collapse">Close</string>
-    <string name="more">More</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="next">Next</string>
@@ -45,5 +44,13 @@
     <string name="sleep_off">Off</string>
     <string name="sleep_minutes">Stop in %d minutes</string>
     <string name="sleep_song">Stop after this song</string>
-    <string name="sleep_left">Minutes left: %d</string>
+    <string name="song_details">Song details</string>
+    <string name="detail_title">Title</string>
+    <string name="detail_artist">Artist</string>
+    <string name="detail_album">Album</string>
+    <string name="detail_length">Length</string>
+    <string name="detail_file">File name</string>
+    <string name="detail_folder">Folder</string>
+    <string name="detail_added">Added to the library</string>
+    <string name="close">Close</string>
 </resources>

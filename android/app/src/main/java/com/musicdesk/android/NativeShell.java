@@ -1,5 +1,6 @@
 package com.musicdesk.android;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -27,6 +28,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -428,6 +430,32 @@ final class NativeShell {
 
     /** "next", "previous", "toggle_shuffle" or "toggle_repeat"; the player's report then shows the result. */
     void control(String command) { player.control(command); }
+
+    /** What is known about the song that is playing. One outside the library only has its names. */
+    void showDetails() {
+        String uri = playback.uri();
+        if (uri.isEmpty()) return;
+        LibraryIndex.Song song = byUri.get(uri);
+        StringBuilder text = new StringBuilder();
+        addDetail(text, R.string.detail_title, song != null ? song.title : stranger != null ? stranger.title : "");
+        addDetail(text, R.string.detail_artist, LibraryView.credits(song != null ? song.artist : stranger != null ? stranger.artist : "", "", ""));
+        addDetail(text, R.string.detail_album, LibraryView.credits("", song != null ? song.album : stranger != null ? stranger.album : "", ""));
+        if (playback.duration() > 0) addDetail(text, R.string.detail_length, ShownPlayback.clock(playback.duration()));
+        if (song != null) {
+            addDetail(text, R.string.detail_file, song.name);
+            addDetail(text, R.string.detail_folder, PhoneFolders.folderOf(song.path).replaceFirst("^[^:]*:", ""));
+            if (song.added > 0) addDetail(text, R.string.detail_added,
+                    java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, "en".equals(ui.language) ? Locale.ENGLISH : Locale.SIMPLIFIED_CHINESE).format(new java.util.Date(song.added)));
+        }
+        AlertDialog dialog = new AlertDialog.Builder(host, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(ui.say(R.string.song_details)).setMessage(text.toString().trim()).setPositiveButton(ui.say(R.string.close), null).show();
+        TextView message = dialog.findViewById(android.R.id.message);
+        if (message != null) message.setTextIsSelectable(true);
+    }
+
+    private void addDetail(StringBuilder text, int label, String value) {
+        if (!value.isEmpty()) text.append(ui.say(label)).append("\n").append(value).append("\n\n");
+    }
 
     void setSleepTimer(int minutes) { player.setSleepTimer(minutes); }
 

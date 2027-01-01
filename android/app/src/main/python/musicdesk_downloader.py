@@ -15,7 +15,7 @@ from musicdesk_core.batch import MAX_BATCH_TRACKS, clean_playlist_entry, clean_s
 from musicdesk_core.lyrics import describe_embedded_lyrics, normalize_lyrics, parse_lrc_timestamps as _parse_lrc_timestamps
 from musicdesk_core.lyrics_lookup import find_on_lrclib, normalize_name as _normalize_match
 from musicdesk_core.matching import choose_search_result, duration_is_off
-from musicdesk_core.metadata import build_musicbrainz_search_query, split_artist_title
+from musicdesk_core.metadata import build_musicbrainz_search_query, parse_share_url, parse_spotify_track_page, split_artist_title
 
 import mutagen
 import yt_dlp
@@ -584,6 +584,8 @@ def _resolve_info(source: str, download: bool):
 def extract_metadata(source: str) -> str:
     """Resolve one public track or search result without downloading audio."""
     source = _validate_source(source)
+    if (urllib.parse.urlsplit(source).hostname or "").endswith("spotify.com"):
+        return _spotify_song(parse_share_url(source))
     info = _resolve_info(source, download=False)
     if not info:
         raise RuntimeError("没有找到可用的曲目资料。")
@@ -643,8 +645,30 @@ def _spotify_cover(track_id: str) -> str:
         return ""
 
 
+def _spotify_song(link: dict) -> str:
+    """Describe one Spotify song, with the YouTube upload to download it from."""
+    # A browser's User-Agent gets an empty page that fills itself in later.
+    request = Request(link["url"], headers={"User-Agent": _USER_AGENT})
+    try:
+        with urlopen(request, timeout=20) as response:
+            song = parse_spotify_track_page(response.read(4 * 1024 * 1024).decode("utf-8", errors="ignore"))
+    except OSError as error:
+        raise RuntimeError("无法连接 Spotify，请检查网络后重试。") from error
+    if not song["title"] or not song["artist"]:
+        raise RuntimeError("Spotify 的页面改版了，手机暂时读不到这首歌，请用“作者 - 标题”搜索。")
+    return json.dumps({
+        **song, "thumbnail": song["thumbnail"] or "", "provider": "spotify",
+        "url": _find_upload(song["title"], song["artist"], song["duration"]),
+        "expected_duration": song["duration"],  # also keeps Spotify's names in the file, as for a list
+    }, ensure_ascii=False)
+
+
 def find_spotify_song(track_id: str, title: str, artist: str, duration: int) -> str:
     """Find the YouTube upload whose length fits a Spotify song, and the song's cover."""
+    return json.dumps({"source": _find_upload(title, artist, duration), "thumbnail": _spotify_cover(track_id)})
+
+
+def _find_upload(title: str, artist: str, duration: int) -> str:
     query = f"{'' if artist == '未知艺人' else artist} {title}".strip()
     options = {"quiet": True, "no_warnings": True, "cachedir": False, "skip_download": True, "extract_flat": True}
 
@@ -655,7 +679,7 @@ def find_spotify_song(track_id: str, title: str, artist: str, duration: int) -> 
     match = choose_search_result(results, title, duration)
     if not match:
         raise RuntimeError("在 YouTube 上没有找到这首歌。")
-    return json.dumps({"source": "https://www.youtube.com/watch?v=" + match["id"], "thumbnail": _spotify_cover(track_id)})
+    return "https://www.youtube.com/watch?v=" + match["id"]
 
 
 def list_playlist(url: str) -> str:

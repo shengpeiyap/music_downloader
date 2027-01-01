@@ -92,6 +92,20 @@ class PlaylistTests(unittest.TestCase):
         # Without a list, YouTube's clean track name is still better than a video title.
         self.assertEqual(musicdesk_downloader._combine_metadata(info, '{"title": "MV"}')[0]["track"], "PAINTER (feat. うぐ)")
 
+    def test_reads_a_single_spotify_song_and_finds_its_upload(self):
+        page = ('<meta property="og:title" content="only you"/><meta property="og:description" content="Mikazuki BIGWAVE · Album · Song · 2021"/>'
+                '<meta property="og:image" content="https://i.scdn.co/image/big"/><meta name="music:duration" content="166"/>').encode()
+        results = [{"id": "wrongsong00", "title": "only you live", "duration": 266}, {"id": "rightsong00", "title": "only you", "duration": 167}]
+        with patch.object(musicdesk_downloader, "urlopen", return_value=io.BytesIO(page)) as opened, \
+             patch.object(musicdesk_downloader, "_run_with_client_fallbacks", return_value=results):
+            song = json.loads(musicdesk_downloader.extract_metadata("https://open.spotify.com/track/" + "b" * 22 + "?si=x"))
+        self.assertEqual(opened.call_args.args[0].full_url, "https://open.spotify.com/track/" + "b" * 22)
+        self.assertEqual({key: song[key] for key in ("title", "artist", "album", "year", "url", "expected_duration", "provider", "thumbnail")}, {
+            "title": "only you", "artist": "Mikazuki BIGWAVE", "album": "Album", "year": "2021", "expected_duration": 166,
+            "url": "https://www.youtube.com/watch?v=rightsong00", "provider": "spotify", "thumbnail": "https://i.scdn.co/image/big"})
+        with patch.object(musicdesk_downloader, "urlopen", return_value=io.BytesIO(b"<html></html>")), self.assertRaisesRegex(RuntimeError, "改版"):
+            musicdesk_downloader.extract_metadata("https://open.spotify.com/track/" + "b" * 22)
+
     def test_finds_the_upload_with_the_right_length_and_survives_a_missing_cover(self):
         results = [{"id": "wrongsong00", "title": "You're The Only One", "duration": 266},
                    {"id": "rightsong00", "title": "BIGWAVE - only you", "duration": 167}]

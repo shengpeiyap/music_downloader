@@ -23,8 +23,8 @@ final class PlayerScreen {
     final LinearLayout view;
     private final LinearLayout halves;
     private final ImageView cover;
-    private final TextView title, artist, passed, length;
-    private final ImageButton more, heart, shuffle, play, repeat;
+    private final TextView heading, title, artist, passed, length;
+    private final ImageButton sleep, heart, shuffle, play, repeat;
     private final View shuffleDot, repeatDot;
     private final SeekBar seek;
     private boolean dragging;
@@ -41,12 +41,14 @@ final class PlayerScreen {
         ImageButton collapse = ui.icon(R.drawable.ic_ui_collapse, Ui.TEXT, shell::closePlayer);
         collapse.setContentDescription(ui.say(R.string.collapse));
         top.addView(collapse, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
-        TextView heading = ui.line(15, Ui.MUTED, true);
-        heading.setText(ui.say(R.string.now_playing));
+        top.addView(new View(ui.context), ui.size(Ui.TOUCH, 1, 0));  // keeps the heading in the middle
+        heading = ui.line(15, Ui.MUTED, true);
         heading.setGravity(Gravity.CENTER);
         top.addView(heading, ui.size(0, Ui.WRAP, 1));
-        more = ui.icon(R.drawable.ic_ui_more, Ui.TEXT, this::showMenu);
-        more.setContentDescription(ui.say(R.string.more));
+        sleep = ui.icon(R.drawable.ic_ui_sleep, Ui.TEXT, this::showSleepMenu);
+        top.addView(sleep, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
+        ImageButton more = ui.icon(R.drawable.ic_ui_more, Ui.TEXT, shell::showDetails);
+        more.setContentDescription(ui.say(R.string.song_details));
         top.addView(more, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
         view.addView(top, ui.size(Ui.FILL, 56, 0));
 
@@ -167,6 +169,9 @@ final class PlayerScreen {
     }
 
     void showTime(ShownPlayback playback) {
+        int left = shell.sleepMinutes();
+        heading.setText(left == 0 ? ui.say(R.string.now_playing) : left < 0 ? ui.say(R.string.sleep_song) : ui.say(R.string.sleep_minutes, left));
+        ui.label(sleep, R.drawable.ic_ui_sleep, left == 0 ? Ui.TEXT : Ui.GREEN, R.string.sleep_timer);
         length.setText(ShownPlayback.clock(playback.duration()));
         if (dragging) return;
         double seconds = playback.position(System.currentTimeMillis());
@@ -175,12 +180,10 @@ final class PlayerScreen {
         passed.setText(ShownPlayback.clock(seconds));
     }
 
-    private void showMenu() {
-        PopupMenu menu = new PopupMenu(ui.context, more);
-        int left = shell.sleepMinutes();
+    private void showSleepMenu() {
+        PopupMenu menu = new PopupMenu(ui.context, sleep);
         Menu choices = menu.getMenu();
-        choices.add(0, -2, 0, ui.say(R.string.sleep_timer) + (left > 0 ? " · " + ui.say(R.string.sleep_left, left)
-                : left < 0 ? " · " + ui.say(R.string.sleep_song) : "")).setEnabled(false);
+        choices.add(0, -2, 0, ui.say(R.string.sleep_timer)).setEnabled(false);
         choices.add(0, 0, 0, ui.say(R.string.sleep_off));
         for (int minutes : SLEEP_MINUTES) choices.add(0, minutes, 0, ui.say(R.string.sleep_minutes, minutes));
         choices.add(0, -1, 0, ui.say(R.string.sleep_song));

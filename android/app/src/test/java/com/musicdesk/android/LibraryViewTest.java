@@ -40,6 +40,7 @@ public class LibraryViewTest {
         assertEquals("Someone · Arrival", LibraryView.credits("Someone", "Arrival", "Unknown artist"));
         assertEquals("Someone", LibraryView.credits("Someone", "未知专辑", "Unknown artist"));
         assertEquals("Unknown artist", LibraryView.credits("未知歌手", "", "Unknown artist"));
+        assertEquals("Arrival", LibraryView.credits("", "Arrival", ""));
     }
 
     @Test public void recentSongsAreNewestFirstAndNeedADate() {

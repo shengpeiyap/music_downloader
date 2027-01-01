@@ -12,6 +12,7 @@ from .metadata import (
     build_musicbrainz_search_query,
     parse_metadata_search_query,
     parse_share_url,
+    parse_spotify_track_page,
     quote_musicbrainz_phrase,
     split_artist_title,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "build_musicbrainz_search_query",
     "parse_metadata_search_query",
     "parse_share_url",
+    "parse_spotify_track_page",
     "quote_musicbrainz_phrase",
     "split_artist_title",
 ]

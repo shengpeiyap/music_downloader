@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import time
 
+from musicdesk_core.metadata import parse_spotify_track_page
+
 
 COVER_SEARCH_SECONDS = 8  # A popular song has dozens of releases, and most have no cover.
 
@@ -203,17 +205,7 @@ class MetadataService:
             request = s.urllib.request.Request(f"https://open.spotify.com/track/{track_id}", headers={"User-Agent": "MusicDesk/1.0"})
             with s.urllib.request.urlopen(request, timeout=8) as response:
                 page = response.read().decode("utf-8", errors="ignore")
-            tags = {}
-            for name, content in s.re.findall(r'<meta (?:property|name)="([^"]+)" content="([^"]*)"', page):
-                tags.setdefault(name, s.html_module.unescape(content).strip())
-            meta["title"] = tags.get("og:title", "")
-            # "Artist · Album · Song · 1987"; an album name may contain the separator itself.
-            parts = tags.get("og:description", "").split(" · ")
-            if len(parts) >= 4 and s.re.fullmatch(r"\d{4}", parts[-1]):
-                meta["artist"], meta["album"], meta["year"] = parts[0], " · ".join(parts[1:-2]), parts[-1]
-            meta["artist"] = tags.get("music:musician_description") or meta["artist"]
-            meta["track_num"] = tags.get("music:album:track", "")
-            meta["thumbnail"] = tags.get("og:image") or None
+            meta.update(parse_spotify_track_page(page))
         except Exception as exc:
             print(f"[MusicDesk] Spotify 歌曲页解析提示: {exc}")
         return meta

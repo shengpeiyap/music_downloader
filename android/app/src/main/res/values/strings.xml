@@ -30,7 +30,6 @@
     <string name="now_playing">正在播放</string>
     <string name="open_player">查看正在播放</string>
     <string name="collapse">收起</string>
-    <string name="more">更多操作</string>
     <string name="play">播放</string>
     <string name="pause">暂停</string>
     <string name="next">下一首</string>
@@ -45,5 +44,13 @@
     <string name="sleep_off">不计时</string>
     <string name="sleep_minutes">%d 分钟后停止</string>
     <string name="sleep_song">播完这首就停</string>
-    <string name="sleep_left">还剩 %d 分钟</string>
+    <string name="song_details">歌曲详情</string>
+    <string name="detail_title">歌名</string>
+    <string name="detail_artist">歌手</string>
+    <string name="detail_album">专辑</string>
+    <string name="detail_length">时长</string>
+    <string name="detail_file">文件名</string>
+    <string name="detail_folder">文件夹</string>
+    <string name="detail_added">加入曲库的日期</string>
+    <string name="close">关闭</string>
 </resources>

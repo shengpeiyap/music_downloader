@@ -474,7 +474,8 @@ async function loadCandidates(query) {
 }
 
 $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('lookupBtn').disabled = true;
-  const lookupValue = $('share').value.trim();
+  // Spotify's own apps can also copy an address of this form.
+  const lookupValue = $('share').value.trim().replace(/^spotify:track:([A-Za-z0-9]+)$/i, 'https://open.spotify.com/track/$1');
   if (PLAYLIST_URL_RE.test(lookupValue) || SPOTIFY_PLAYLIST_URL_RE.test(lookupValue)) {
     $('result').style.display = 'none';
     $('lookupStatus').textContent = '正在读取播放列表…';
@@ -495,7 +496,7 @@ $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('look
 
   try {
     if (shouldProcessOnAndroid() && isKeywordSearch) {
-      if (/^spotify:/i.test(lookupValue)) throw new Error('Spotify 曲目信息需要连接电脑服务；手机可直接搜索 MusicBrainz。');
+      if (/^spotify:/i.test(lookupValue)) throw new Error('请粘贴 Spotify 的分享链接（https 开头）。');
       const searchResult = await searchAndroidKeywordWithFallback(lookupValue);
       const d = searchResult.metadata;
       const usedMusicBrainz = searchResult.provider === 'MusicBrainz';
@@ -514,17 +515,19 @@ $('lookup').addEventListener('submit', async e => {   e.preventDefault();$('look
       return;
     }
     if (shouldProcessOnAndroid()) {
-      if (/spotify\.com\//i.test(lookupValue)) throw new Error('Spotify 曲目信息需要连接电脑服务；手机可直接搜索 MusicBrainz。');
       const source = isKeywordSearch ? `ytsearch1:${lookupValue}` : lookupValue;
       const d = await lookupWithAndroidYtDlp(source);
       currentMetadata = {...d, provider: 'yt-dlp', keyword_search: isKeywordSearch};
       $('title').textContent = d.title;
       $('artist').textContent = d.artist;
-      $('provider').textContent = isKeywordSearch ? '手机 yt-dlp 搜索' : '手机 yt-dlp';
+      const fromSpotify = d.provider === 'spotify';  // its url already is the matching upload on YouTube
+      $('provider').textContent = fromSpotify ? 'Spotify' : isKeywordSearch ? '手机 yt-dlp 搜索' : '手机 yt-dlp';
       $('cover').src = d.thumbnail || DEFAULT_COVER;
       $('result').style.display = 'flex';
       updateYouTubePreview();
-      $('lookupStatus').textContent = '已由手机 yt-dlp 读取曲目信息，可直接下载音频。';
+      $('lookupStatus').textContent = fromSpotify
+        ? '已读取 Spotify 曲目信息，并按时长在 YouTube 找到对应的音频，可直接下载。'
+        : '已由手机 yt-dlp 读取曲目信息，可直接下载音频。';
       return;
     }
     const r = await requestMusicDeskApi(isKeywordSearch ? '/api/search_metadata' : '/api/metadata', {

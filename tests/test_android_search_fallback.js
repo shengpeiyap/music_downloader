@@ -54,3 +54,10 @@ async function runFallback(musicBrainz, ytDlp) {
   console.error(error);
   process.exitCode = 1;
 });
+
+// A Spotify song is looked up on the phone itself, and its url already is the upload to download.
+{
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'download.js'), 'utf8');
+  require('node:assert/strict').doesNotMatch(page, /Spotify 曲目信息需要连接电脑服务/);
+  require('node:assert/strict').match(page, /currentMetadata = \{\.\.\.d, provider: 'yt-dlp', keyword_search: isKeywordSearch\}/);
+}
