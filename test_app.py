@@ -561,6 +561,8 @@ class DesktopLauncherTests(unittest.TestCase):
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
         self.assertIn("if (shell != null) state.putBundle(SAVED_PLACE, shell.save());", activity)
         self.assertIn("if (place != null) shell.restore(place);", activity)
+        # Without this it would not close itself until the next song starts.
+        self.assertIn('playbackActive = PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains(', activity)
         # Closing itself to save memory must not finish(): Android then forgets the saved place.
         closing = activity[activity.index("private void closePageIfUnneeded()"):]
         closing = closing[:closing.index("\n    }\n")]

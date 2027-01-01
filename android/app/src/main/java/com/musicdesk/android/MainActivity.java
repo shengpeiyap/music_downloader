@@ -117,7 +117,9 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         openScreens++;
         boolean nativeInterface = NativeShell.enabled(this) && NativeShell.opening(this);
-        musicNeedsNoPage = nativeInterface || PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
+        // Opened while a song plays: the player only reports again when something changes.
+        playbackActive = PlaybackStore.enabled(this) && PlaybackStore.lastState(this).contains("\"playing\":true");
+        musicNeedsNoPage = nativeInterface || playbackActive;
         getWindow().setStatusBarColor(Color.rgb(12, 15, 13));
         getWindow().setNavigationBarColor(Color.rgb(12, 15, 13));
 
