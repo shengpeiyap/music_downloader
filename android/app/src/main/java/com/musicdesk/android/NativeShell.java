@@ -139,6 +139,10 @@ final class NativeShell {
         favorites = AppSettings.get(host).favorites();
         root = new FrameLayout(host);
         root.setBackgroundColor(Ui.BAR);
+        // Before Android 9 the first field gets the focus by itself, and the keyboard comes up at every start.
+        // The screen reader must not take the whole interface for one item because of that.
+        root.setFocusableInTouchMode(true);
+        root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         // From Android 15 on, the app reaches below the status bar and the navigation bar.
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {

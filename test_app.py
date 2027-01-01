@@ -642,6 +642,19 @@ class DesktopLauncherTests(unittest.TestCase):
         self.assertEqual(shell.count("host.createPage()"), 1)
         self.assertEqual((java / "MainActivity.java").read_text(encoding="utf-8").count("createPage()"), 2)
 
+    def test_screen_heights_have_a_form_that_older_web_engines_know(self):
+        # Before Chrome 108 a rule with dvh is dropped; without the page height nothing could be scrolled.
+        styles = Path("web/styles.css").read_text(encoding="utf-8")
+        found = re.findall(r"[{;\n]\s*([a-z-]+:[^;{}]*dvh[^;{}]*)", styles)
+        self.assertGreater(len(found), 5)
+        for rule in found:
+            self.assertIn(rule.replace("dvh", "vh") + ";" + rule, styles)
+
+    def test_native_interface_does_not_open_the_keyboard_by_itself(self):
+        shell = Path("android/app/src/main/java/com/musicdesk/android/NativeShell.java").read_text(encoding="utf-8")
+        self.assertIn("root.setFocusableInTouchMode(true);", shell)
+        self.assertIn("root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);", shell)
+
     def test_page_settings_survive_a_restart_without_the_pairing_token(self):
         with tempfile.TemporaryDirectory() as directory:
             state_path = Path(directory) / "MusicDesk" / "state.json"
