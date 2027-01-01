@@ -211,7 +211,7 @@ final class PlayerScreen {
 
     void showTime(ShownPlayback playback) {
         int left = shell.sleepMinutes();
-        heading.setText(left == 0 ? ui.say(R.string.now_playing) : left < 0 ? ui.say(R.string.sleep_song) : ui.say(R.string.sleep_minutes, left));
+        heading.setText(left == 0 ? ui.say(playback.playing() ? R.string.now_playing : R.string.paused) : left < 0 ? ui.say(R.string.sleep_song) : ui.say(R.string.sleep_minutes, left));
         ui.label(sleep, R.drawable.ic_ui_sleep, left == 0 ? Ui.TEXT : Ui.GREEN, R.string.sleep_timer);
         length.setText(ShownPlayback.clock(playback.duration()));
         double seconds = playback.position(System.currentTimeMillis());

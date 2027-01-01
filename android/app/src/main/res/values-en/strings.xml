@@ -29,6 +29,8 @@
     <string name="remove_favorite">Remove from favorites</string>
     <string name="not_saved">This change could not be saved. Please try again.</string>
     <string name="now_playing">Now playing</string>
+    <string name="paused">Paused</string>
+    <string name="clear_search">Clear search</string>
     <string name="open_player">Show what is playing</string>
     <string name="collapse">Close</string>
     <string name="play">Play</string>

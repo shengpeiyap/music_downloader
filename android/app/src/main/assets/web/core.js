@@ -6,8 +6,11 @@ function friendlyMessage(value) {
   // Show users a plain sentence: drop exception class prefixes such as "ValueError: ".
   let text = String(value && value.message !== undefined ? value.message : (value || '')).trim();
   text = text.replace(/^(?:[A-Za-z_][\w.]*\.)?[A-Za-z_]\w*(?:Error|Exception):\s*/, '');
-  if (/Failed to fetch|NetworkError|Load failed/i.test(text)) return '网络连接失败，请检查网络后重试。';
+  if (/Failed to fetch|NetworkError|Load failed|Network is unreachable|No address associated|Name or service not known|name resolution|getaddrinfo|Unable to resolve host/i.test(text)) return '网络连接失败，请检查网络后重试。';
   if (/confirm you.{0,3}re not a bot|sign in to confirm/i.test(text)) return 'YouTube 暂时要求验证身份（移动网络或共享网络上常见）。请换一个 Wi‑Fi 或稍后重试，也可以连接电脑后再下载。';
+  if (/\[youtube\].*(?:video (?:is |has been )?(?:unavailable|private|removed|not available)|private video)/i.test(text)) return '这个视频无法读取：可能已删除、设为私人，或在你的地区不开放。请换一个链接。';
+  if (/Unsupported URL|\[generic\].*(?:HTTP Error 4\d\d|not a valid URL)/i.test(text)) return '这个链接打不开，或不是支持的网站。请检查链接，或改用歌名搜索。';
+  if (/备用搜索也失败（.*没有找到可用的曲目资料/.test(text)) return '没有找到这首歌。请检查拼写，或换成“作者 - 标题”再试。';
   return text;
 }
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));

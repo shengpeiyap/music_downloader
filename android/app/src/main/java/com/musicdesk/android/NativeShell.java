@@ -57,7 +57,8 @@ final class NativeShell {
     }
 
     private static final String PREF_ON = "native-interface";
-    private static final String PREF_OPENING = "native-interface-opening";
+    private static final String PREF_ATTEMPTS = "native-interface-attempts";
+    private static final int ATTEMPTS = 2;
     private static final int TICK_MS = 500;
 
     private final MainActivity host;
@@ -108,19 +109,21 @@ final class NativeShell {
 
     /**
      * Notes that this interface is about to be built. The switch to turn it off is inside the app, so if the
-     * last attempt never got as far as opened(), it is turned off here instead of failing at every start.
+     * last attempts never got as far as opened(), it is turned off here instead of failing at every start.
+     * One of them is not enough: Android may also end an app that has only just been opened.
      */
     static boolean opening(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
-        boolean failed = prefs.getBoolean(PREF_OPENING, false);
+        int before = prefs.getInt(PREF_ATTEMPTS, 0);
+        boolean failed = before >= ATTEMPTS;
         // Written at once: a crash would lose what is still waiting to be written.
-        if (failed) prefs.edit().putBoolean(PREF_ON, false).remove(PREF_OPENING).commit();
-        else prefs.edit().putBoolean(PREF_OPENING, true).commit();
+        if (failed) prefs.edit().putBoolean(PREF_ON, false).remove(PREF_ATTEMPTS).commit();
+        else prefs.edit().putInt(PREF_ATTEMPTS, before + 1).commit();
         return !failed;
     }
 
     static void opened(Context context) {
-        context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE).edit().remove(PREF_OPENING).apply();
+        context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE).edit().remove(PREF_ATTEMPTS).apply();
     }
 
     static void setEnabled(Context context, boolean on) {

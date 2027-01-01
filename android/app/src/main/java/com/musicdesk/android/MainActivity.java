@@ -375,6 +375,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        // Left or built anew in the first second, as when the text size changes twice: it did open.
+        if (shell != null) NativeShell.opened(getApplicationContext());
         if (PlaybackStore.enabled(this)) closePageHandler.postDelayed(this::closePageIfUnneeded, CLOSE_PAGE_AFTER_MS);
     }
 

@@ -637,7 +637,11 @@ class DesktopLauncherTests(unittest.TestCase):
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
         self.assertIn("NativeShell.enabled(this) && NativeShell.opening(this)", activity)
         self.assertIn("NativeShell.opened(getApplicationContext())", activity)
-        self.assertIn("putBoolean(PREF_ON, false).remove(PREF_OPENING).commit()", shell)
+        self.assertIn("putBoolean(PREF_ON, false).remove(PREF_ATTEMPTS).commit()", shell)
+        # Being built twice within a second (text size, dark mode) is no crash, and one early end is not enough.
+        stop = activity[activity.index("void onStop()"):activity.index("private void closePageIfUnneeded")]
+        self.assertIn("if (shell != null) NativeShell.opened(getApplicationContext());", stop)
+        self.assertIn("before >= ATTEMPTS", shell)
         # Listening to music must not load the page.
         self.assertEqual(shell.count("host.createPage()"), 1)
         self.assertEqual((java / "MainActivity.java").read_text(encoding="utf-8").count("createPage()"), 2)
@@ -649,6 +653,11 @@ class DesktopLauncherTests(unittest.TestCase):
         self.assertGreater(len(found), 5)
         for rule in found:
             self.assertIn(rule.replace("dvh", "vh") + ";" + rule, styles)
+
+    def test_native_interface_says_what_is_going_on(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        self.assertIn("playback.playing() ? R.string.now_playing : R.string.paused", (java / "PlayerScreen.java").read_text(encoding="utf-8"))
+        self.assertIn("sliding.setHorizontalFadingEdgeEnabled(true);", (java / "LibraryScreen.java").read_text(encoding="utf-8"))
 
     def test_settings_switches_all_look_the_same(self):
         rows = [line for line in Path("index.html").read_text(encoding="utf-8").splitlines()

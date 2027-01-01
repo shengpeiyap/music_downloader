@@ -103,20 +103,29 @@ final class LibraryScreen {
         search.setSingleLine(true);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         search.setBackground(ui.box(Ui.PANEL, 12, Ui.LINE));
-        search.setPadding(ui.dp(14), 0, ui.dp(14), 0);
+        search.setPaddingRelative(ui.dp(14), 0, ui.dp(Ui.TOUCH), 0);
         android.graphics.drawable.Drawable glass = ui.context.getDrawable(R.drawable.ic_ui_search).mutate();
         glass.setTint(Ui.MUTED);
         glass.setBounds(0, 0, ui.dp(20), ui.dp(20));
         search.setCompoundDrawablesRelative(glass, null, null, null);
         search.setCompoundDrawablePadding(ui.dp(10));
+        ImageButton clear = ui.icon(R.drawable.ic_ui_close, Ui.MUTED, () -> search.setText(""));
+        clear.setContentDescription(ui.say(R.string.clear_search));
+        clear.setVisibility(View.GONE);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
-            @Override public void afterTextChanged(Editable text) { refresh(true); }
+            @Override public void afterTextChanged(Editable text) {
+                clear.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
+                refresh(true);
+            }
         });
         LinearLayout.LayoutParams searchSize = ui.size(Ui.FILL, Ui.TOUCH, 0);
         searchSize.setMargins(ui.dp(16), 0, ui.dp(16), 0);
-        head.addView(search, searchSize);
+        FrameLayout field = new FrameLayout(ui.context);
+        field.addView(search);
+        field.addView(clear, new FrameLayout.LayoutParams(ui.dp(Ui.TOUCH), ui.dp(Ui.TOUCH), android.view.Gravity.END));
+        head.addView(field, searchSize);
 
         LinearLayout row = ui.stack(LinearLayout.HORIZONTAL);
         row.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), 0);
@@ -128,6 +137,8 @@ final class LibraryScreen {
         addChip(row, LibraryView.Category.RECENT, R.string.recently_added);
         HorizontalScrollView sliding = new HorizontalScrollView(ui.context);
         sliding.setHorizontalScrollBarEnabled(false);
+        sliding.setHorizontalFadingEdgeEnabled(true);  // shows that there is more to the side
+        sliding.setFadingEdgeLength(ui.dp(24));
         sliding.addView(row);
         chipRow = sliding;
         head.addView(sliding, ui.size(Ui.FILL, Ui.WRAP, 0));
