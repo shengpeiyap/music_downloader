@@ -193,8 +193,8 @@ public final class DownloadService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         if (Build.VERSION.SDK_INT < 26) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "MusicDesk 下载", NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("显示下载进度，并在完成后提醒保存");
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, Texts.say(this, R.string.downloads_channel), NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription(Texts.say(this, R.string.downloads_channel_text));
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null) manager.createNotificationChannel(channel);
     }
@@ -216,8 +216,8 @@ public final class DownloadService extends Service {
             batch = null;
             state.endBatch();
             NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) manager.notify(RESULT_NOTIFICATION, builder().setContentTitle("手机内存不足，批量下载已暂停")
-                    .setContentText("打开 MusicDesk 就会接着下载").setAutoCancel(true).build());
+            if (manager != null) manager.notify(RESULT_NOTIFICATION, builder().setContentTitle(Texts.say(this, R.string.batch_paused))
+                    .setContentText(Texts.say(this, R.string.batch_paused_text)).setAutoCancel(true).build());
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -402,8 +402,10 @@ public final class DownloadService extends Service {
         BatchQueue queue = batch;
         if (queue != null && listener == null && !queue.running() && !"cancelled".equals(queue.state())) {
             boolean stopped = "error".equals(queue.state());
-            Notification notification = builder().setContentTitle(stopped ? "批量下载已中断" : "批量下载完成")
-                    .setContentText(stopped ? queue.error() : "成功 " + queue.succeededCount() + " 首，失败 " + queue.failures().size() + " 首")
+            Notification notification = builder().setContentTitle(Texts.say(this, stopped ? R.string.batch_stopped : R.string.batch_done))
+                    .setContentText(!stopped ? Texts.say(this, R.string.batch_result, queue.succeededCount(), queue.failures().size())
+                            // The reason is translated by the page, which shows it once the app is open.
+                            : "en".equals(Texts.language(this)) ? Texts.say(this, R.string.open_for_reason) : queue.error())
                     .setAutoCancel(true).build();
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.notify(RESULT_NOTIFICATION, notification);
@@ -411,7 +413,7 @@ public final class DownloadService extends Service {
         // With the app open the page shows the result itself; a cancelled download needs no reminder.
         if (listener == null && state.phase() == DownloadTracker.Phase.FINISHED && !state.cancelled()) {
             boolean ready = state.hasSong();
-            Notification notification = builder().setContentTitle(ready ? "下载完成，点按保存" : "下载失败，点按查看")
+            Notification notification = builder().setContentTitle(Texts.say(this, ready ? R.string.download_ready : R.string.download_failed))
                     .setContentText(state.title()).setAutoCancel(true).build();
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.notify(RESULT_NOTIFICATION, notification);
@@ -431,13 +433,13 @@ public final class DownloadService extends Service {
     private Notification progressNotification() {
         DownloadTracker state = tracker(this);
         int percent = state.percent();
-        String text = state.cancelled() ? "正在取消…" : state.converting() ? "正在转换并写入标签…"
-                : percent < 0 ? "正在准备下载…" : "正在下载 " + percent + "%";
-        String title = state.title().isEmpty() ? "MusicDesk 下载" : state.title();
+        String text = state.cancelled() ? Texts.say(this, R.string.cancelling) : state.converting() ? Texts.say(this, R.string.converting)
+                : percent < 0 ? Texts.say(this, R.string.preparing) : Texts.say(this, R.string.downloading, percent);
+        String title = state.title().isEmpty() ? Texts.say(this, R.string.downloads_channel) : state.title();
         BatchQueue queue = batch;
         if (queue != null && queue.running()) {
             text = title + " · " + text;
-            title = "批量下载 " + queue.done() + " / " + queue.total;
+            title = Texts.say(this, R.string.batch_progress, queue.done(), queue.total);
         }
         Notification.Builder builder = builder().setOngoing(true).setCategory(Notification.CATEGORY_PROGRESS)
                 .setContentTitle(title).setContentText(text)
@@ -446,7 +448,7 @@ public final class DownloadService extends Service {
         if (!state.cancelled()) {
             PendingIntent cancel = PendingIntent.getService(this, 3, new Intent(this, DownloadService.class).setAction(ACTION_CANCEL),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "取消下载", cancel).build());
+            builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, Texts.say(this, R.string.cancel_download), cancel).build());
         }
         return builder.build();
     }

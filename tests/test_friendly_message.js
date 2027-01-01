@@ -21,6 +21,7 @@ assert.match(friendlyMessage('ERROR: [youtube] aaaaaaaaaaa: This video is unavai
 assert.match(friendlyMessage('ERROR: [youtube] aaaaaaaaaaa: Private video. Sign in if you have access'), /^这个视频无法读取/);
 assert.match(friendlyMessage('ERROR: [generic] nothing: Unable to download webpage: HTTP Error 404: Not Found'), /^这个链接打不开/);
 assert.match(friendlyMessage('MusicBrainz 搜索失败（HTTPError: HTTP Error 503: Service Temporarily Unavailable）；yt-dlp 备用搜索也失败（RuntimeError: 没有找到可用的曲目资料。）。'), /^没有找到这首歌/);
+assert.equal(friendlyMessage('MusicBrainz 搜索失败（HTTPError: 503）；yt-dlp 备用搜索也失败（ValueError: 没有找到可下载的音频。）。'), '没有找到可下载的音频。');
 assert.equal(friendlyMessage('已保存'), '已保存');
 assert.equal(friendlyMessage(null), '');
 console.log('friendlyMessage checks passed');

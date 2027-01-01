@@ -43,3 +43,33 @@ assert.equal(lookup('已填 2 项', 'en'), '2 filled');
 assert.equal(lookup('2 filled', 'zh'), '已填 2 项');
 assert.equal(lookup('12 行', 'en'), '12 lines');
 console.log('editor summary translations passed');
+
+// Whatever the phone's own code may report to the page needs an English text. Notifications use strings.xml.
+const root = path.join(__dirname, '..');
+const javaFolder = path.join(root, 'android/app/src/main/java/com/musicdesk/android');
+const sources = [...fs.readdirSync(javaFolder).map(name => path.join(javaFolder, name)),
+  path.join(root, 'android/app/src/main/python/musicdesk_downloader.py'),
+  ...fs.readdirSync(path.join(root, 'musicdesk_core')).filter(name => name.endsWith('.py')).map(name => path.join(root, 'musicdesk_core', name))];
+const notShown = [/^(录音|铃声| 首。|document\..*)$/, /[\\|]/, /^\[/, /^\{''/, /\.\{export_format\}$/];  // folder names, patterns, logs, file names
+let reported = 0;
+for (const file of sources) {
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    if (/^\s*(\/\/|\/?\*|#|"""|The )/.test(line)) continue;
+    for (const [whole, text] of line.matchAll(/"((?:[^"\\]|\\.)*[一-鿿](?:[^"\\]|\\.)*)"/g)) {
+      if (notShown.some(pattern => pattern.test(text))) continue;
+      let sentence = text.replace(/\{[^}]*\}/g, '3');
+      if (sentence === '一次可以下载 1 到 ') sentence += '3 首。';
+      else if (sentence.endsWith('：')) sentence += 'x';
+      // Two halves of one sentence on two lines of Python.
+      if (sentence.startsWith('YouTube 暂时要求') || sentence.startsWith('请换一个 Wi')) continue;
+      reported++;
+      assert.doesNotMatch(lookup(sentence, 'en'), /[一-鿿]/, `${path.basename(file)}: no English for ${whole}`);
+    }
+  }
+}
+assert(reported > 60);
+for (const sentence of ['FFmpeg 转换失败。\nbad input', '封面转换失败。\nbad input', '正在恢复上次的曲库…', '正在扫描文件夹中的音频…',
+  'YouTube 暂时要求验证身份（移动网络或共享网络上常见）。请换一个 Wi‑Fi 或稍后重试，也可以连接电脑后再下载。']) {
+  assert.doesNotMatch(lookup(sentence, 'en'), /[一-鿿]/, sentence);
+}
+console.log('messages of the phone translations passed (' + reported + ')');

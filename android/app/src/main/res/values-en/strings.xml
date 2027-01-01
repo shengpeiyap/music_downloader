@@ -201,4 +201,28 @@
     <string name="done">Done</string>
     <string name="new_folder">New music folder “%s” was added to the library</string>
     <string name="new_folders">New music folders added to the library: %d</string>
+    <!-- Notifications and short notes -->
+    <string name="downloads_channel">MusicDesk downloads</string>
+    <string name="downloads_channel_text">Shows the progress and reminds you to save the finished song</string>
+    <string name="batch_paused">Low memory: the playlist download is paused</string>
+    <string name="batch_paused_text">Open MusicDesk to go on with it</string>
+    <string name="batch_stopped">Playlist download stopped</string>
+    <string name="batch_done">Playlist download finished</string>
+    <string name="batch_result">%d songs saved, %d failed</string>
+    <string name="open_for_reason">Open MusicDesk to see why</string>
+    <string name="download_ready">Download finished, tap to save</string>
+    <string name="download_failed">Download failed, tap for details</string>
+    <string name="cancelling">Cancelling…</string>
+    <string name="converting">Converting and writing the tags…</string>
+    <string name="preparing">Preparing the download…</string>
+    <string name="downloading">Downloading %d%%</string>
+    <string name="batch_progress">Playlist download %d / %d</string>
+    <string name="cancel_download">Cancel download</string>
+    <string name="local_player">Music player</string>
+    <string name="unknown_title">Unknown title</string>
+    <string name="player_channel">MusicDesk player</string>
+    <string name="player_channel_text">Shows the current song, with controls for headsets and notifications</string>
+    <string name="choose_files">Choose music files</string>
+    <string name="file_saved">File saved</string>
+    <string name="file_not_saved">Could not save the file</string>
 </resources>

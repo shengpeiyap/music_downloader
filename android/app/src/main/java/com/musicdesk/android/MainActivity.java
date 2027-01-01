@@ -205,7 +205,7 @@ public final class MainActivity extends Activity {
                 fileSelectionCallback = filePathCallback;
                 try {
                     Intent chooser = Intent.createChooser(
-                            fileChooserParams.createIntent(), "选择音乐文件");
+                            fileChooserParams.createIntent(), Texts.say(MainActivity.this, R.string.choose_files));
                     startActivityForResult(chooser, FILE_CHOOSER_REQUEST);
                     return true;
                 } catch (RuntimeException error) {

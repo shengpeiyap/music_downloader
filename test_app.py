@@ -527,8 +527,15 @@ class DesktopLauncherTests(unittest.TestCase):
         screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
                           for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
                                        "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java",
-                                       "SettingsScreen.java", "FolderChooser.java", "AppUpdater.java", "UpdateFile.java"))
+                                       "SettingsScreen.java", "FolderChooser.java", "AppUpdater.java", "UpdateFile.java",
+                                       "Texts.java", "MusicPlaybackService.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
+        # These also report to the page, where i18n.js translates; their notifications use the same texts as here.
+        downloads = (main / "java/com/musicdesk/android/DownloadService.java").read_text(encoding="utf-8")
+        for shown in re.findall(r"setContent(?:Title|Text)\([^\n]*|setDescription\([^\n]*|new NotificationChannel\([^\n]*", downloads):
+            self.assertNotRegex(shown, r"[\u4e00-\u9fff]")
+        screens += downloads + "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
+                                       for name in ("MainActivity.java", "AndroidMusicBridge.java"))
         self.assertEqual(set(re.findall(r"R\.string\.(\w+)", screens)), set(texts["values"]))
 
     def test_a_song_file_is_only_deleted_after_a_confirmation(self):
