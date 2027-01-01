@@ -8,7 +8,7 @@ function createNativePlayer(element, bridge, page) {
   const webCall = (name, ...args) => HTMLMediaElement.prototype[name].apply(element, args);
   const SETTLE_MS = 1000;
   let active = false, uri = '', paused = true, position = 0, since = 0, duration = 0;
-  let expected = null, sentQueue = '', sentAt = 0, round = 0;
+  let expected = null, sentQueue = '', request = 0, order = 0;
 
   const currentTime = () => {
     const seconds = paused ? position : position + Math.max(0, Date.now() - since) / 1000;
@@ -44,13 +44,34 @@ function createNativePlayer(element, bridge, page) {
     webCall('load');
   };
 
+  /** Songs and mode, but not the current song: the player keeps track of that by itself. */
+  const describeQueue = queue => JSON.stringify([queue.mode, queue.tracks]);
+  function send(how) {
+    const queue = page.queue();
+    sentQueue = describeQueue(queue);
+    request = Math.max(request + 1, Date.now());
+    bridge[how](JSON.stringify({...queue, request}));
+  }
+  /** The notification, a new shuffled round or a song that was moved changed what is really played. */
+  function takeQueue(state) {
+    // Until the player has heard of the page's last queue, its own is older than the page's.
+    if (!state.order || state.order === order || request && state.request !== request) return;
+    let actual = null;
+    try { actual = JSON.parse(bridge.actualQueue() || 'null'); } catch (_) {}
+    // Half written just now, or newer already: another report follows.
+    if (!actual || actual.order !== state.order) return;
+    order = actual.order;
+    if (describeQueue(actual) !== describeQueue(page.queue())) page.setQueue(actual, state.uri);
+    sentQueue = describeQueue(page.queue());
+  }
+
   function leave() { active = false; uri = ''; paused = true; position = duration = 0; expected = null; sentQueue = ''; }
   function enter(song) {
     if (!active) { webCall('pause'); active = true; }
     uri = song; duration = 0;
   }
 
-  /** Reports of the player: {uri, position, duration, playing, mode, round, time}. */
+  /** Reports of the player: {uri, position, duration, playing, order, request, time}. */
   function report(state) {
     if (!active) return;
     if (expected) {
@@ -61,11 +82,7 @@ function createNativePlayer(element, bridge, page) {
     const changed = state.uri !== uri, wasPaused = paused;
     uri = state.uri; duration = state.duration || 0; paused = !state.playing;
     position = state.position || 0; since = state.time || Date.now();
-    // First the mode: showing another song sends the page's queue, and with it the page's mode.
-    if (state.mode !== page.mode() && Date.now() - sentAt > SETTLE_MS) page.setMode(state.mode, uri);
-    // It has shuffled for another round; in the page's old order the song may be near the end.
-    else if (state.round > round) page.newRound(uri);
-    round = state.round || 0;
+    takeQueue(state);  // first: showing another song may send the page's queue, which would undo it
     if (changed) page.showSong(uri);
     fire('durationchange');
     if (paused !== wasPaused) fire(paused ? 'pause' : 'play');
@@ -84,24 +101,21 @@ function createNativePlayer(element, bridge, page) {
       const wait = expected = {uri: song, until: Date.now() + SETTLE_MS, late: null};
       // The song may be unreadable and already skipped by the player; then the late report is the truth.
       setTimeout(() => { if (expected === wait && wait.late) { expected = null; report(wait.late); } }, SETTLE_MS);
-      sentQueue = JSON.stringify(page.queue()); sentAt = Date.now();
-      bridge.playQueue(sentQueue);
+      send('playQueue');
       fire('play');
     },
     /** Show a song of an earlier visit, or the one that is playing, without giving any order. */
     restore(song, state) {
       enter(song);
       position = Number(state.position) || 0; since = state.time || Date.now();
-      duration = Number(state.duration) || 0; paused = !state.playing; round = state.round || 0;
+      duration = Number(state.duration) || 0; paused = !state.playing;
+      takeQueue({...state, uri: song});
       fire('durationchange', 'timeupdate', ...(paused ? [] : ['play']));
     },
     /** Keep the player's queue in step with the page's; it needs it once the page is closed. */
     syncQueue() {
       if (!active) return;
-      const text = JSON.stringify(page.queue());
-      if (text === sentQueue) return;
-      sentQueue = text; sentAt = Date.now();
-      bridge.updateQueue(text);
+      if (describeQueue(page.queue()) !== sentQueue) send('updateQueue');
     },
     /** A song that only the page can play is about to start. */
     release() { if (active) { bridge.nativeStop(); leave(); } }
@@ -127,15 +141,21 @@ const nativePlayer = window.AndroidMusic && AndroidMusic.nativePlaybackEnabled &
         tracks: order.map(track => ({uri: track.contentUri, title: track.title, artist: track.artist, album: track.album, place: places.get(track)}))
       };
     },
-    mode: () => playbackMode,
-    setMode(mode, uri) {
-      if (!PLAYBACK_MODES.includes(mode)) return;
-      playbackMode = mode;
-      updatePlaybackOrder(localTracks.find(track => track.contentUri === uri));
+    /** Shows the player's order; it holds only songs with an address, so the others of the list stay at its end. */
+    setQueue(actual, uri) {
+      if (!PLAYBACK_MODES.includes(actual.mode)) return;
+      const known = new Map(localTracks.filter(track => track.contentUri).map(track => [track.contentUri, track]));
+      const find = items => items.map(item => known.get(item.uri)).filter(Boolean);
+      const others = shownQueue().filter(track => !track.contentUri);
+      const songs = find(actual.tracks);
+      if (!songs.includes(known.get(uri))) return;
+      playbackMode = actual.mode;
+      playbackOrder = [...songs, ...others];
+      playbackQueue = [...find(actual.tracks.slice().sort((a, b) => a.place - b.place)), ...others];
+      if (!$('queueBackdrop').hidden) renderQueue();
       syncPlayerControls();
       persistAndroidPlayback(true);
     },
-    newRound: uri => updatePlaybackOrder(localTracks.find(track => track.contentUri === uri)),
     showSong(uri) {
       const idx = localTracks.findIndex(track => track.contentUri === uri);
       if (idx >= 0) playLocalTrack(idx, true, true);

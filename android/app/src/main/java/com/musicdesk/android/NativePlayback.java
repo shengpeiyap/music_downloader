@@ -137,13 +137,9 @@ final class NativePlayback {
     PlaybackQueue queue() { return queue; }
 
     /** Take over a new order without touching the song, unless the page is behind and means another one. */
-    void replaceQueue(PlaybackQueue changed) {
-        if (!changed.current().uri.equals(queue.current().uri)) return;
-        queue = changed;
-        listener.onChanged();
-    }
+    void replaceQueue(PlaybackQueue changed) { if (changed.current().uri.equals(queue.current().uri)) queue = changed; }
 
-    void reloadEqualizer() { equalizer.apply(PlaybackStore.read(PlaybackStore.equalizerFile(context))); }
+    void reloadEqualizer() { equalizer.apply(PlaybackStore.peek(PlaybackStore.equalizerFile(context))); }
 
     boolean isPlaying() { return wanted && !isInterrupted(); }
     /** Silent now, but the music goes on by itself afterwards. */
@@ -284,7 +280,7 @@ final class NativePlayback {
     }
 
     void reloadInterruptions() {
-        JSONObject rules = PlaybackStore.read(PlaybackStore.interruptionsFile(context));
+        JSONObject rules = PlaybackStore.peek(PlaybackStore.interruptionsFile(context));
         if (rules == null) rules = new JSONObject();
         interruptions.whenRinging = Interruptions.act(rules.optString("ringing"), Interruptions.Act.PLAY);
         interruptions.whenOthersPlay = Interruptions.act(rules.optString("others"), Interruptions.Act.PAUSE);
