@@ -2,6 +2,7 @@ package com.musicdesk.android;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -96,8 +97,6 @@ public final class MainActivity extends Activity {
     volatile boolean pageNeeded;
     private static int openScreens;
     private static final String SAVED_PLACE = "native-interface-place";
-    /** The native library wants the page to look for music on the phone as soon as it can. */
-    volatile boolean findMusicAsked;
     private final BroadcastReceiver mediaCommandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (MusicPlaybackService.ACTION_STATE.equals(intent.getAction())) {
@@ -239,6 +238,67 @@ public final class MainActivity extends Activity {
         startActivityForResult(intent, FOLDER_CHOOSER_REQUEST);
     }
 
+    String appVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (PackageManager.NameNotFoundException impossible) { return "unknown"; }
+    }
+
+    boolean notificationsAllowed() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        return manager != null && manager.areNotificationsEnabled();
+    }
+
+    void openNotificationSettings() {
+        // Android 7 has no page of its own for this.
+        try { startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", getPackageName())); }
+        catch (RuntimeException missing) { openAppSettings(); }
+    }
+
+    void openAppSettings() {
+        try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+        catch (RuntimeException missing) { /* nothing that could be opened instead */ }
+    }
+
+    void openReleasePage(String address) {
+        Uri page = Uri.parse(address == null ? "" : address);
+        if (!"https".equals(page.getScheme()) || !"github.com".equals(page.getHost())) return;
+        try { startActivity(new Intent(Intent.ACTION_VIEW, page)); } catch (RuntimeException noBrowser) { /* stay here */ }
+    }
+
+    interface UpdateAnswer { void onAnswer(JSONObject release, Exception failure); }
+
+    /** One of both is null. Answered on the main thread, unless the screen is gone by then. */
+    void checkForUpdates(UpdateAnswer answer) {
+        updateExecutor.execute(() -> {
+            JSONObject release = null;
+            Exception failure = null;
+            try { release = AppUpdater.get(this).check(appVersion()); }
+            catch (IOException | JSONException | RuntimeException error) { failure = error; }
+            JSONObject found = release;
+            Exception problem = failure;
+            runOnUiThread(() -> { if (!isDestroyed()) answer.onAnswer(found, problem); });
+        });
+    }
+
+    void askForCalls() { requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_STATE}, CALL_PERMISSION_REQUEST); }
+
+    /** Asks for the permission first if needed. Answered through publishPhoneFolders(). */
+    void findMusicFolders() {
+        if (PhoneMusic.allowed(this)) publishPhoneFolders();
+        else requestPermissions(new String[]{PhoneMusic.permission()}, MUSIC_PERMISSION_REQUEST);
+    }
+
+    /** @param choices folders to show or not, or null to stop using the phone's list. False when it could not be saved. */
+    boolean usePhoneList(Map<String, Boolean> choices) {
+        LibraryStore library = LibraryStore.get(this);
+        java.util.Set<String> shown = library.visibleAddresses();
+        if (!library.choosePhoneFolders(choices)) return false;
+        folderExecutor.execute(() -> scanPhoneMusic(shown));
+        return true;
+    }
+
     /** One of Android's own questions, for example before it deletes a file. */
     void askAndroid(android.content.IntentSender question, int request) throws android.content.IntentSender.SendIntentException {
         startIntentSenderForResult(question, request, null, 0, 0, 0);
@@ -273,11 +333,13 @@ public final class MainActivity extends Activity {
                 library.scan(Uri.parse(folder));
                 unreadable |= !library.isReadable(folder);
             }
-            if (library.usesPhoneList()) library.scanPhone(library.visibleAddresses());
+            java.util.List<String> appeared = library.usesPhoneList() ? library.scanPhone(library.visibleAddresses()).newFolders : java.util.Collections.emptyList();
             boolean lost = unreadable;
             runOnUiThread(() -> {
                 refreshingLibrary = false;
-                if (shell != null) shell.searchEnded(lost);
+                if (shell == null) return;
+                shell.searchEnded(lost);
+                shell.announceFolders(appeared);
             });
         });
     }
@@ -333,7 +395,9 @@ public final class MainActivity extends Activity {
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == MUSIC_PERMISSION_REQUEST) publishPhoneFolders();
-        if (request == CALL_PERMISSION_REQUEST && webView != null) webView.evaluateJavascript(
+        if (request != CALL_PERMISSION_REQUEST) return;
+        if (shell != null) shell.onCallPermission();
+        else if (webView != null) webView.evaluateJavascript(
                 "window.onAndroidCallPermission && window.onAndroidCallPermission()", null);
     }
 
@@ -694,13 +758,14 @@ public final class MainActivity extends Activity {
         });
     }
 
-    /** Tells the page which folders of the phone have music; null when it may not or cannot be read. */
+    /** Tells the interface which folders of the phone have music; null when it may not or cannot be read. */
     void publishPhoneFolders() {
         folderExecutor.execute(() -> {
             JSONArray folders = PhoneMusic.allowed(this) ? LibraryStore.get(this).phoneFolders() : null;
             boolean allowed = PhoneMusic.allowed(this);
             runOnUiThread(() -> {
-                if (webView != null) webView.evaluateJavascript("window.onAndroidMusicFolders && window.onAndroidMusicFolders(" + folders + "," + allowed + ")", null);
+                if (shell != null) shell.showPhoneFolders(folders, allowed);
+                else if (webView != null) webView.evaluateJavascript("window.onAndroidMusicFolders && window.onAndroidMusicFolders(" + folders + "," + allowed + ")", null);
             });
         });
     }
@@ -712,7 +777,8 @@ public final class MainActivity extends Activity {
         if (changes.newFolders.isEmpty()) return;
         JSONArray names = new JSONArray(changes.newFolders);
         runOnUiThread(() -> {
-            if (webView != null) webView.evaluateJavascript("window.onAndroidNewMusicFolders && window.onAndroidNewMusicFolders(" + names + ")", null);
+            if (shell != null) shell.announceFolders(changes.newFolders);
+            else if (webView != null) webView.evaluateJavascript("window.onAndroidNewMusicFolders && window.onAndroidNewMusicFolders(" + names + ")", null);
         });
     }
 
@@ -725,7 +791,7 @@ public final class MainActivity extends Activity {
     }
 
     void publishTrackChunks(JSONArray tracks, boolean finalChunk) {
-            // The settings page restores songs and chooses folders while the native list stands behind it.
+            // The settings restore songs and choose folders while the list stands behind them.
             runOnUiThread(() -> { if (shell != null) shell.loadSongs(); });
             int chunkSize = 100;
             int total = tracks.length();
@@ -883,7 +949,8 @@ public final class MainActivity extends Activity {
 
     private void onUpdateChanged() {
         AppUpdater updater = AppUpdater.get(this);
-        if (webView != null) webView.evaluateJavascript(
+        if (shell != null) shell.showUpdate();
+        else if (webView != null) webView.evaluateJavascript(
                 "window.onAndroidUpdateState && window.onAndroidUpdateState(" + updater.state() + ")", null);
         Intent question = updater.takeConfirmation();
         if (question != null) updater.ask(this, question);

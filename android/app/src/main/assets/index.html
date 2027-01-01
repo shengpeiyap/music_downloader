@@ -414,7 +414,7 @@
 
   <div id="tab-settings" class="tab-content">
     <h1 class="page-title">设置</h1>
-    <section id="generalSettingsCard" class="card settings-card" data-group="general">
+    <section id="generalSettingsCard" class="card settings-card native-setting" data-group="general">
       <h2>通用</h2>
       <div class="settings-row"><label for="languageSelect">语言</label>
         <select id="languageSelect" class="language-select" aria-label="选择语言" title="选择语言"><option value="zh">简体中文</option><option value="en">English</option></select></div>
@@ -433,7 +433,7 @@
       <p class="settings-about">拖动歌词可以移动，点一下会出现按钮。锁定后点击会穿过歌词，要在播放器里解锁。暂停时自动隐藏。</p>
       <p id="floatingLyricsStatus" class="status ui-text" aria-live="polite"></p>
     </section>
-    <section id="eqCard" class="card settings-card" data-group="sound">
+    <section id="eqCard" class="card settings-card native-setting" data-group="sound">
       <h2>音效</h2>
       <div class="settings-row"><label for="eqEnabled">启用均衡器（音乐播放器）</label><input id="eqEnabled" class="switch" type="checkbox" role="switch"></div>
       <div class="settings-row"><label for="eqPreset">预设</label>
@@ -441,7 +441,7 @@
       <div id="eqBands" class="eq-bands"></div>
       <p class="settings-about" id="eqNote">只对播放器里的歌曲生效；调节后立即听到效果。</p>
     </section>
-    <section id="interruptionCard" class="card settings-card" hidden>
+    <section id="interruptionCard" class="card settings-card native-setting" hidden>
       <h2>播放被打断时</h2>
       <div class="settings-row"><label for="ringingRule">来电响铃时</label>
         <select id="ringingRule" class="language-select ui-text"><option value="play">继续播放</option><option value="duck">降低音量</option><option value="pause">暂停</option></select></div>
@@ -450,7 +450,7 @@
       <p class="settings-about">接听电话后一定会暂停，挂断后自动继续。</p>
       <p class="settings-about" id="callPermissionNote" hidden>没有“电话”权限，手机静音时认不出普通来电。可以在系统设置里允许；MusicDesk 不读取号码和通话记录。</p>
     </section>
-    <section id="nativeInterfaceCard" class="card settings-card android-setting" hidden>
+    <section id="nativeInterfaceCard" class="card settings-card native-setting android-setting" hidden>
       <h2>新界面（测试中）</h2>
       <div class="settings-row"><label for="nativeInterfaceToggle">使用新的手机界面</label><input id="nativeInterfaceToggle" type="checkbox"></div>
       <p class="settings-about">曲库和播放改由手机直接显示，下载、编辑和设置不变。切换时会重新打开界面，音乐不会停，但还没保存的编辑会丢失。</p>
@@ -481,7 +481,7 @@
         <ul><li>WAV、FLAC、AAC 等所有格式和比特率</li><li>SpotDL 来源与在线标签搜索</li><li>歌词下载与格式转换</li></ul>
       </div>
     </section>
-    <section class="card settings-card" data-group="share">
+    <section class="card settings-card native-setting" data-group="share">
       <h2>Discord 状态分享</h2>
       <p class="hint">开启后 Discord 横幅显示作者，点开活动可查看歌曲标题和播放进度。歌曲信息可单独关闭；MusicDesk 不会上传音频或本地文件路径。</p>
       <p class="settings-about">已使用 MusicDesk 的 Discord 应用，无需填写 ID。</p>
@@ -511,7 +511,7 @@
       </ol>
       <p class="settings-about">密钥每次启动都会变化，只在你信任的家庭或办公 Wi‑Fi 中使用。</p>
     </section>
-    <section class="card settings-card android-setting">
+    <section class="card settings-card native-setting android-setting">
       <h2>曲库与权限</h2>
       <p class="hint">扫描只读取手机里的音频文件，也可以只添加你选择的文件夹。撤销文件夹授权后，下次启动将不再自动载入该文件夹；当前已载入的曲目会保留到本次使用结束。</p>
       <div id="musicScanRow" class="settings-row" hidden><div><strong>手机里的音乐</strong><div id="musicScanStatus" class="settings-about" aria-live="polite"></div></div><div class="settings-folder-actions"><button id="musicScanChoose" type="button">扫描</button><button id="musicScanStop" type="button" class="lrc-btn" hidden>停用</button></div></div>
@@ -529,7 +529,7 @@
       <div class="settings-row"><div><strong>通知权限</strong><div id="notificationPermissionStatus" class="settings-about">正在检查…</div></div><button id="manageNotificationBtn" type="button">管理</button></div>
       <div class="settings-row"><div><strong>系统应用权限</strong><div class="settings-about">在 Android 系统设置中查看和管理</div></div><button id="manageAppPermissionsBtn" class="lrc-btn" type="button">打开系统设置</button></div>
     </section>
-    <section class="card settings-card android-setting">
+    <section class="card settings-card native-setting android-setting">
       <h2>检查更新</h2>
       <p id="appVersionLabel" class="hint">当前版本：读取中…</p>
       <p id="updateStatus" class="status" aria-live="polite">检查公开的 GitHub Release。下载和安装前都会先问你。</p>

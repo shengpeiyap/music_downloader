@@ -526,7 +526,8 @@ class DesktopLauncherTests(unittest.TestCase):
             self.assertEqual(re.findall(r"%\w", texts["values"][name]), re.findall(r"%\w", english), name)
         screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
                           for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
-                                       "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java"))
+                                       "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java",
+                                       "SettingsScreen.java", "FolderChooser.java", "AppUpdater.java", "UpdateFile.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
         self.assertEqual(set(re.findall(r"R\.string\.(\w+)", screens)), set(texts["values"]))
 
@@ -576,6 +577,26 @@ class DesktopLauncherTests(unittest.TestCase):
         # A second interface on top of the first one would hide the place that was restored.
         manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:launchMode="singleTop"', manifest)
+
+    def test_native_settings_replace_exactly_those_of_the_page(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        screen = (java / "SettingsScreen.java").read_text(encoding="utf-8")
+        shell = (java / "NativeShell.java").read_text(encoding="utf-8")
+        html = Path("index.html").read_text(encoding="utf-8")
+        cards = re.findall(r'<section ([^>]*settings-card[^>]*)>(.*?)</section>', html, re.S)
+        hidden = " ".join(body for head, body in cards if "native-setting" in head)
+        shown = " ".join(body for head, body in cards if "native-setting" not in head)
+        for field in ("languageSelect", "bilingualLyricsToggle", "eqBands", "ringingRule", "nativeInterfaceToggle", "checkUpdatesBtn", "musicScanRow"):
+            self.assertIn(f'id="{field}"', hidden)
+        # Nothing may become unreachable: what has no native screen stays in the page.
+        self.assertIn("androidApiConnectCard", " ".join(head for head, _ in cards if "native-setting" not in head))
+        self.assertNotIn('id="languageSelect"', shown)
+        self.assertIn("shell::openPageSettings", screen)
+        # A page that is already loaded keeps its own copy of these, and must not write an old one back.
+        for field in ("languageSelect", "bilingualLyricsToggle"):
+            self.assertIn(f'tellPage("{field}"', shell)
+        self.assertIn("if (nativePlayer && !inNativeShell)", Path("web/equalizer.js").read_text(encoding="utf-8"))
+        self.assertIn("if (nativePlayer && !inNativeShell)", Path("web/native_player.js").read_text(encoding="utf-8"))
 
     def test_lyrics_are_only_read_while_they_are_shown(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")
@@ -2407,6 +2428,8 @@ class EqualizerWiringTests(unittest.TestCase):
         bands = re.findall(r"\[(\d+), '", page.split("EQ_BANDS = [", 1)[1].split("];", 1)[0])
         centres = re.search(r"CENTRES = \{([^}]*)\}", native).group(1).replace(" ", "").split(",")
         self.assertEqual(bands, centres)
+        presets = re.search(r"EQ_PRESETS = \{(.*?)\};", page).group(1)
+        self.assertEqual(re.findall(r"(\w+): \[([^\]]*)\]", presets), re.findall(r'PRESETS\.put\("(\w+)", new int\[\]\{([^}]*)\}\)', native))
         edges = [float(value) for value in re.search(r"EDGES = \{([^}]*)\}", native).group(1).split(",")]
         for index, edge in enumerate(edges):
             self.assertGreater(edge, float(centres[index]))

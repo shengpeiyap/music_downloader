@@ -101,6 +101,12 @@ final class LibraryStore {
         return true;
     }
 
+    /** Where a folder is, for example "Music/Album"; empty for the whole storage. */
+    static String folderName(String folder) {
+        String id = DocumentsContract.getTreeDocumentId(Uri.parse(folder));
+        return id == null ? "" : id.replaceFirst("^[^:]+:", "");
+    }
+
     boolean isReadable(String folder) {
         for (UriPermission permission : context.getContentResolver().getPersistedUriPermissions()) {
             if (permission.getUri().toString().equals(folder) && permission.isReadPermission()) return true;

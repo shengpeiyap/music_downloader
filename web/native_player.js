@@ -207,7 +207,7 @@ if (window.AndroidMusic && AndroidMusic.nativePlaybackEnabled) {
 }
 
 // What the music does when something else wants to be heard. Only the native player can tell.
-if (nativePlayer) {
+if (nativePlayer && !inNativeShell) {  // the native interface has its own screen for this
   let rules = {ringing: 'play', others: 'pause'};
   try { rules = {...rules, ...JSON.parse(localStorage.getItem('musicdesk-interruptions') || '{}')}; } catch (_) {}
   const showRules = () => {

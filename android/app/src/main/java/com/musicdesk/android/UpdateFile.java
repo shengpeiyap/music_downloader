@@ -9,7 +9,11 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The app package of a release: which one is acceptable, and that what arrived is exactly what GitHub
@@ -19,6 +23,13 @@ final class UpdateFile {
     interface Progress {
         /** @return false to stop the download */
         boolean report(int percent);
+    }
+
+    /** What went wrong, as a text that can be shown in the language of the app. */
+    static final class Problem extends IOException {
+        final int text;
+        final Object[] values;
+        Problem(int text, Object... values) { this.text = text; this.values = values; }
     }
 
     private static final String DOWNLOADS = "https://github.com/shengpeiyap/music_downloader/releases/download/";
@@ -42,6 +53,24 @@ final class UpdateFile {
         return new UpdateFile(url, size, digest.substring(7).toLowerCase(Locale.ROOT));
     }
 
+    /** Compares "v0.5.0" with "0.4.1-debug" by their numbers. False when one of them has none. */
+    static boolean newer(String offered, String installed) {
+        List<Integer> a = numbers(offered), b = numbers(installed);
+        if (a.isEmpty() || b.isEmpty()) return false;
+        for (int i = 0; i < Math.max(a.size(), b.size()); i++) {
+            int difference = (i < a.size() ? a.get(i) : 0) - (i < b.size() ? b.get(i) : 0);
+            if (difference != 0) return difference > 0;
+        }
+        return false;
+    }
+
+    private static List<Integer> numbers(String version) {
+        List<Integer> numbers = new ArrayList<>();
+        Matcher digits = Pattern.compile("(?:^|[.+-])(\\d{1,9})").matcher(version.replaceFirst("^[^0-9]*", ""));
+        while (digits.find()) numbers.add(Integer.parseInt(digits.group(1)));
+        return numbers;
+    }
+
     /** GitHub sends downloads on to its file servers; nobody else may take over. */
     static boolean trusted(String address) {
         URI uri;
@@ -63,11 +92,11 @@ final class UpdateFile {
         try {
             try (OutputStream output = new FileOutputStream(part)) {
                 if (!copy(input, output, progress)) {
-                    if (progress.report(100)) throw new IOException("下载的安装包和发布的不一致，已删除。");
+                    if (progress.report(100)) throw new Problem(R.string.update_different);
                     return false;
                 }
             }
-            if (!part.renameTo(target)) throw new IOException("无法保存安装包。");
+            if (!part.renameTo(target)) throw new Problem(R.string.update_not_kept);
             return true;
         } finally { part.delete(); }
     }

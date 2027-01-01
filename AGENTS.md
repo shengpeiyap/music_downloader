@@ -46,7 +46,7 @@ web/                  # 从 index.html 拆出的文件，普通 <script>/<link> 
   equalizer.js        #   均衡器（在播放器模块之后加载）
   core.js             #   公共 DOM、文案、API 与文件响应工具
   android.js          #   AndroidMusic Promise 桥接
-  native_shell.js     #   手机新界面里的网页：只做下载、编辑和设置，不带曲库，也不发送队列（见 §3.19）
+  native_shell.js     #   手机新界面里的网页：只做下载、编辑和相关设置，不带曲库，也不发送队列（见 §3.19）
   download.js         #   在线检索、下载设置、试听、批量下载
   editor.js           #   本地转换、标签编辑、歌词工具与封装
   native_player.js    #   Android 原生播放的遥控层：沿用 <audio> 元件，把操作转给播放进程（在 player.js 之前加载）
@@ -94,6 +94,8 @@ android/app/src/main/
     NativeShell.java      # 手机新界面（测试中，只在调试版）：底部导航、迷你播放器，和播放进程沟通（见 §3.19）
     LibraryScreen.java    # 新界面的曲库：列表、搜索、收藏、最近添加
     PlayerScreen.java     # 新界面的“正在播放”
+    SettingsScreen.java   # 新界面的设置：语言、均衡器、打断规则、曲库与权限、更新
+    FolderChooser.java    # 选择手机里哪些文件夹进曲库的窗口
     QueuePanel.java       # 新界面的播放列表面板：拖动排序、往下拖收起
     LyricsPanel.java      # 新界面的歌词：跟着歌滚动、译文、点一句跳到那里
     Lyrics.java           # 把歌词拆成一句一句；规则和 web/player.js 相同，不依赖 Android
@@ -306,7 +308,10 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 打开时，只有 `NativeShell` 可以向播放进程发送队列。网页靠 `inNativeShell` 判断，不恢复曲库、不收歌曲，否则会用自己的旧队列盖掉正在播放的队列。
 - 新界面没能打开（例如启动时出错）时，下次启动自动用回旧界面：开关在 App 里面，否则用户没有办法关掉。见 `NativeShell.opening()`。
 - 播放进程可能随时被系统结束而来不及通知。超过 15 秒没有消息就重新读状态文件，不能一直推算进度。
-- 只听歌时不创建 WebView：`MainActivity.createPage()` 只在第一次打开下载、编辑或设置时调用，所以用 `webView` 前都要先判断是否为 null。
+- 只听歌时不创建 WebView：`MainActivity.createPage()` 只在第一次打开下载、编辑或“电脑连接、AI 歌词和帮助”时调用，所以用 `webView` 前都要先判断是否为 null。
+- 已经有原生设置的网页卡片加 `native-setting` 类，在新界面里隐藏；其余的仍在网页里，从设置页最下面进入。已加载的网页有自己的一份设置：原生这边改了语言或译文，要用 `tellPage()` 告诉它；均衡器和打断规则在新界面里网页一律不发送，否则会用旧值盖掉。
+- 均衡器预设在 `NativeEqualizer.PRESETS` 和 `web/equalizer.js` 各有一份，测试会比对。
+- 更新失败的原因用文案编号（`UpdateFile.Problem`），不要直接写句子：原生界面要按语言显示，网页拿到的是中文再翻译。
 - 文案写在 `res/values/strings.xml`（中文）和 `res/values-en/strings.xml`，两边名称一致；Java 里不写中文文案。语言按 App 内的选择，不跟随系统。
 - 改动正在播放的队列要用 `PlayerLink` 的 `moveSong`、`playNext`、`removeSongs`，由播放进程自己改：界面读到的队列可能已经过时，整个盖回去会丢掉刚换的歌。
 - 只有 `SongDeleter` 会删除曲库里的文件，一次一首，而且必须先经过写明歌名的确认。没有许可、选错文件夹或中途重启都不删。不要在多选里加“删除文件”。
