@@ -48,7 +48,8 @@ function renderEq() {
 }
 // Android's own player applies the bands itself; only songs that stay with the page need Web Audio.
 function eqNeedsPage() { return !nativePlayer || (!nativePlayer.active && currentTrackIdx >= 0); }
-function sendNativeEq() { if (nativePlayer) AndroidMusic.setNativeEqualizer(JSON.stringify({enabled: eqState.enabled, gains: eqState.gains})); }
+// In the native interface the app has its own equalizer screen, and this copy may be old.
+function sendNativeEq() { if (nativePlayer && !inNativeShell) AndroidMusic.setNativeEqualizer(JSON.stringify({enabled: eqState.enabled, gains: eqState.gains})); }
 function updateEq() {
   sendNativeEq();
   if (eqState.enabled && eqNeedsPage() && !ensureEqGraph()) { eqState.enabled = false; $('eqNote').textContent = '当前环境不支持均衡器。'; }

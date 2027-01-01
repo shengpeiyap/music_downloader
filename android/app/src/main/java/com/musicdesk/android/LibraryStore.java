@@ -101,6 +101,12 @@ final class LibraryStore {
         return true;
     }
 
+    /** Where a folder is, for example "Music/Album"; empty for the whole storage. */
+    static String folderName(String folder) {
+        String id = DocumentsContract.getTreeDocumentId(Uri.parse(folder));
+        return id == null ? "" : id.replaceFirst("^[^:]+:", "");
+    }
+
     boolean isReadable(String folder) {
         for (UriPermission permission : context.getContentResolver().getPersistedUriPermissions()) {
             if (permission.getUri().toString().equals(folder) && permission.isReadPermission()) return true;
@@ -189,6 +195,12 @@ final class LibraryStore {
             } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
             return folders;
         }
+    }
+
+    /** Whether folders were chosen before; the choice is kept while the phone's list is not used. */
+    synchronized boolean hasChosenPhoneFolders() {
+        load();
+        return !phoneFolders.choices().isEmpty();
     }
 
     /** Starts using the phone's list, or stops with null. Returns false when that could not be saved. */

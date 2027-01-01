@@ -1,18 +1,14 @@
 package com.musicdesk.android;
 
-import android.app.NotificationManager;
 import android.content.Intent;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
-import android.content.Context;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.DocumentsContract;
-import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 import org.json.JSONArray;
@@ -182,52 +178,27 @@ final class AndroidMusicBridge {
     }
 
     @JavascriptInterface
-    public String getAppVersion() {
-        try { return host.getPackageManager().getPackageInfo(host.getPackageName(), 0).versionName; }
-        catch (PackageManager.NameNotFoundException ignored) { return "unknown"; }
-    }
+    public String getAppVersion() { return host.appVersion(); }
 
     @JavascriptInterface
-    public String hasNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33
-                && host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return "false";
-        if (Build.VERSION.SDK_INT >= 24) {
-            NotificationManager manager = host.getSystemService(NotificationManager.class);
-            return manager != null && manager.areNotificationsEnabled() ? "true" : "false";
-        }
-        return "true";
-    }
+    public String hasNotificationPermission() { return String.valueOf(host.notificationsAllowed()); }
 
     @JavascriptInterface
-    public void openNotificationSettings() {
-        host.runOnUiThread(() -> {
-            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, host.getPackageName());
-            try { host.startActivity(intent); }
-            catch (RuntimeException ignored) { openAppSettings(); }
-        });
-    }
+    public void openNotificationSettings() { host.runOnUiThread(host::openNotificationSettings); }
 
     @JavascriptInterface
-    public void openAppSettings() {
-        host.runOnUiThread(() -> {
-            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:" + host.getPackageName()));
-            try { host.startActivity(intent); } catch (RuntimeException ignored) { }
-        });
-    }
+    public void openAppSettings() { host.runOnUiThread(host::openAppSettings); }
 
     @JavascriptInterface
     public String getSavedFolders() {
         JSONArray folders = new JSONArray();
         LibraryStore library = LibraryStore.get(host);
         for (String value : library.savedFolders()) {
-            String documentId = DocumentsContract.getTreeDocumentId(Uri.parse(value));
-            String path = documentId == null ? "" : documentId.replaceFirst("^[^:]+:", "");
+            String path = LibraryStore.folderName(value);
             JSONObject item = new JSONObject();
             try {
                 item.put("uri", value);
-                item.put("name", path.isEmpty() ? documentId : path);
+                item.put("name", path.isEmpty() ? value.substring(value.lastIndexOf('/') + 1) : path);
                 item.put("authorized", library.isReadable(value));
                 folders.put(item);
             } catch (org.json.JSONException ignored) { }
@@ -269,10 +240,7 @@ final class AndroidMusicBridge {
 
     /** Asks for the permission first if needed. Answered through window.onAndroidMusicFolders. */
     @JavascriptInterface
-    public void findMusicFolders() {
-        if (PhoneMusic.allowed(host)) host.publishPhoneFolders();
-        else host.runOnUiThread(() -> host.requestPermissions(new String[]{PhoneMusic.permission()}, MainActivity.MUSIC_PERMISSION_REQUEST));
-    }
+    public void findMusicFolders() { host.runOnUiThread(host::findMusicFolders); }
 
     /** {@code choicesJson} maps each folder to true or false. The songs come through onAndroidFolderPicked. */
     @JavascriptInterface
@@ -285,20 +253,12 @@ final class AndroidMusicBridge {
                 choices.put(path, values.getBoolean(path));
             }
         } catch (org.json.JSONException invalid) { return "false"; }
-        return usePhoneList(choices);
+        return String.valueOf(host.usePhoneList(choices));
     }
 
     /** Songs of folders the user picked by hand stay. */
     @JavascriptInterface
-    public String stopMusicScan() { return usePhoneList(null); }
-
-    private String usePhoneList(Map<String, Boolean> choices) {
-        LibraryStore library = LibraryStore.get(host);
-        Set<String> shown = library.visibleAddresses();
-        if (!library.choosePhoneFolders(choices)) return "false";
-        host.folderExecutor.execute(() -> host.scanPhoneMusic(shown));
-        return "true";
-    }
+    public String stopMusicScan() { return String.valueOf(host.usePhoneList(null)); }
 
     @JavascriptInterface
     public String getMusicScan() {
@@ -307,18 +267,14 @@ final class AndroidMusicBridge {
 
     @JavascriptInterface
     public void checkForUpdates() {
-        host.updateExecutor.execute(() -> {
-            JSONObject result = new JSONObject();
+        host.runOnUiThread(() -> host.checkForUpdates((result, failure) -> {
+            JSONObject answer = result == null ? new JSONObject() : result;
             try {
-                String current = getAppVersion();
-                result = AppUpdater.get(host).check(current).put("ok", true).put("current", current);
-            } catch (Exception error) {
-                try { result.put("ok", false); result.put("error", error.getMessage() == null ? "无法连接 GitHub" : error.getMessage()); }
-                catch (org.json.JSONException ignored) { }
-            }
-            String payload = JSONObject.quote(result.toString());
-            host.runOnUiThread(() -> { if (host.webView != null) host.webView.evaluateJavascript("window.onAndroidUpdateCheck && window.onAndroidUpdateCheck(" + payload + ")", null); });
-        });
+                answer.put("ok", failure == null).put("current", host.appVersion());
+                if (failure != null) answer.put("error", AppUpdater.explain(new Ui(host, ""), failure));
+            } catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
+            if (host.webView != null) host.webView.evaluateJavascript("window.onAndroidUpdateCheck && window.onAndroidUpdateCheck(" + JSONObject.quote(answer.toString()) + ")", null);
+        }));
     }
 
     /** Takes no address: only what the last check found on GitHub can be installed. */
@@ -332,11 +288,7 @@ final class AndroidMusicBridge {
     public String getUpdateState() { return AppUpdater.get(host).state(); }
 
     @JavascriptInterface
-    public void openReleasePage(String value) {
-        Uri uri = Uri.parse(value == null ? "" : value);
-        if (!"https".equals(uri.getScheme()) || !"github.com".equals(uri.getHost())) return;
-        host.runOnUiThread(() -> { try { host.startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (RuntimeException ignored) { } });
-    }
+    public void openReleasePage(String value) { host.runOnUiThread(() -> host.openReleasePage(value)); }
 
     @JavascriptInterface
     public void pickFolder() {
@@ -346,14 +298,6 @@ final class AndroidMusicBridge {
     /** The page's tab to show inside the native interface, or null when the page is the whole interface. */
     @JavascriptInterface
     public String nativeInterfaceTab() { return host.nativeInterfaceTab(); }
-
-    /** True once after the native library asked for the page's search for music on the phone. */
-    @JavascriptInterface
-    public boolean takeFindMusic() {
-        boolean asked = host.findMusicAsked;
-        host.findMusicAsked = false;
-        return asked;
-    }
 
     /** The page went to another tab, or to "local", which the native interface shows itself. */
     @JavascriptInterface
@@ -478,10 +422,7 @@ final class AndroidMusicBridge {
 
     /** Answered through window.onAndroidCallPermission. */
     @JavascriptInterface
-    public void requestCallPermission() {
-        host.runOnUiThread(() -> host.requestPermissions(
-                new String[]{android.Manifest.permission.READ_PHONE_STATE}, MainActivity.CALL_PERMISSION_REQUEST));
-    }
+    public void requestCallPermission() { host.runOnUiThread(host::askForCalls); }
 
     /** Unsaved edits or a conversion live in the page, which then stays open behind the music. */
     @JavascriptInterface

@@ -4,11 +4,22 @@ import android.media.audiofx.AudioEffect;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Equalizer;
 import android.os.Build;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** The page's five-band equalizer, applied to the native player's audio session. */
 final class NativeEqualizer {
+    /** Same as EQ_PRESETS on the page, in the order they are shown. */
+    static final Map<String, int[]> PRESETS = new LinkedHashMap<>();
+    static {
+        PRESETS.put("flat", new int[]{0, 0, 0, 0, 0});
+        PRESETS.put("bass", new int[]{6, 4, 0, -1, 0});
+        PRESETS.put("vocal", new int[]{-2, -1, 3, 3, 0});
+        PRESETS.put("treble", new int[]{-1, 0, 0, 4, 6});
+        PRESETS.put("soft", new int[]{2, 1, 0, -2, -4});
+    }
     /** Same centres as EQ_BANDS on the page. */
     private static final float[] CENTRES = {60, 250, 1000, 4000, 12000};
     /** Android wants the upper edge of each band: halfway between two centres, as the ear hears it. */

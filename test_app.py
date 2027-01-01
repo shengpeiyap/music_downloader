@@ -526,7 +526,8 @@ class DesktopLauncherTests(unittest.TestCase):
             self.assertEqual(re.findall(r"%\w", texts["values"][name]), re.findall(r"%\w", english), name)
         screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
                           for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
-                                       "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java"))
+                                       "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java",
+                                       "SettingsScreen.java", "FolderChooser.java", "AppUpdater.java", "UpdateFile.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
         self.assertEqual(set(re.findall(r"R\.string\.(\w+)", screens)), set(texts["values"]))
 
@@ -543,6 +544,9 @@ class DesktopLauncherTests(unittest.TestCase):
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
         publish = activity[activity.index("void publishTrackChunks("):]
         self.assertIn("shell.loadSongs()", publish[:publish.index("int chunkSize")])
+        # Scanning a folder again must also drop songs that only the phone's own list still has.
+        scan = activity[activity.index("void scanFolderAsync("):]
+        self.assertIn("scanPhoneMusic(library.visibleAddresses())", scan[:scan.index("\n    }\n")])
         # Another folder than the song's, or a folder instead of a file, is refused.
         self.assertIn("if (tree == null || !holds(tree, song))", deleter)
         self.assertIn("!type.equals(Document.MIME_TYPE_DIR) && DocumentsContract.deleteDocument(files, file)", deleter)
@@ -573,9 +577,35 @@ class DesktopLauncherTests(unittest.TestCase):
         saved, restored = (set(re.findall(r'place\.%s\w+\("([\w-]+)"' % way, "".join(
             (java / name).read_text(encoding="utf-8") for name in ("NativeShell.java", "LibraryScreen.java")))) for way in ("put", "get"))
         self.assertEqual(saved, restored)
+        # Before its folders are listed, the settings page is too short to scroll there.
+        settings = (java / "SettingsScreen.java").read_text(encoding="utf-8")
+        self.assertLess(settings.index("for (Folder folder : chosen)"), settings.index("view.scrollTo(0, place)"))
         # A second interface on top of the first one would hide the place that was restored.
         manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:launchMode="singleTop"', manifest)
+
+    def test_native_settings_replace_exactly_those_of_the_page(self):
+        java = Path("android/app/src/main/java/com/musicdesk/android")
+        screen = (java / "SettingsScreen.java").read_text(encoding="utf-8")
+        shell = (java / "NativeShell.java").read_text(encoding="utf-8")
+        html = Path("index.html").read_text(encoding="utf-8")
+        cards = re.findall(r'<section ([^>]*settings-card[^>]*)>(.*?)</section>', html, re.S)
+        hidden = " ".join(body for head, body in cards if "native-setting" in head)
+        shown = " ".join(body for head, body in cards if "native-setting" not in head)
+        for field in ("languageSelect", "bilingualLyricsToggle", "eqBands", "ringingRule", "nativeInterfaceToggle", "checkUpdatesBtn", "musicScanRow"):
+            self.assertIn(f'id="{field}"', hidden)
+        # Nothing may become unreachable: what has no native screen stays in the page.
+        self.assertIn("androidApiConnectCard", " ".join(head for head, _ in cards if "native-setting" not in head))
+        self.assertNotIn('id="languageSelect"', shown)
+        self.assertIn("shell::openPageSettings", screen)
+        # Switching the scan off must leave a visible way to switch it on, with the same folders.
+        self.assertIn("scan = toggle(box, R.string.auto_scan", screen)
+        self.assertIn("shell.choosePhoneFolders(Collections.emptyMap())", screen)
+        # A page that is already loaded keeps its own copy of these, and must not write an old one back.
+        for field in ("languageSelect", "bilingualLyricsToggle"):
+            self.assertIn(f'tellPage("{field}"', shell)
+        self.assertIn("if (nativePlayer && !inNativeShell)", Path("web/equalizer.js").read_text(encoding="utf-8"))
+        self.assertIn("if (nativePlayer && !inNativeShell)", Path("web/native_player.js").read_text(encoding="utf-8"))
 
     def test_lyrics_are_only_read_while_they_are_shown(self):
         java = Path("android/app/src/main/java/com/musicdesk/android")
@@ -2407,6 +2437,8 @@ class EqualizerWiringTests(unittest.TestCase):
         bands = re.findall(r"\[(\d+), '", page.split("EQ_BANDS = [", 1)[1].split("];", 1)[0])
         centres = re.search(r"CENTRES = \{([^}]*)\}", native).group(1).replace(" ", "").split(",")
         self.assertEqual(bands, centres)
+        presets = re.search(r"EQ_PRESETS = \{(.*?)\};", page).group(1)
+        self.assertEqual(re.findall(r"(\w+): \[([^\]]*)\]", presets), re.findall(r'PRESETS\.put\("(\w+)", new int\[\]\{([^}]*)\}\)', native))
         edges = [float(value) for value in re.search(r"EDGES = \{([^}]*)\}", native).group(1).split(",")]
         for index, edge in enumerate(edges):
             self.assertGreater(edge, float(centres[index]))

@@ -1,5 +1,6 @@
 package com.musicdesk.android;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -156,6 +157,12 @@ final class Ui {
             action.run();
             return true;
         });
+    }
+
+    /** @param title a text, or 0 for none */
+    AlertDialog.Builder dialog(int title) {
+        AlertDialog.Builder dialog = new AlertDialog.Builder(context, AlertDialog.THEME_DEVICE_DEFAULT_DARK);
+        return title == 0 ? dialog : dialog.setTitle(say(title));
     }
 
     /** For what cannot be undone. */

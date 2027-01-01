@@ -34,12 +34,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The native interface: bottom navigation, library and player drawn by Android, and the page only for
- * downloading, editing and settings. The page is not loaded before one of those is opened, and it never
+ * The native interface: bottom navigation, library, player and settings drawn by Android, and the page only for
+ * downloading, editing and what belongs to them. The page is not loaded before one of those is opened, and it never
  * hears of songs or the queue, so that only this class sends orders to the player. See docs/android-native-ui.md.
  */
 final class NativeShell {
@@ -73,6 +74,8 @@ final class NativeShell {
     private FrameLayout content;
     private LibraryScreen library;
     private PlayerScreen playerScreen;
+    private SettingsScreen settings;
+    private View pageBar;
     private View navigation, mini, miniProgress;
     private ImageView miniCover;
     private TextView miniTitle, miniArtist;
@@ -84,6 +87,8 @@ final class NativeShell {
     private long shownOrder;
     private final Map<Tab, LinearLayout> tabs = new EnumMap<>(Tab.class);
     private Tab tab = Tab.PLAY;
+    /** In the settings: those of the page are open, one step further in. */
+    private boolean pageSettings;
     private boolean playerOpen, lyricsOpen, loaded, keyboardOpen, resumed, closed;
 
     private List<LibraryIndex.Song> songs = Collections.emptyList();
@@ -162,7 +167,7 @@ final class NativeShell {
 
     // ---- Layout ----
 
-    /** Also used again when the language was changed in the settings; the page moves over as it is. */
+    /** Also used again when the language was changed; the page moves over as it is. */
     private void build() {
         ui = new Ui(host, AppSettings.get(host).value("musicdesk-language"));
         root.removeAllViews();
@@ -172,6 +177,10 @@ final class NativeShell {
         content = new FrameLayout(host);
         library = new LibraryScreen(this, ui);
         content.addView(library.view);
+        settings = new SettingsScreen(this, host, ui);
+        content.addView(settings.view);
+        pageBar = buildPageBar();
+        main.addView(pageBar, ui.size(Ui.FILL, 56, 0));
         if (host.webView != null) content.addView(host.webView);
         main.addView(content, ui.size(Ui.FILL, 0, 1));
         mini = buildMini();
@@ -188,6 +197,19 @@ final class NativeShell {
         library.refresh(true);
         showSong();
         arrange();
+    }
+
+    /** Above the page while it shows its part of the settings. */
+    private View buildPageBar() {
+        LinearLayout bar = ui.stack(LinearLayout.HORIZONTAL);
+        bar.setPadding(ui.dp(4), 0, ui.dp(16), 0);
+        ImageButton back = ui.icon(R.drawable.ic_ui_back, Ui.TEXT, () -> open(Tab.SETTINGS));
+        back.setContentDescription(ui.say(R.string.back));
+        bar.addView(back, ui.size(Ui.TOUCH, Ui.TOUCH, 0));
+        TextView title = ui.line(18, Ui.TEXT, true);
+        title.setText(ui.say(R.string.page_settings));
+        bar.addView(title, ui.size(0, Ui.WRAP, 1));
+        return bar;
     }
 
     private View buildMini() {
@@ -255,7 +277,9 @@ final class NativeShell {
         boolean known = !playback.uri().isEmpty();
         boolean wide = host.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         library.view.setVisibility(tab == Tab.PLAY ? View.VISIBLE : View.GONE);
-        if (host.webView != null) host.webView.setVisibility(tab == Tab.PLAY ? View.GONE : View.VISIBLE);
+        settings.view.setVisibility(tab == Tab.SETTINGS && !pageSettings ? View.VISIBLE : View.GONE);
+        pageBar.setVisibility(pageSettings ? View.VISIBLE : View.GONE);
+        if (host.webView != null) host.webView.setVisibility(pageOpen() ? View.VISIBLE : View.GONE);
         // Fields need the room, as in the page so far.
         mini.setVisibility(known && !keyboardOpen && tab != Tab.EDIT && !library.selecting() ? View.VISIBLE : View.GONE);
         navigation.setVisibility(keyboardOpen ? View.GONE : View.VISIBLE);
@@ -295,28 +319,34 @@ final class NativeShell {
 
     // ---- Navigation ----
 
-    void open(Tab chosen) {
-        if (chosen == tab && !playerOpen) return;
-        boolean fromPage = tab != Tab.PLAY;
+    /** Whether the page belongs on the screen, perhaps behind the player. */
+    private boolean pageOpen() { return tab == Tab.DOWNLOAD || tab == Tab.EDIT || pageSettings; }
+
+    void open(Tab chosen) { open(chosen, false); }
+
+    void openPageSettings() { open(Tab.SETTINGS, true); }
+
+    private void open(Tab chosen, boolean inPage) {
+        if (chosen == tab && inPage == pageSettings && !playerOpen) return;
+        boolean fromPage = pageOpen();
         tab = chosen;
+        pageSettings = inPage;
         playerOpen = false;
         queuePanel.close();
         library.stopSelecting();
         hideKeyboard();
-        if (chosen != Tab.PLAY) {
+        if (pageOpen()) {
             if (host.webView == null) content.addView(host.createPage());
             else host.webView.evaluateJavascript("window.openPageTab && window.openPageTab('" + chosen.page + "')", null);
-        } else if (fromPage) {
-            // A song may have been downloaded or edited, or the language or the folders changed.
-            if (!ui.language.equals(AppSettings.get(host).value("musicdesk-language"))) build();
-            host.refreshLibrary(false);
-        }
+        } else if (fromPage) host.refreshLibrary(false);  // a song may have been downloaded or edited
+        if (chosen == Tab.SETTINGS && !inPage) settings.refresh();
         arrange();
     }
 
     /** The page went to another of its tabs by itself, for example from a link; "local" is the library here. */
     void openPageTab(String name) {
-        for (Tab each : Tab.values()) if (each.page.equals(name.equals("local") ? "" : name) && each != tab) open(each);
+        if (name.equals(Tab.SETTINGS.page)) openPageSettings();
+        else for (Tab each : Tab.values()) if (each.page.equals(name.equals("local") ? "" : name) && each != tab) open(each);
     }
 
     String pageTab() { return tab.page; }
@@ -354,7 +384,7 @@ final class NativeShell {
     }
 
     /** On unless it was switched off, as in the page. */
-    private boolean translates() { return !AppSettings.get(host).value("musicdesk-bilingual-lyrics").equals("0"); }
+    boolean translates() { return !AppSettings.get(host).value("musicdesk-bilingual-lyrics").equals("0"); }
 
     void toggleTranslation() {
         boolean on = !translates();
@@ -363,9 +393,25 @@ final class NativeShell {
             return;
         }
         playerScreen.lyrics.setTranslate(on);
-        // A page that is already loaded has its own copy of the switch.
-        if (host.webView != null) host.webView.evaluateJavascript("(box => { if (!box || box.checked === " + on + ") return; box.checked = " + on
-                + "; box.dispatchEvent(new Event('change')); })(document.getElementById('bilingualLyricsToggle'))", null);
+        settings.showTranslation();
+        tellPage("bilingualLyricsToggle", "checked", String.valueOf(on));
+    }
+
+    /** A page that is already loaded has its own copy of a setting. Only for values this app made itself. */
+    private void tellPage(String field, String property, String value) {
+        if (host.webView != null) host.webView.evaluateJavascript("(field => { if (!field || field." + property + " === " + value + ") return; field." + property
+                + " = " + value + "; field.dispatchEvent(new Event('change')); })(document.getElementById('" + field + "'))", null);
+    }
+
+    void changeLanguage(String language) {
+        tellPage("languageSelect", "value", "'" + language + "'");
+        Bundle place = new Bundle();
+        library.save(place);
+        int scrolled = settings.place();
+        build();
+        library.restore(place);
+        settings.returnTo(scrolled);
+        settings.refresh();
     }
 
     /** From a line of the lyrics, also when the music was paused. */
@@ -384,22 +430,47 @@ final class NativeShell {
         if (queuePanel.isOpen()) { queuePanel.close(); return true; }
         if (library.stopSelecting()) return true;
         if (playerOpen) { closePlayer(); return true; }
+        if (pageSettings) { open(Tab.SETTINGS); return true; }
         if (tab != Tab.PLAY) { open(Tab.PLAY); return true; }
         return library.back();
     }
 
     /** Whether the page is what can be seen and used now. */
-    boolean showsPage() { return tab != Tab.PLAY && !playerOpen && !queuePanel.isOpen(); }
+    boolean showsPage() { return pageOpen() && !playerOpen && !queuePanel.isOpen(); }
 
     void chooseFolder() { host.pickMusicFolder(); }
 
-    /** The page has the list of folders to choose from, in its settings. */
-    void findMusic() {
-        host.findMusicAsked = true;
-        open(Tab.SETTINGS);
-        // A page that is only being loaded asks by itself when it is ready.
-        host.webView.evaluateJavascript("window.findMusicIfAsked && window.findMusicIfAsked()", null);
+    void findMusic() { host.findMusicFolders(); }
+
+    void showPhoneFolders(JSONArray folders, boolean allowed) {
+        if (!closed) FolderChooser.show(ui, folders, allowed, host::openAppSettings, this::choosePhoneFolders);
     }
+
+    /** @param choices null stops using the phone's own list */
+    void choosePhoneFolders(Map<String, Boolean> choices) {
+        if (!host.usePhoneList(choices)) say(ui.say(R.string.not_saved));
+        settings.refresh();
+    }
+
+    void announceFolders(List<String> names) {
+        if (!closed && !names.isEmpty()) say(names.size() == 1 ? ui.say(R.string.new_folder, names.get(0)) : ui.say(R.string.new_folders, names.size()));
+    }
+
+    /** For what reads or writes files; {@code then} runs on the main thread, unless the interface is gone. */
+    void work(Runnable files, Runnable then) {
+        worker.execute(() -> {
+            files.run();
+            handler.post(() -> { if (!closed) then.run(); });
+        });
+    }
+
+    void showUpdate() { settings.showUpdate(); }
+
+    void onCallPermission() { settings.sendRules(); }
+
+    void setEqualizer(String values) { player.setEqualizer(values, !playback.uri().isEmpty()); }
+
+    void setInterruptionRules(String rules) { player.setInterruptionRules(rules, !playback.uri().isEmpty()); }
 
     // ---- Library ----
 
@@ -419,6 +490,7 @@ final class NativeShell {
                 loaded = true;
                 library.refresh(first);
                 showSong();
+                if (tab == Tab.SETTINGS) settings.refresh();
             });
         });
     }
@@ -770,6 +842,7 @@ final class NativeShell {
     void onResume() {
         resumed = true;
         showReport(player.state());
+        if (tab == Tab.SETTINGS) settings.refresh();  // back from a permission
         tick();
     }
 
@@ -779,6 +852,8 @@ final class NativeShell {
     Bundle save() {
         Bundle place = new Bundle();
         place.putString("tab", tab.name());
+        place.putBoolean("page-settings", pageSettings);
+        place.putInt("settings-place", settings.place());
         place.putBoolean("player", playerOpen);
         place.putBoolean("lyrics", lyricsOpen);
         library.save(place);
@@ -787,7 +862,8 @@ final class NativeShell {
 
     void restore(Bundle place) {
         library.restore(place);
-        for (Tab each : Tab.values()) if (each.name().equals(place.getString("tab"))) open(each);
+        settings.returnTo(place.getInt("settings-place"));
+        for (Tab each : Tab.values()) if (each.name().equals(place.getString("tab"))) open(each, place.getBoolean("page-settings"));
         lyricsOpen = place.getBoolean("lyrics");
         if (place.getBoolean("player")) openPlayer();
     }

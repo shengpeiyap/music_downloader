@@ -40,6 +40,18 @@ public class UpdateFileTest {
         assertFalse(UpdateFile.trusted("not an address"));
     }
 
+    @Test public void onlyAHigherVersionIsNewer() {
+        assertTrue(UpdateFile.newer("v0.5.0", "0.4.9"));
+        assertTrue(UpdateFile.newer("v0.10.0", "0.9.0"));
+        assertTrue(UpdateFile.newer("v0.4.1", "0.4.0-debug"));
+        assertTrue(UpdateFile.newer("v1.0.1", "1.0"));
+        assertFalse(UpdateFile.newer("v0.4.0", "0.4.0"));
+        assertFalse(UpdateFile.newer("v0.4", "0.4.0-debug"));
+        assertFalse(UpdateFile.newer("v0.3.9", "0.4.0"));
+        assertFalse(UpdateFile.newer("", "0.4.0"));
+        assertFalse(UpdateFile.newer("v0.5.0", "unknown"));
+    }
+
     @Test public void aCompleteDownloadIsKeptAndRecognisedLater() throws IOException {
         File target = new File(temp.getRoot(), "app.apk");
         int[] last = {0};

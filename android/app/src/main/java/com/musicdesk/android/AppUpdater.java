@@ -47,7 +47,9 @@ final class AppUpdater {
     private UpdateFile offered;
     private Phase phase = Phase.IDLE;
     private int percent;
-    private String message = "";
+    /** A text of the app, or 0 when there is nothing to say. */
+    private int message;
+    private Object[] values = {};
     private boolean cancelled;
     private int session = -1;
     private Intent confirmation;
@@ -79,8 +81,20 @@ final class AppUpdater {
 
     synchronized boolean busy() { return phase == Phase.DOWNLOADING || phase == Phase.CHECKING; }
 
+    synchronized Phase phase() { return phase; }
+
+    synchronized int percent() { return percent; }
+
+    synchronized String message(Ui ui) { return message == 0 ? "" : ui.say(message, values); }
+
+    static String explain(Ui ui, Exception failure) {
+        if (!(failure instanceof UpdateFile.Problem)) return ui.say(R.string.update_offline);
+        return ui.say(((UpdateFile.Problem) failure).text, ((UpdateFile.Problem) failure).values);
+    }
+
+    /** For the page, whose texts are Chinese and translated there. */
     synchronized String state() {
-        try { return new JSONObject().put("phase", phase.name().toLowerCase(java.util.Locale.ROOT)).put("percent", percent).put("message", message).toString(); }
+        try { return new JSONObject().put("phase", phase.name().toLowerCase(java.util.Locale.ROOT)).put("percent", percent).put("message", message(new Ui(context, ""))).toString(); }
         catch (JSONException impossible) { throw new IllegalStateException(impossible); }
     }
 
@@ -114,7 +128,7 @@ final class AppUpdater {
 
     private static String readText(HttpURLConnection connection) throws IOException {
         int status = connection.getResponseCode();
-        if (status != HttpURLConnection.HTTP_OK) throw new IOException("GitHub 返回状态 " + status);
+        if (status != HttpURLConnection.HTTP_OK) throw new UpdateFile.Problem(R.string.update_github, status);
         ByteArrayOutputStream text = new ByteArrayOutputStream();
         try (InputStream input = connection.getInputStream()) {
             byte[] buffer = new byte[8192];
@@ -130,15 +144,15 @@ final class AppUpdater {
             if (busy()) return;
             update = offered;
         }
-        if (update == null) { show(Phase.IDLE, "请先检查更新。"); return; }
+        if (update == null) { show(Phase.IDLE, R.string.update_ask_first); return; }
         if (DownloadService.tracker(context).phase() != DownloadTracker.Phase.IDLE) {
-            show(Phase.IDLE, "有歌曲正在下载或等待保存，请完成后再更新。");  // installing ends the app
+            show(Phase.IDLE, R.string.update_busy);  // installing ends the app
             return;
         }
         if (!allowed()) {
-            show(Phase.PERMISSION, "");
+            show(Phase.PERMISSION, 0);
             try { screen.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.getPackageName()))); }
-            catch (RuntimeException missing) { show(Phase.IDLE, "没有获得安装应用的权限。也可以在发布页手动下载。"); }
+            catch (RuntimeException missing) { show(Phase.IDLE, R.string.update_refused); }
             return;
         }
         synchronized (this) {
@@ -146,7 +160,7 @@ final class AppUpdater {
             percent = 0;
             confirmation = null;
         }
-        show(Phase.DOWNLOADING, "");
+        show(Phase.DOWNLOADING, 0);
         new Thread(() -> run(update), "app-update").start();
     }
 
@@ -163,7 +177,7 @@ final class AppUpdater {
         }
         if (now == Phase.PERMISSION) {
             if (allowed()) start(screen);
-            else show(Phase.IDLE, "没有获得安装应用的权限。也可以在发布页手动下载。");
+            else show(Phase.IDLE, R.string.update_refused);
         } else if (question != null) ask(screen, question);
     }
 
@@ -173,32 +187,32 @@ final class AppUpdater {
 
     private void run(UpdateFile update) {
         try {
-            if (!update.matches(file) && !download(update)) { show(Phase.IDLE, "已取消更新。"); return; }
-            show(Phase.CHECKING, "");
-            String problem = problemWith(file);
-            if (!problem.isEmpty()) {
+            if (!update.matches(file) && !download(update)) { show(Phase.IDLE, R.string.update_cancelled); return; }
+            show(Phase.CHECKING, 0);
+            int problem = problemWith(file);
+            if (problem != 0) {
                 file.delete();
                 show(Phase.IDLE, problem);
                 return;
             }
             install();
         } catch (IOException | RuntimeException failure) {
-            String reason = failure.getMessage();
-            show(Phase.IDLE, reason != null && reason.endsWith("。") ? reason : "更新失败，请检查网络后重试，或在发布页手动下载。");
+            if (failure instanceof UpdateFile.Problem) show(Phase.IDLE, ((UpdateFile.Problem) failure).text, ((UpdateFile.Problem) failure).values);
+            else show(Phase.IDLE, R.string.update_failed);
         }
     }
 
     private boolean download(UpdateFile update) throws IOException {
         File folder = file.getParentFile();
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("无法保存安装包。");
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new UpdateFile.Problem(R.string.update_not_kept);
         file.delete();
         // The file itself, Android's copy of it and the installed app.
-        if (folder.getUsableSpace() < update.size * 3) throw new IOException("手机空间不足，无法更新。");
+        if (folder.getUsableSpace() < update.size * 3) throw new UpdateFile.Problem(R.string.update_no_room);
         HttpURLConnection connection = connect(update.url, "update");
         try {
             int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("GitHub 返回状态 " + status);
-            if (!UpdateFile.trusted(connection.getURL().toString())) throw new IOException("下载地址不可信，已停止更新。");
+            if (status != HttpURLConnection.HTTP_OK) throw new UpdateFile.Problem(R.string.update_github, status);
+            if (!UpdateFile.trusted(connection.getURL().toString())) throw new UpdateFile.Problem(R.string.update_untrusted);
             try (InputStream input = connection.getInputStream()) { return update.save(input, file, this::report); }
         } finally { connection.disconnect(); }
     }
@@ -215,15 +229,15 @@ final class AppUpdater {
 
     /** Android refuses a wrong signature too, but only after asking the user, and with a vague message. */
     @SuppressWarnings("deprecation")  // the newer calls do not read the signature of a file on every version
-    private String problemWith(File apk) {
+    private int problemWith(File apk) {
         PackageManager packages = context.getPackageManager();
         PackageInfo offer = packages.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNATURES);
-        if (offer == null) return "安装包无法读取，已删除。";
-        if (!context.getPackageName().equals(offer.packageName)) return "这个安装包不是给当前 App 用的，已删除。调试版只能手动更新。";
+        if (offer == null) return R.string.update_broken;
+        if (!context.getPackageName().equals(offer.packageName)) return R.string.update_other_app;
         try {
             PackageInfo installed = packages.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);
-            if (offer.signatures == null || !signers(offer).equals(signers(installed))) return "安装包的签名和当前 App 不同，已删除。";
-            return offer.versionCode < installed.versionCode ? "这个安装包比当前版本旧，已删除。" : "";
+            if (offer.signatures == null || !signers(offer).equals(signers(installed))) return R.string.update_signature;
+            return offer.versionCode < installed.versionCode ? R.string.update_older : 0;
         } catch (PackageManager.NameNotFoundException impossible) { throw new IllegalStateException(impossible); }
     }
 
@@ -264,13 +278,13 @@ final class AppUpdater {
         switch (status) {
             case PackageInstaller.STATUS_PENDING_USER_ACTION:
                 synchronized (this) { confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT); }
-                show(Phase.CONFIRM, "");
+                show(Phase.CONFIRM, 0);
                 break;
-            case PackageInstaller.STATUS_SUCCESS: show(Phase.IDLE, ""); break;  // rarely seen: Android ends the old app
-            case PackageInstaller.STATUS_FAILURE_ABORTED: show(Phase.IDLE, "已取消安装。"); break;
-            case PackageInstaller.STATUS_FAILURE_STORAGE: show(Phase.IDLE, "手机空间不足，无法更新。"); break;
-            case PackageInstaller.STATUS_FAILURE_BLOCKED: show(Phase.IDLE, "手机的安全设置阻止了安装。"); break;
-            default: show(Phase.IDLE, "系统没有完成安装，请在发布页手动下载。");
+            case PackageInstaller.STATUS_SUCCESS: show(Phase.IDLE, 0); break;  // rarely seen: Android ends the old app
+            case PackageInstaller.STATUS_FAILURE_ABORTED: show(Phase.IDLE, R.string.install_cancelled); break;
+            case PackageInstaller.STATUS_FAILURE_STORAGE: show(Phase.IDLE, R.string.update_no_room); break;
+            case PackageInstaller.STATUS_FAILURE_BLOCKED: show(Phase.IDLE, R.string.install_blocked); break;
+            default: show(Phase.IDLE, R.string.install_failed);
         }
     }
 
@@ -283,13 +297,14 @@ final class AppUpdater {
 
     void ask(Activity screen, Intent question) {
         try { screen.startActivity(question); }
-        catch (RuntimeException refused) { show(Phase.IDLE, "系统没有完成安装，请在发布页手动下载。"); }
+        catch (RuntimeException refused) { show(Phase.IDLE, R.string.install_failed); }
     }
 
-    private void show(Phase next, String text) {
+    private void show(Phase next, int text, Object... values) {
         synchronized (this) {
             phase = next;
             message = text;
+            this.values = values;
         }
         changed();
     }

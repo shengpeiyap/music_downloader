@@ -422,6 +422,8 @@ body.native-shell .nav-tabs,body.native-shell #androidMiniPlayer,body.native-she
 body.native-shell.android-app main{padding-bottom:0}
 body.native-shell #tab-online,body.native-shell #tab-custom{max-height:none}
 body.native-shell #tab-settings.active{padding-bottom:20px}
+/* SettingsScreen.java shows these, and the app names the page above it. */
+body.native-shell .native-setting,body.native-shell #tab-settings>.page-title{display:none!important}
 
 /* Parts of the library that only the desktop layout shows. */
 .library-empty,.library-loading,.track-album,.track-fav{display:none}
