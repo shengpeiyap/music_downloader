@@ -442,6 +442,10 @@ class SaveToLibraryTests(unittest.TestCase):
 
 
 class DesktopLauncherTests(unittest.TestCase):
+    def test_server_lets_every_file_of_the_page_wait_for_its_turn(self):
+        from app import MusicDeskServer
+        self.assertGreaterEqual(MusicDeskServer.request_queue_size, 2 * len(local_assets()))
+
     def test_launcher_rejects_unprotected_lan_and_uses_shared_server_factory(self):
         with patch("sys.argv", ["MusicDesk", "--lan"]), self.assertRaises(SystemExit):
             launcher_main()
