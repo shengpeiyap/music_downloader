@@ -577,6 +577,13 @@ final class NativeShell {
 
     // ---- Player ----
 
+    /** Says itself whether to shuffle, because the switch for that is on another screen and may have been forgotten. */
+    void playAll(List<LibraryIndex.Song> list, boolean shuffled) {
+        if (list.isEmpty()) return;
+        playback.setShuffle(shuffled);
+        playAll(list);
+    }
+
     void playAll(List<LibraryIndex.Song> list) {
         if (!list.isEmpty()) play(list, playback.shuffle() ? (int) (Math.random() * list.size()) : 0);
     }

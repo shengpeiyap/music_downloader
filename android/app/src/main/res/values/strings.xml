@@ -14,7 +14,10 @@
     <string name="last_days">最近 %d 天</string>
     <string name="unknown_artist">未知歌手</string>
     <string name="song_count">%d 首</string>
-    <string name="play_all">播放全部</string>
+    <string name="play_in_order">顺序播放</string>
+    <string name="play_shuffled">随机播放</string>
+    <string name="in_order">顺序</string>
+    <string name="shuffled">随机</string>
     <string name="scanning">正在扫描音乐…</string>
     <string name="empty_title">这里还没有歌曲</string>
     <string name="empty_text">选择放音乐的文件夹，或先下载几首歌。</string>

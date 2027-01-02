@@ -14,7 +14,10 @@
     <string name="last_days">Last %d days</string>
     <string name="unknown_artist">Unknown artist</string>
     <string name="song_count">Songs: %d</string>
-    <string name="play_all">Play all</string>
+    <string name="play_in_order">Play all in order</string>
+    <string name="play_shuffled">Shuffle all</string>
+    <string name="in_order">Play</string>
+    <string name="shuffled">Shuffle</string>
     <string name="scanning">Looking for music…</string>
     <string name="empty_title">No songs here yet</string>
     <string name="empty_text">Choose a folder with music, or download some songs first.</string>

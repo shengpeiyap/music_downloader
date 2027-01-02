@@ -29,6 +29,12 @@ final class ShownPlayback {
     boolean repeatsAll() { return mode.endsWith("repeat-all"); }
     boolean repeatsOne() { return mode.endsWith("repeat-one"); }
 
+    /** For the songs that start now; how they repeat stays. The player says the same in its next report. */
+    void setShuffle(boolean on) {
+        String repeat = repeatsAll() ? "repeat-all" : repeatsOne() ? "repeat-one" : "";
+        mode = !on ? (repeat.isEmpty() ? "sequential" : repeat) : repeat.isEmpty() ? "shuffle" : "shuffle+" + repeat;
+    }
+
     double position(long now) {
         double seconds = playing ? position + Math.max(0, now - since) / 1000.0 : position;
         return duration > 0 ? Math.min(seconds, duration) : seconds;
