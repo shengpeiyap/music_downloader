@@ -38,6 +38,20 @@ public class LibraryIndexTest {
         assertEquals(Collections.singletonList(OTHER + "c"), uris(index.all()));
     }
 
+    @Test public void onlySongsKnownToBeShortAreLeftOut() {
+        index.add(Arrays.asList(song(MUSIC + "a").lasting(29_999), song(MUSIC + "b").lasting(30_000), song(OTHER + "c").lasting(0), song(OTHER + "d")));
+        assertEquals(0, index.tooShort());
+        index.hideShorter(30_000);
+        assertEquals("unknown lengths stay", Arrays.asList(MUSIC + "b", OTHER + "c", OTHER + "d"), uris(index.visible()));
+        assertEquals(1, index.tooShort());
+        index.hide(MUSIC + "a");
+        assertEquals("hidden by hand anyway", 0, index.tooShort());
+        index.unhide(Collections.singletonList(MUSIC + "a"));
+        index.hideShorter(0);
+        assertEquals("nothing was forgotten", 4, index.visible().size());
+        assertEquals("kept with other changes", 29_999, song("x").lasting(29_999).onTrack(2).addedAt(5).length);
+    }
+
     @Test public void hiddenSongsStayHiddenWhenTheFolderIsReadAgain() {
         assertTrue(index.hide(MUSIC + "a"));
         assertFalse(index.hide(MUSIC + "unknown"));

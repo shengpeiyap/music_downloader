@@ -106,8 +106,11 @@ final class LibraryScan {
                 LibraryIndex.Song before = known.get(uri);
                 boolean same = before != null && before.modified == entry.modified && before.name.equals(entry.name);
                 LibraryIndex.Song song = same ? before : folder.read(entry, uri, path);
-                // From before the library knew the order of albums. Only that is taken over: what it shows already may be better.
-                if (same && before.track < 0) song = before.onTrack(Math.max(0, folder.read(entry, uri, path).track));
+                // From before the library knew these. Nothing else is taken over: what it shows already may be better.
+                if (same && (before.track < 0 || before.length < 0)) {
+                    LibraryIndex.Song again = folder.read(entry, uri, path);
+                    song = before.onTrack(before.track < 0 ? Math.max(0, again.track) : before.track).lasting(Math.max(0, again.length));
+                }
                 // An interrupted read gives a song without its tags, which would then be remembered.
                 if (folder.cancelled()) { complete = false; return; }
                 found.put(uri, song);

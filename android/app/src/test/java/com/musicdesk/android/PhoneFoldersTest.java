@@ -19,6 +19,19 @@ public class PhoneFoldersTest {
 
     private static LibraryIndex.Song picked(String name) { return new LibraryIndex.Song(PICKED + name, name, "", 1, name, "", ""); }
 
+    @Test public void shortFilesAreCountedApart() {
+        List<PhoneFolders.Audio> files = new ArrayList<>();
+        files.add(new PhoneFolders.Audio(listed(1, "primary:Music/a.mp3").lasting(200_000), true));
+        files.add(new PhoneFolders.Audio(listed(2, "primary:music/b.mp3").lasting(5_000), true));
+        files.add(new PhoneFolders.Audio(listed(3, "primary:Music/Album/c.mp3").lasting(0), true));
+        assertEquals(2, PhoneFolders.group(files).get(0).songs);
+        PhoneFolders.Folder folder = PhoneFolders.group(files, 30_000).get(0);
+        assertEquals(1, folder.songs);
+        assertEquals(1, folder.brief);
+        assertEquals("only what lies directly inside", 2, PhoneFolders.songsIn("primary:Music", files).size());
+        assertEquals(1, PhoneFolders.songsIn("primary:Music/Album", files).size());
+    }
+
     private static PhoneFolders.Audio audio(int id, String path) { return new PhoneFolders.Audio(listed(id, path), true); }
 
     private static PhoneFolders.Folder folder(String path) { return PhoneFolders.group(Collections.singletonList(audio(1, path + "/a.mp3"))).get(0); }

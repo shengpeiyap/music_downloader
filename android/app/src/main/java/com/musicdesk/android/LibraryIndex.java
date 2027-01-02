@@ -29,6 +29,8 @@ final class LibraryIndex {
         final long added;
         /** Its place on the album, as Android counts: disc * 1000 + track. 0 without one, -1 when nobody has looked yet. */
         final int track;
+        /** In milliseconds. 0 when the file does not tell, -1 when nobody has looked yet. */
+        final long length;
 
         Song(String uri, String name, String folderPath, long modified, String title, String artist, String album) {
             this(uri, name, folderPath, modified, title, artist, album, PhoneFolders.pathOfDocument(uri));
@@ -39,10 +41,10 @@ final class LibraryIndex {
         }
 
         Song(String uri, String name, String folderPath, long modified, String title, String artist, String album, String path, long added) {
-            this(uri, name, folderPath, modified, title, artist, album, path, added, -1);
+            this(uri, name, folderPath, modified, title, artist, album, path, added, -1, -1);
         }
 
-        private Song(String uri, String name, String folderPath, long modified, String title, String artist, String album, String path, long added, int track) {
+        private Song(String uri, String name, String folderPath, long modified, String title, String artist, String album, String path, long added, int track, long length) {
             this.uri = uri;
             this.name = name;
             this.folderPath = folderPath;
@@ -53,11 +55,17 @@ final class LibraryIndex {
             this.path = path;
             this.added = added;
             this.track = track;
+            this.length = length;
         }
 
-        Song addedAt(long time) { return new Song(uri, name, folderPath, modified, title, artist, album, path, time, track); }
+        Song addedAt(long time) { return new Song(uri, name, folderPath, modified, title, artist, album, path, time, track, length); }
 
-        Song onTrack(int place) { return new Song(uri, name, folderPath, modified, title, artist, album, path, added, place); }
+        Song onTrack(int place) { return new Song(uri, name, folderPath, modified, title, artist, album, path, added, place, length); }
+
+        Song lasting(long milliseconds) { return new Song(uri, name, folderPath, modified, title, artist, album, path, added, track, milliseconds); }
+
+        /** Never true for a song whose length nobody knows. */
+        boolean isShorter(long limit) { return length > 0 && length < limit; }
 
         /** From tags such as "3/12" and "1/2". */
         static int place(String track, String disc) {
@@ -82,7 +90,22 @@ final class LibraryIndex {
     /** Null while the phone's own list is not in use; its folder choices then do not apply. */
     private PhoneFolders folders;
 
+    /** Recordings and sounds below this many milliseconds are left out; 0 shows everything. */
+    private long shortest;
+
     void useFolders(PhoneFolders chosen) { folders = chosen; }
+
+    void hideShorter(long limit) { shortest = limit; }
+
+    /** How many songs are only left out because they are short. */
+    int tooShort() {
+        long limit = shortest;
+        int shown = visibleAddresses().size();
+        shortest = 0;
+        int all = visibleAddresses().size();
+        shortest = limit;
+        return all - shown;
+    }
 
     void add(Collection<Song> found) {
         for (Song song : found) songs.put(song.uri, song);
@@ -147,7 +170,7 @@ final class LibraryIndex {
         Set<String> seen = new HashSet<>(), addresses = new HashSet<>();
         for (Song song : hidden.values()) if (!song.path.isEmpty()) seen.add(PhoneFolders.key(song.path));
         for (Song song : songs.values()) {
-            if (hidden.containsKey(song.uri)) continue;
+            if (hidden.containsKey(song.uri) || song.isShorter(shortest)) continue;
             if (!song.path.isEmpty()) {
                 if (folders != null && folders.hides(PhoneFolders.folderOf(song.path))) continue;
                 if (!seen.add(PhoneFolders.key(song.path))) continue;

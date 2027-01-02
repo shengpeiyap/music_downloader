@@ -184,6 +184,15 @@
     <string name="remove_folder_title">Remove this folder from the library?</string>
     <string name="remove_folder_text">%s\n\nIts songs leave the library, but no files are deleted. You can add it again later.</string>
     <string name="remove">Remove</string>
+    <string name="hide_short">Hide very short audio</string>
+    <string name="short_shown">Off</string>
+    <string name="shorter_than">Under %d seconds</string>
+    <string name="short_hidden">%1$s · %2$d hidden</string>
+    <string name="short_left_out">%d too short, not shown</string>
+    <string name="too_short">too short, not shown</string>
+    <string name="look_inside">View</string>
+    <string name="look_inside_folder">View the songs in “%s”</string>
+    <string name="back_to_folders">Back</string>
     <string name="hidden_title">Hidden songs</string>
     <string name="hidden_count">Songs: %d. Tap to restore.</string>
     <string name="hidden_choose">Choose songs to restore</string>

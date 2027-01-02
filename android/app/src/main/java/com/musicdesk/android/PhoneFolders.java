@@ -29,6 +29,8 @@ final class PhoneFolders {
     static final class Folder {
         final String path;
         int songs;
+        /** Files that are not counted as songs, because they are shorter than the user wants to see. */
+        int brief;
         boolean music;
         Folder(String path) { this.path = path; }
     }
@@ -62,15 +64,26 @@ final class PhoneFolders {
         return own != null ? own : !hides(folder.path) && looksLikeMusic(folder);
     }
 
-    static List<Folder> group(Collection<Audio> files) {
+    static List<Folder> group(Collection<Audio> files) { return group(files, 0); }
+
+    /** @param shortest in milliseconds */
+    static List<Folder> group(Collection<Audio> files, long shortest) {
         Map<String, Folder> folders = new LinkedHashMap<>();
         for (Audio file : files) {
             String path = folderOf(file.song.path);
             Folder folder = folders.computeIfAbsent(key(path), same -> new Folder(path));
-            folder.songs++;
+            if (file.song.isShorter(shortest)) folder.brief++;
+            else folder.songs++;
             folder.music |= file.music;
         }
         return new ArrayList<>(folders.values());
+    }
+
+    /** What lies directly in one folder. */
+    static List<LibraryIndex.Song> songsIn(String folder, Collection<Audio> files) {
+        List<LibraryIndex.Song> songs = new ArrayList<>();
+        for (Audio file : files) if (key(folderOf(file.song.path)).equals(key(folder))) songs.add(file.song);
+        return songs;
     }
 
     /** Recordings, ringtones and what chat apps save. Only a first guess; the user decides. */
