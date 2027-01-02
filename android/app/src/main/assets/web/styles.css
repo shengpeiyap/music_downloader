@@ -186,7 +186,8 @@ body.android-app #tab-local{flex:1;min-height:0;overflow:hidden;padding-bottom:c
 .batch-progress{display:flex;flex-direction:column;gap:8px}
 .batch-failed{margin:0;padding-left:18px;font-size:13px;overflow-wrap:anywhere}
 body.android-app #tab-online,body.android-app #tab-custom{flex:1;min-height:0;max-height:calc(100vh - 82px - 72px - var(--mini-h) - env(safe-area-inset-bottom));max-height:calc(100dvh - 82px - 72px - var(--mini-h) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
-body.android-app .now-playing-cover{width:min(58vw,36vh,280px);width:min(58vw,36dvh,280px);height:min(58vw,36vh,280px);height:min(58vw,36dvh,280px);margin:4px 0}
+/* The cover gives way on short screens and above a notice; the text and the buttons keep their room. */
+body.android-app .now-playing-cover{flex:1 1 0;width:auto;aspect-ratio:1;min-height:96px;max-height:min(58vw,36vh,280px);max-height:min(58vw,36dvh,280px);margin:4px 0}
 body.android-app #nowTitle{font-size:24px!important}
 body.android-app .player-main-card{padding:14px;gap:8px}
 body.android-app #tab-local>h1,body.android-app #tab-local>.intro{display:none!important}
@@ -378,6 +379,7 @@ body.android-app.typing .save-bar{position:static}
 .player-main-card{justify-content:flex-start}
 .player-main-card .player-page-tabs{order:1}
 #playerSongPanel{order:2;flex:1;min-height:0;justify-content:center}
+body.android-app #playerSongPanel{flex:1 0 auto}
 #localLyricsViewer{order:2;flex:1;min-height:0;height:auto!important;max-height:none!important;max-width:460px}
 .player-main-card .player-controls{order:3;margin:auto 0 0;flex:none}
 
