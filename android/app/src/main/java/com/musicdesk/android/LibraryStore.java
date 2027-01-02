@@ -354,7 +354,7 @@ final class LibraryStore {
                 if (record == null || record.optString("uri").isEmpty()) continue;
                 LibraryIndex.Song song = new LibraryIndex.Song(record.optString("uri"), record.optString("name"), record.optString("folderPath"),
                         record.optLong("modified", -1), record.optString("title"), record.optString("artist"), record.optString("album"),
-                        record.optString("path", PhoneFolders.pathOfDocument(record.optString("uri"))), record.optLong("added"));
+                        record.optString("path", PhoneFolders.pathOfDocument(record.optString("uri"))), record.optLong("added")).onTrack(record.optInt("track", -1));
                 songs.add(song.added > 0 ? song : song.addedAt(song.fileDate(System.currentTimeMillis())));  // from before 0.5.0
             }
         } catch (IOException | JSONException missing) { /* the next scan fills it again */ }
@@ -379,7 +379,7 @@ final class LibraryStore {
         try {
             for (LibraryIndex.Song song : songs) {
                 JSONObject record = new JSONObject().put("uri", song.uri).put("name", song.name).put("folderPath", song.folderPath)
-                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album).put("added", song.added);
+                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album).put("added", song.added).put("track", song.track);
                 // The address of a song from the phone's list does not tell where the file is.
                 if (song.uri.startsWith(PhoneMusic.PREFIX)) record.put("path", song.path);
                 records.put(record);
@@ -431,19 +431,22 @@ final class LibraryStore {
 
         @Override public LibraryIndex.Song read(LibraryScan.Entry entry, String uri, String folderPath) {
             String title = null, artist = null, album = null;
+            int track = 0;
             MediaMetadataRetriever metadata = new MediaMetadataRetriever();
             try {
                 metadata.setDataSource(context, Uri.parse(uri));
                 title = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
                 artist = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
                 album = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
+                track = LibraryIndex.Song.place(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
+                        metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER));
             } catch (RuntimeException ignored) {
                 // The file name is still good enough when the tags cannot be read.
             } finally {
                 try { metadata.release(); } catch (IOException ignored) { }
             }
             return new LibraryIndex.Song(uri, entry.name, folderPath, entry.modified,
-                    text(title, entry.name.replaceFirst("(?i)\\.[^.]+$", "")), text(artist, "未知歌手"), text(album, "未知专辑"));
+                    text(title, entry.name.replaceFirst("(?i)\\.[^.]+$", "")), text(artist, "未知歌手"), text(album, "未知专辑")).onTrack(track);
         }
 
         private static String text(String value, String fallback) { return value == null || value.trim().isEmpty() ? fallback : value; }

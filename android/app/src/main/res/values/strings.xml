@@ -65,6 +65,12 @@
     <string name="move_up">上移</string>
     <string name="move_down">下移</string>
     <string name="remove_from_queue">移出播放列表</string>
+    <string name="by_title">歌名</string>
+    <string name="by_artist">歌手</string>
+    <string name="by_added">添加时间</string>
+    <string name="from_z">倒序（Z 到 A）</string>
+    <string name="oldest_first">旧的在前</string>
+    <string name="sorted_by">排序：%s</string>
     <string name="artists">歌手</string>
     <string name="albums">专辑</string>
     <string name="folders">文件夹</string>

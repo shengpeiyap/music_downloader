@@ -83,7 +83,9 @@ final class NativeShell {
     private ImageButton miniPlay;
     private QueuePanel queuePanel;
     private final SongDeleter deleter;
-    private final Collator order = order();
+    private final Collator order = collator();
+    /** Kept, because the list asks with every letter of a search. Null when it has to be sorted again. */
+    private List<LibraryIndex.Song> arranged;
     /** Identifies the order of the songs that the panel shows, as the player reports it. */
     private long shownOrder;
     private final Map<Tab, LinearLayout> tabs = new EnumMap<>(Tab.class);
@@ -166,6 +168,24 @@ final class NativeShell {
     View view() { return root; }
     Covers covers() { return covers; }
     List<LibraryIndex.Song> songs() { return songs; }
+    /** All songs in the order the user has chosen. */
+    List<LibraryIndex.Song> arranged() {
+        if (arranged == null) arranged = arrange(songs);
+        return arranged;
+    }
+
+    List<LibraryIndex.Song> arrange(List<LibraryIndex.Song> sorted) {
+        return LibraryView.arrange(sorted, order(), orderReversed(), order::compare);
+    }
+
+    LibraryView.Order order() { return LibraryView.Order.of(AppSettings.get(host).value("musicdesk-library-order")); }
+    boolean orderReversed() { return LibraryView.Order.reversed(AppSettings.get(host).value("musicdesk-library-order")); }
+
+    void setOrder(LibraryView.Order by, boolean reversed) {
+        if (!AppSettings.get(host).save("musicdesk-library-order", by.saved(reversed))) say(ui.say(R.string.not_saved));
+        arranged = null;
+    }
+
     Set<String> favorites() { return favorites; }
     boolean searching() { return searches > 0; }
     boolean accessLost() { return accessLost; }
@@ -493,6 +513,7 @@ final class NativeShell {
                 if (closed) return;
                 boolean first = songs.isEmpty();
                 songs = sorted;
+                arranged = null;
                 byUri = index;
                 loaded = true;
                 library.refresh(first);
@@ -503,7 +524,7 @@ final class NativeShell {
     }
 
     /** The same order as in library_sort.js: "Night 2" before "Night 10", capitals and accents alike. */
-    private static Collator order() {
+    private static Collator collator() {
         Collator rules = Collator.getInstance();
         rules.setStrength(Collator.PRIMARY);
         if (rules instanceof RuleBasedCollator) ((RuleBasedCollator) rules).setNumericCollation(true);
@@ -511,7 +532,7 @@ final class NativeShell {
     }
 
     private static void sort(List<LibraryIndex.Song> songs) {
-        Collator rules = order();
+        Collator rules = collator();
         songs.sort((a, b) -> {
             int order = rules.compare(a.title, b.title);
             if (order == 0) order = rules.compare(a.artist, b.artist);

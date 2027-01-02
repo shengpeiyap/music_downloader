@@ -59,7 +59,7 @@ public class LibraryScanTest {
 
         @Override public LibraryIndex.Song read(LibraryScan.Entry entry, String uri, String folderPath) {
             readTags.add(entry.name);
-            return new LibraryIndex.Song(uri, entry.name, folderPath, entry.modified, entry.name, "", "");
+            return new LibraryIndex.Song(uri, entry.name, folderPath, entry.modified, entry.name, "", "").onTrack(7);
         }
     }
 
@@ -67,7 +67,7 @@ public class LibraryScanTest {
         Map<String, LibraryIndex.Song> songs = new LinkedHashMap<>();
         for (String path : paths) {
             String uri = "tree/document/" + path, name = path.substring(path.lastIndexOf('/') + 1);
-            songs.put(uri, new LibraryIndex.Song(uri, name, "", 1, name, "", ""));
+            songs.put(uri, new LibraryIndex.Song(uri, name, "", 1, name, "", "").onTrack(0));
         }
         return songs;
     }
@@ -93,6 +93,13 @@ public class LibraryScanTest {
         LibraryScan.Result result = LibraryScan.run(folder, before);
         assertEquals(Arrays.asList("b.mp3", "c.mp3"), folder.readTags);
         assertSame(before.get("tree/document/a.mp3"), result.songs.get(0));
+    }
+
+    @Test public void songsFromOlderVersionsOnlyGetTheirTrackNumber() {
+        LibraryIndex.Song old = new LibraryIndex.Song("tree/document/a.mp3", "a.mp3", "", 1, "Good title", "Artist", "Album");
+        LibraryScan.Result result = LibraryScan.run(new FakeFolder().with("a.mp3"), Collections.singletonMap(old.uri, old));
+        assertEquals(7, result.songs.get(0).track);
+        assertEquals("Good title", result.songs.get(0).title);
     }
 
     @Test public void reportsDeletedFilesAlsoWhenNothingIsLeft() {

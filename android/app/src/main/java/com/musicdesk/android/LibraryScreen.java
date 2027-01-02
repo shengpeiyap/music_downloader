@@ -40,7 +40,7 @@ final class LibraryScreen {
     private final LinearLayout head;
     private final LinearLayout column;
     private final EditText search;
-    private final TextView count, days, playAll;
+    private final TextView count, days, sort, playAll;
     private final ListView list;
     private final LinearLayout empty;
     private final TextView emptyTitle, emptyText;
@@ -150,6 +150,10 @@ final class LibraryScreen {
         days = ui.button(R.string.last_days, false, this::chooseDays);
         days.setTextSize(14);
         summary.addView(days);
+        sort = ui.button(R.string.by_title, false, this::chooseOrder);
+        sort.setTextSize(14);
+        sort.setSingleLine(true);
+        summary.addView(sort);
         summary.addView(new View(ui.context), ui.size(0, 1, 1));
         playAll = ui.button(R.string.play_all, false, () -> shell.playAll(shown));
         playAll.setTextSize(14);
@@ -266,6 +270,40 @@ final class LibraryScreen {
         menu.setOnMenuItemClickListener(item -> {
             shell.setRecentDays(item.getItemId());
             showCategory();
+            refresh(true);
+            return true;
+        });
+        menu.show();
+    }
+
+    // ---- Order ----
+
+    /** Lists of names, albums and new songs have an order of their own. */
+    private void showOrder() {
+        sort.setVisibility(listsGroups() || shown.isEmpty() || category == LibraryView.Category.RECENT
+                || category == LibraryView.Category.ALBUMS ? View.GONE : View.VISIBLE);
+        boolean reversed = shell.orderReversed(), down = reversed != (shell.order() == LibraryView.Order.ADDED);
+        String name = ui.say(nameOf(shell.order()));
+        sort.setText(name + (down ? " ↓" : " ↑"));
+        sort.setContentDescription(ui.say(R.string.sorted_by, name) + (reversed ? ", " + ui.say(reversedName(shell.order())) : ""));
+    }
+
+    private static int nameOf(LibraryView.Order order) {
+        return order == LibraryView.Order.ARTIST ? R.string.by_artist : order == LibraryView.Order.ADDED ? R.string.by_added : R.string.by_title;
+    }
+
+    private static int reversedName(LibraryView.Order order) { return order == LibraryView.Order.ADDED ? R.string.oldest_first : R.string.from_z; }
+
+    private void chooseOrder() {
+        PopupMenu menu = new PopupMenu(ui.context, sort);
+        for (LibraryView.Order each : LibraryView.Order.values()) {
+            menu.getMenu().add(1, each.ordinal(), 0, ui.say(nameOf(each))).setChecked(each == shell.order());
+        }
+        menu.getMenu().setGroupCheckable(1, true, true);
+        menu.getMenu().add(2, -1, 0, ui.say(reversedName(shell.order()))).setCheckable(true).setChecked(shell.orderReversed());
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getGroupId() == 2) shell.setOrder(shell.order(), !shell.orderReversed());
+            else shell.setOrder(LibraryView.Order.values()[item.getItemId()], false);
             refresh(true);
             return true;
         });
@@ -435,7 +473,7 @@ final class LibraryScreen {
     void refresh(boolean fromTop) {
         sweep.stop();  // it counts places, which may change now
         String words = search.getText().toString();
-        List<LibraryIndex.Song> among = shell.songs();
+        List<LibraryIndex.Song> among = category == LibraryView.Category.RECENT ? shell.songs() : shell.arranged();
         if (category.grouped()) {
             groups = shell.groups(category, group == null ? words : "");
             LibraryView.Group open = null;
@@ -444,7 +482,7 @@ final class LibraryScreen {
                 // Its last song is gone, unless the songs are only still being read.
                 if (returnPlace < 0 || !shell.songs().isEmpty()) group = null;
             } else {
-                among = open.songs;
+                among = category == LibraryView.Category.ALBUMS ? LibraryView.byTrack(open.songs) : shell.arrange(open.songs);
                 heading.setText(nameOf(open));
             }
         }
@@ -454,6 +492,7 @@ final class LibraryScreen {
                 : LibraryView.pick(among, category, shell.favorites(), shell.recentDays(), System.currentTimeMillis(), words);
         if (chosen != null && !shell.songs().isEmpty() && chosen.removeIf(uri -> shell.song(uri) == null)) showSelecting();
         showTop();
+        showOrder();
         boolean nothing = grouped ? groups.isEmpty() : shown.isEmpty();
         rows.notifyDataSetChanged();
         if (returnPlace >= 0 && !shell.songs().isEmpty()) {

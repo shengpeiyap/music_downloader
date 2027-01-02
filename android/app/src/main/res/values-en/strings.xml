@@ -65,6 +65,12 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="remove_from_queue">Remove from queue</string>
+    <string name="by_title">Title</string>
+    <string name="by_artist">Artist</string>
+    <string name="by_added">Date added</string>
+    <string name="from_z">Z to A</string>
+    <string name="oldest_first">Oldest first</string>
+    <string name="sorted_by">Sorted by: %s</string>
     <string name="artists">Artists</string>
     <string name="albums">Albums</string>
     <string name="folders">Folders</string>

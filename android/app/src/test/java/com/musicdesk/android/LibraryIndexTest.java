@@ -63,6 +63,15 @@ public class LibraryIndexTest {
         assertEquals(9, index.inFolder("new").get("new").modified);
     }
 
+    @Test public void trackNumbersAreReadFromTagsAndKept() {
+        assertEquals(3, LibraryIndex.Song.place("3/12", null));
+        assertEquals(2011, LibraryIndex.Song.place(" 11 ", "2/2"));
+        for (String none : new String[]{null, "", "A1", "0", "20260612"}) assertEquals(0, LibraryIndex.Song.place(none, "1"));
+        assertEquals(-1, song("a").track);
+        index.add(Collections.singletonList(song("numbered").onTrack(5)), song -> 100);
+        assertEquals(5, index.inFolder("numbered").get("numbered").track);
+    }
+
     @Test public void theSameFileUnderAnotherAddressIsNotNew() {
         index.add(Collections.singletonList(file("picked", 5, "phone:Music/a.mp3")), song -> 100);
         index.add(Collections.singletonList(file("listed", 5, "phone:music/A.mp3")), song -> 200);
