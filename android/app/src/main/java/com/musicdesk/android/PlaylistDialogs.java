@@ -3,9 +3,11 @@ package com.musicdesk.android;
 import android.app.AlertDialog;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.EditText;
-import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -87,9 +89,15 @@ final class PlaylistDialogs {
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Playlists.MAX_NAME)});
         field.setText(before);
         field.setSelection(field.length());
-        FrameLayout room = new FrameLayout(question.getContext());
+        // Not the field's own error, whose bubble lies over the buttons.
+        TextView wrong = ui.text(14, Ui.RED, false);
+        wrong.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        wrong.setVisibility(View.GONE);
+        wrong.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout room = ui.stack(LinearLayout.VERTICAL);
         room.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
-        room.addView(field);
+        room.addView(field, ui.size(Ui.FILL, Ui.WRAP, 0));
+        room.addView(wrong);
         AlertDialog dialog = question.setView(room).setNegativeButton(ui.say(R.string.cancel), null).setPositiveButton(ui.say(R.string.done), null).create();
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         dialog.show();
@@ -97,12 +105,13 @@ final class PlaylistDialogs {
         // Set afterwards, because a button given to the builder closes the question also when the name cannot be used.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             String name = Playlists.clean(field.getText().toString());
-            if (name.isEmpty()) field.setError(ui.say(R.string.name_needed));
-            else if (store.now().taken(name, id)) field.setError(ui.say(R.string.name_taken));
-            else {
-                dialog.dismiss();
-                named.accept(name);
+            if (name.isEmpty() || store.now().taken(name, id)) {
+                wrong.setText(ui.say(name.isEmpty() ? R.string.name_needed : R.string.name_taken));
+                wrong.setVisibility(View.VISIBLE);
+                return;
             }
+            dialog.dismiss();
+            named.accept(name);
         });
     }
 }

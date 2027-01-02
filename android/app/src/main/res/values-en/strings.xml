@@ -93,7 +93,8 @@
     <string name="already_in_playlist">Already in “%s”</string>
     <string name="no_playlists">No playlists yet</string>
     <string name="no_playlists_text">Tap “New playlist” to keep songs together.</string>
-    <string name="empty_playlist">No songs to play in this playlist</string>
+    <string name="empty_playlist">No songs in this playlist yet</string>
+    <string name="no_song_shown">None of these songs is in the library now</string>
     <string name="missing_songs">%d not in library</string>
     <string name="missing_songs_text">They may be hidden, or their folder is not shown. They come back to the playlist on their own.</string>
     <string name="artists">Artists</string>

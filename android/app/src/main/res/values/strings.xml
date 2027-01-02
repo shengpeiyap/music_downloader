@@ -93,7 +93,8 @@
     <string name="already_in_playlist">已经在“%s”里了</string>
     <string name="no_playlists">还没有歌单</string>
     <string name="no_playlists_text">点“新建歌单”，把想一起听的歌放在一起。</string>
-    <string name="empty_playlist">歌单里没有可以播放的歌曲</string>
+    <string name="empty_playlist">歌单里还没有歌曲</string>
+    <string name="no_song_shown">这些歌现在都不在曲库</string>
     <string name="missing_songs">%d 首不在曲库</string>
     <string name="missing_songs_text">里面的歌可能被隐藏了，或者它们的文件夹没有显示。恢复后会自动回到歌单。</string>
     <string name="artists">歌手</string>

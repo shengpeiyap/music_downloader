@@ -620,7 +620,7 @@ final class LibraryScreen {
         boolean noSongs = shell.songs().isEmpty(), waiting = noSongs && shell.searching();
         emptyTitle.setText(ui.say(waiting ? R.string.scanning : noSongs ? R.string.empty_title
                 : !words.trim().isEmpty() ? R.string.no_match
-                : inPlaylist() ? R.string.empty_playlist : category == LibraryView.Category.PLAYLISTS ? R.string.no_playlists
+                : inPlaylist() ? missing > 0 ? R.string.no_song_shown : R.string.empty_playlist : category == LibraryView.Category.PLAYLISTS ? R.string.no_playlists
                 : category == LibraryView.Category.FAVORITES ? R.string.no_favorites : R.string.no_recent));
         boolean simple = !noSongs && words.trim().isEmpty();
         emptyText.setText(noSongs && !waiting ? ui.say(shell.accessLost() ? R.string.no_access : R.string.empty_text)
@@ -644,8 +644,6 @@ final class LibraryScreen {
         PopupMenu menu = new PopupMenu(ui.context, button);
         boolean favorite = shell.favorites().contains(song.uri);
         Ui.add(menu, ui.say(R.string.play_next), () -> shell.playNext(Collections.singletonList(song)));
-        Ui.add(menu, ui.say(favorite ? R.string.remove_favorite : R.string.add_favorite), () -> shell.toggleFavorite(song.uri));
-        Ui.add(menu, ui.say(R.string.add_to_playlist), () -> shell.addToPlaylist(Collections.singletonList(song)));
         if (inPlaylist()) {
             int at = shown.indexOf(song);
             if (sortable() && at > 0) Ui.add(menu, ui.say(R.string.move_up), () -> shift(song, -1));
@@ -653,6 +651,8 @@ final class LibraryScreen {
             String from = group;
             Ui.add(menu, ui.say(R.string.remove_from_playlist), () -> shell.playlists().remove(from, Collections.singletonList(song)));
         }
+        Ui.add(menu, ui.say(favorite ? R.string.remove_favorite : R.string.add_favorite), () -> shell.toggleFavorite(song.uri));
+        Ui.add(menu, ui.say(R.string.add_to_playlist), () -> shell.addToPlaylist(Collections.singletonList(song)));
         Ui.add(menu, ui.say(R.string.select_songs), () -> choose(song.uri));
         Ui.add(menu, ui.say(R.string.hide), () -> shell.hide(Collections.singletonList(song)));
         Ui.add(menu, ui.say(R.string.song_details), () -> shell.showDetails(song.uri));
