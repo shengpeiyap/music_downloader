@@ -98,4 +98,16 @@ for (const [, attributes, content] of page.matchAll(/<select\b([^>]*)>([\s\S]*?)
 }
 assert.ok(menus >= 8, `only ${menus} menus found`);
 assert.equal(t('例如：3 或 3/12'), 'e.g. 3 or 3/12');
+// The app answers the page in Chinese, so the page has to know every reason an update can fail with.
+const updater = fs.readFileSync(path.join(__dirname, '..', 'android/app/src/main/java/com/musicdesk/android/AppUpdater.java'), 'utf8')
+  + fs.readFileSync(path.join(__dirname, '..', 'android/app/src/main/java/com/musicdesk/android/UpdateFile.java'), 'utf8');
+const texts = Object.fromEntries([...fs.readFileSync(path.join(__dirname, '..', 'android/app/src/main/res/values/strings.xml'), 'utf8')
+  .matchAll(/<string name="(\w+)"[^>]*>([^<]*)</g)].map(match => [match[1], match[2].replace('%d', '403')]));
+const reasons = new Set([...updater.matchAll(/R\.string\.(\w+)/g)].map(match => match[1]));
+assert.ok(reasons.size >= 15, `only ${reasons.size} update messages found`);
+for (const name of reasons) {
+  for (const text of [texts[name], `检查失败：${texts[name]}`]) assert.ok(!cjk.test(t(text)), `still Chinese: ${name}: ${t(text)}`);
+}
+assert.equal(t('检查失败：无法连接 GitHub'), 'Check failed: Could not reach GitHub');
+assert.equal(t('检查失败：无法读取 GitHub Release'), 'Check failed: Could not read GitHub release information');
 console.log('dynamic i18n checks passed');

@@ -657,6 +657,14 @@ class DesktopLauncherTests(unittest.TestCase):
         self.assertEqual(shell.count("host.createPage()"), 1)
         self.assertEqual((java / "MainActivity.java").read_text(encoding="utf-8").count("createPage()"), 2)
 
+    def test_phone_player_page_cannot_overlap_on_short_screens(self):
+        # With min-height:0 the cover ran over the tabs and the title over the buttons.
+        styles = Path("web/styles.css").read_text(encoding="utf-8")
+        self.assertIn("body.android-app #playerSongPanel{flex:1 0 auto}", styles)
+        cover = styles.split("body.android-app .now-playing-cover{", 1)[1].split("}", 1)[0]
+        self.assertTrue(cover.startswith("flex:1 1 0;"), cover)
+        self.assertIn("min-height:96px", cover)
+
     def test_screen_heights_have_a_form_that_older_web_engines_know(self):
         # Before Chrome 108 a rule with dvh is dropped; without the page height nothing could be scrolled.
         styles = Path("web/styles.css").read_text(encoding="utf-8")

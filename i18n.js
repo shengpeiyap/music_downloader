@@ -204,7 +204,7 @@
     '有歌曲正在下载或等待保存，请完成后再更新。': 'A song is being downloaded or waits to be saved. Update when that is done.',
     '没有获得安装应用的权限。也可以在发布页手动下载。': 'MusicDesk may not install apps. You can also download the update from the release page.',
     '更新失败，请检查网络后重试，或在发布页手动下载。': 'The update failed. Check the network and try again, or download it from the release page.',
-    '手机空间不足，无法更新。': 'There is not enough space on the phone for the update.', '无法保存安装包。': 'The package could not be saved.',
+    '手机空间不足，无法更新。': 'There is not enough space on the phone for the update.', '无法保存安装包。': 'The package could not be saved.', '无法连接 GitHub': 'Could not reach GitHub',
     '下载的安装包和发布的不一致，已删除。': 'The downloaded package differs from the published one and was deleted.',
     '下载地址不可信，已停止更新。': 'The download address is not trusted. The update was stopped.',
     '安装包无法读取，已删除。': 'The package cannot be read and was deleted.',
@@ -640,6 +640,9 @@
       if (trimmed.includes(source)) return value.replace(trimmed, trimmed.replace(source, target));
     }
     const patterns = [
+      [/^GitHub 返回状态 (\d+)$/, 'GitHub answered with status $1', /^GitHub answered with status (\d+)$/, 'GitHub 返回状态 $1'],
+      // The reason is looked up too: a prefix alone would leave it in the other language.
+      [/^检查失败：(.+)$/, 'Check failed: $1', /^Check failed: (.+)$/, '检查失败：$1'],
       [/^正在下载更新… (\d+)%$/, 'Downloading the update… $1%', /^Downloading the update… (\d+)%$/, '正在下载更新… $1%'],
       [/^发现新版本 (\S+)（(\d+) MB）。歌曲、收藏和设置都会保留，安装时音乐会停。$/, 'Version $1 is available ($2 MB). Songs, favorites and settings are kept; the music stops while it installs.',
        /^Version (\S+) is available \((\d+) MB\)\. Songs, favorites and settings are kept; the music stops while it installs\.$/, '发现新版本 $1（$2 MB）。歌曲、收藏和设置都会保留，安装时音乐会停。'],
@@ -748,8 +751,8 @@
     const translated = lang === 'en' ? translations[trimmed] : reverse.get(trimmed);
     if (translated !== undefined) return value.replace(trimmed, translated);
     const prefixes = lang === 'en'
-      ? [['当前版本：', 'Current version: '], ['检查失败：', 'Check failed: '], ['GitHub 最新版本：', 'Latest GitHub version: '], ['发现新版本 ', 'A newer version is available: '], ['当前版本已是最新版本：', 'You are using the latest version: '], ['已连接：', 'Connected: '], ['已保存：', 'Saved: ']]
-      : [['Current version: ', '当前版本：'], ['Check failed: ', '检查失败：'], ['Latest GitHub version: ', 'GitHub 最新版本：'], ['A newer version is available: ', '发现新版本 '], ['You are using the latest version: ', '当前版本已是最新版本：'], ['Connected: ', '已连接：'], ['Saved: ', '已保存：']];
+      ? [['当前版本：', 'Current version: '], ['GitHub 最新版本：', 'Latest GitHub version: '], ['发现新版本 ', 'A newer version is available: '], ['当前版本已是最新版本：', 'You are using the latest version: '], ['已连接：', 'Connected: '], ['已保存：', 'Saved: ']]
+      : [['Current version: ', '当前版本：'], ['Latest GitHub version: ', 'GitHub 最新版本：'], ['A newer version is available: ', '发现新版本 '], ['You are using the latest version: ', '当前版本已是最新版本：'], ['Connected: ', '已连接：'], ['Saved: ', '已保存：']];
     const prefix = prefixes.find(([source]) => trimmed.startsWith(source));
     return prefix ? value.replace(trimmed, prefix[1] + trimmed.slice(prefix[0].length)) : value;
   }
