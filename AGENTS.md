@@ -219,7 +219,7 @@ mutagen 的 easy 接口看不到 ID3 的 USLT/SYLT。读歌词用 `_read_embedde
   - 自定义的 `--token` 至少 24 位；便携版的 `MusicDesk.exe --lan` 必须显式提供 `--token`。
 - 本机请求视为可信，但 `Origin: null` 除外。
 - 下载来源和封面地址先经过 `validate_download_source()` / `validate_thumbnail_url()` 校验。
-- App 内更新只用本仓库 GitHub Release 里的 APK，安装前核对 SHA-256、包名和签名，任何一项不符就删掉。网页只能说“开始”，不能传入下载地址。
+- App 内更新只用本仓库 GitHub Release 里的 APK（认 `music_downloader` 和计划改成的 `MusicDesk` 两个名字，改名步骤见 `docs/design-notes.md`），安装前核对 SHA-256、包名和签名，任何一项不符就删掉。网页只能说“开始”，不能传入下载地址。
 - 日志、Issue、提交里不要写真实账号、Cookie、token。
 
 ### 3.9 外部服务的礼貌
