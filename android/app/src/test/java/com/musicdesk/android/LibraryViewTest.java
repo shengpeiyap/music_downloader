@@ -49,6 +49,36 @@ public class LibraryViewTest {
         assertEquals("cba", pick(LibraryView.Category.RECENT, 90, ""));
     }
 
+    private static String arranged(LibraryView.Order by, boolean reversed, List<LibraryIndex.Song> songs) {
+        return LibraryView.arrange(songs, by, reversed, String.CASE_INSENSITIVE_ORDER).stream().map(song -> song.uri.substring(song.uri.length() - 1))
+                .collect(Collectors.joining());
+    }
+
+    @Test public void songsCanBeSortedByTitleArtistAndDate() {
+        assertEquals("abcd", arranged(LibraryView.Order.TITLE, false, SONGS));
+        assertEquals("dcba", arranged(LibraryView.Order.TITLE, true, SONGS));
+        assertEquals("cbad", arranged(LibraryView.Order.ADDED, false, SONGS));
+        assertEquals("abcd", arranged(LibraryView.Order.ADDED, true, SONGS));  // the one without a date stays last
+    }
+
+    @Test public void oneArtistStaysInTheOrderOfTitles() {
+        assertEquals("acdb", arranged(LibraryView.Order.ARTIST, false, TAGGED));
+        assertEquals("dacb", arranged(LibraryView.Order.ARTIST, true, TAGGED));
+    }
+
+    @Test public void theChosenOrderIsReadBack() {
+        for (LibraryView.Order each : LibraryView.Order.values()) for (boolean reversed : new boolean[]{false, true}) {
+            assertEquals(each, LibraryView.Order.of(each.saved(reversed)));
+            assertEquals(reversed, LibraryView.Order.reversed(each.saved(reversed)));
+        }
+        assertEquals(LibraryView.Order.TITLE, LibraryView.Order.of(""));
+    }
+
+    @Test public void albumsPlayInTheOrderOfTheirTracks() {
+        List<LibraryIndex.Song> album = Arrays.asList(SONGS.get(0).onTrack(2001), SONGS.get(1).onTrack(0), SONGS.get(2).onTrack(1002), SONGS.get(3).onTrack(1));
+        assertEquals("dcab", LibraryView.byTrack(album).stream().map(song -> song.uri).collect(Collectors.joining()));
+    }
+
     private static LibraryIndex.Song tagged(String title, String artist, String album, String path) {
         return new LibraryIndex.Song("content://x/" + title, title + ".mp3", "", 0, title, artist, album, path, 0);
     }

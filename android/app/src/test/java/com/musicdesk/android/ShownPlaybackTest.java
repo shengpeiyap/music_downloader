@@ -43,6 +43,19 @@ public class ShownPlaybackTest {
         assertTrue(shown.shuffle() && shown.repeatsAll() && !shown.repeatsOne() && shown.playing());
     }
 
+    @Test public void shufflingDoesNotChangeHowSongsRepeat() {
+        for (String repeat : new String[]{"", "repeat-all", "repeat-one"}) {
+            String inOrder = repeat.isEmpty() ? "sequential" : repeat, shuffled = repeat.isEmpty() ? "shuffle" : "shuffle+" + repeat;
+            shown.report("a", 0, 200, true, inOrder, "", NOW, NOW);
+            shown.setShuffle(true);
+            assertEquals(shuffled, shown.mode());
+            shown.setShuffle(true);
+            assertEquals(shuffled, shown.mode());
+            shown.setShuffle(false);
+            assertEquals(inOrder, shown.mode());
+        }
+    }
+
     @Test public void playAfterTheEndStartsTheSongAgain() {
         report("a", 199.8, false, NOW);
         assertEquals(0, shown.resumeAt(NOW), 0);

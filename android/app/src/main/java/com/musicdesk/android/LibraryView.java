@@ -1,6 +1,7 @@
 package com.musicdesk.android;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -15,6 +16,23 @@ final class LibraryView {
         SONGS, ARTISTS, ALBUMS, FOLDERS, FAVORITES, RECENT;
         boolean grouped() { return this == ARTISTS || this == ALBUMS || this == FOLDERS; }
     }
+
+    /** How the user wants the songs to be sorted. */
+    enum Order {
+        TITLE, ARTIST, ADDED;
+
+        /** @param saved for example "artist" or "artist-reversed" */
+        static Order of(String saved) {
+            for (Order each : values()) if (saved.startsWith(each.name().toLowerCase(Locale.ROOT))) return each;
+            return TITLE;
+        }
+
+        static boolean reversed(String saved) { return saved.endsWith(REVERSED); }
+
+        String saved(boolean reversed) { return name().toLowerCase(Locale.ROOT) + (reversed ? REVERSED : ""); }
+    }
+
+    private static final String REVERSED = "-reversed";
 
     static final class Group {
         /** Stays the same while songs come and go, unlike the place in the list. */
@@ -40,6 +58,36 @@ final class LibraryView {
         }
         if (category == Category.RECENT) shown.sort((a, b) -> Long.compare(b.added, a.added));
         return shown;
+    }
+
+    /**
+     * By date the newest songs come first, unless reversed. Songs without an artist or a date come last either way.
+     * @param sorted in the order of their titles, which stays for songs of the same artist or date
+     */
+    static List<LibraryIndex.Song> arrange(List<LibraryIndex.Song> sorted, Order by, boolean reversed, Comparator<String> names) {
+        List<LibraryIndex.Song> songs = new ArrayList<>(sorted);
+        if (by == Order.TITLE) {
+            if (reversed) Collections.reverse(songs);
+            return songs;
+        }
+        Comparator<LibraryIndex.Song> order = by == Order.ARTIST ? (a, b) -> names.compare(known(a.artist).trim(), known(b.artist).trim())
+                : (a, b) -> Long.compare(b.added, a.added);
+        if (reversed) order = order.reversed();
+        Comparator<LibraryIndex.Song> unknownLast = Comparator.comparing(song -> by == Order.ARTIST ? known(song.artist).trim().isEmpty() : song.added <= 0);
+        songs.sort(unknownLast.thenComparing(order));
+        return songs;
+    }
+
+    /** An album as it is meant to be heard; songs without a number follow by title. */
+    static List<LibraryIndex.Song> byTrack(List<LibraryIndex.Song> sorted) {
+        List<LibraryIndex.Song> songs = new ArrayList<>(sorted);
+        songs.sort(Comparator.comparingInt(LibraryView::track));
+        return songs;
+    }
+
+    /** Some songs of an album say "disc 1" and others say nothing, which means the same. */
+    private static int track(LibraryIndex.Song song) {
+        return song.track <= 0 ? Integer.MAX_VALUE : song.track / 1000 == 1 ? song.track - 1000 : song.track;
     }
 
     /**

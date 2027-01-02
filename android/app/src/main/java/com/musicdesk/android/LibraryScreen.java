@@ -40,7 +40,8 @@ final class LibraryScreen {
     private final LinearLayout head;
     private final LinearLayout column;
     private final EditText search;
-    private final TextView count, days, playAll;
+    private final TextView count, days, sort, playInOrder, playShuffled;
+    private final LinearLayout summary;
     private final ListView list;
     private final LinearLayout empty;
     private final TextView emptyTitle, emptyText;
@@ -143,17 +144,23 @@ final class LibraryScreen {
         chipRow = sliding;
         head.addView(sliding, ui.size(Ui.FILL, Ui.WRAP, 0));
 
-        LinearLayout summary = ui.stack(LinearLayout.HORIZONTAL);
+        summary = ui.stack(LinearLayout.HORIZONTAL);
         summary.setPadding(ui.dp(16), 0, ui.dp(8), 0);
         count = ui.line(14, Ui.MUTED, false);
         summary.addView(count);
         days = ui.button(R.string.last_days, false, this::chooseDays);
         days.setTextSize(14);
         summary.addView(days);
+        sort = ui.button(R.string.by_title, false, this::chooseOrder);
+        sort.setTextSize(14);
+        sort.setSingleLine(true);
+        summary.addView(sort);
         summary.addView(new View(ui.context), ui.size(0, 1, 1));
-        playAll = ui.button(R.string.play_all, false, () -> shell.playAll(shown));
-        playAll.setTextSize(14);
-        summary.addView(playAll);
+        playInOrder = addPlay(R.drawable.ic_ui_play, R.string.play_in_order, false);
+        playShuffled = addPlay(R.drawable.ic_ui_shuffle, R.string.play_shuffled, true);
+        summary.addOnLayoutChangeListener((view, left, t, right, b, oldLeft, ot, oldRight, ob) -> {
+            if (right - left != oldRight - oldLeft) view.post(this::fitSummary);
+        });
         summary.setMinimumHeight(ui.dp(Ui.TOUCH));
         head.addView(summary, ui.size(Ui.FILL, Ui.WRAP, 0));
 
@@ -228,6 +235,36 @@ final class LibraryScreen {
         column.setLayoutParams(wide ? ui.size(0, Ui.FILL, 3) : ui.size(Ui.FILL, 0, 1));
     }
 
+    private TextView addPlay(int picture, int name, boolean shuffled) {
+        TextView button = ui.button(name, false, () -> shell.playAll(shown, shuffled));
+        button.setTextSize(14);
+        button.setSingleLine(true);
+        button.setContentDescription(ui.say(name));
+        android.graphics.drawable.Drawable icon = ui.context.getDrawable(picture).mutate();
+        icon.setTint(Ui.GREEN);
+        icon.setBounds(0, 0, ui.dp(20), ui.dp(20));
+        button.setCompoundDrawablesRelative(icon, null, null, null);
+        button.setMinWidth(ui.dp(Ui.TOUCH));
+        button.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
+        summary.addView(button);
+        return button;
+    }
+
+    /** With large letters or long words only the pictures of the two play buttons fit. */
+    private void fitSummary() {
+        showPlayNames(true);
+        int any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        summary.measure(any, any);
+        if (summary.getWidth() > 0 && summary.getMeasuredWidth() > summary.getWidth()) showPlayNames(false);
+        summary.requestLayout();
+    }
+
+    private void showPlayNames(boolean on) {
+        playInOrder.setText(on ? ui.say(R.string.in_order) : "");
+        playShuffled.setText(on ? ui.say(R.string.shuffled) : "");
+        for (TextView button : new TextView[]{playInOrder, playShuffled}) button.setCompoundDrawablePadding(ui.dp(on ? 5 : 0));
+    }
+
     private void addChip(LinearLayout row, LibraryView.Category of, int name) {
         TextView chip = ui.text(14, Ui.MUTED, false);
         chip.setText(ui.say(name));
@@ -266,6 +303,40 @@ final class LibraryScreen {
         menu.setOnMenuItemClickListener(item -> {
             shell.setRecentDays(item.getItemId());
             showCategory();
+            refresh(true);
+            return true;
+        });
+        menu.show();
+    }
+
+    // ---- Order ----
+
+    /** Lists of names, albums and new songs have an order of their own. */
+    private void showOrder() {
+        sort.setVisibility(listsGroups() || shown.isEmpty() || category == LibraryView.Category.RECENT
+                || category == LibraryView.Category.ALBUMS ? View.GONE : View.VISIBLE);
+        boolean reversed = shell.orderReversed(), down = reversed != (shell.order() == LibraryView.Order.ADDED);
+        String name = ui.say(nameOf(shell.order()));
+        sort.setText(name + (down ? " ↓" : " ↑"));
+        sort.setContentDescription(ui.say(R.string.sorted_by, name) + (reversed ? ", " + ui.say(reversedName(shell.order())) : ""));
+    }
+
+    private static int nameOf(LibraryView.Order order) {
+        return order == LibraryView.Order.ARTIST ? R.string.by_artist : order == LibraryView.Order.ADDED ? R.string.by_added : R.string.by_title;
+    }
+
+    private static int reversedName(LibraryView.Order order) { return order == LibraryView.Order.ADDED ? R.string.oldest_first : R.string.from_z; }
+
+    private void chooseOrder() {
+        PopupMenu menu = new PopupMenu(ui.context, sort);
+        for (LibraryView.Order each : LibraryView.Order.values()) {
+            menu.getMenu().add(1, each.ordinal(), 0, ui.say(nameOf(each))).setChecked(each == shell.order());
+        }
+        menu.getMenu().setGroupCheckable(1, true, true);
+        menu.getMenu().add(2, -1, 0, ui.say(reversedName(shell.order()))).setCheckable(true).setChecked(shell.orderReversed());
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getGroupId() == 2) shell.setOrder(shell.order(), !shell.orderReversed());
+            else shell.setOrder(LibraryView.Order.values()[item.getItemId()], false);
             refresh(true);
             return true;
         });
@@ -435,7 +506,7 @@ final class LibraryScreen {
     void refresh(boolean fromTop) {
         sweep.stop();  // it counts places, which may change now
         String words = search.getText().toString();
-        List<LibraryIndex.Song> among = shell.songs();
+        List<LibraryIndex.Song> among = category == LibraryView.Category.RECENT ? shell.songs() : shell.arranged();
         if (category.grouped()) {
             groups = shell.groups(category, group == null ? words : "");
             LibraryView.Group open = null;
@@ -444,7 +515,7 @@ final class LibraryScreen {
                 // Its last song is gone, unless the songs are only still being read.
                 if (returnPlace < 0 || !shell.songs().isEmpty()) group = null;
             } else {
-                among = open.songs;
+                among = category == LibraryView.Category.ALBUMS ? LibraryView.byTrack(open.songs) : shell.arrange(open.songs);
                 heading.setText(nameOf(open));
             }
         }
@@ -454,6 +525,7 @@ final class LibraryScreen {
                 : LibraryView.pick(among, category, shell.favorites(), shell.recentDays(), System.currentTimeMillis(), words);
         if (chosen != null && !shell.songs().isEmpty() && chosen.removeIf(uri -> shell.song(uri) == null)) showSelecting();
         showTop();
+        showOrder();
         boolean nothing = grouped ? groups.isEmpty() : shown.isEmpty();
         rows.notifyDataSetChanged();
         if (returnPlace >= 0 && !shell.songs().isEmpty()) {
@@ -463,7 +535,9 @@ final class LibraryScreen {
         count.setText(shell.searching() ? ui.say(R.string.scanning) : grouped ? ui.say(category == LibraryView.Category.ARTISTS ? R.string.artist_count
                 : category == LibraryView.Category.ALBUMS ? R.string.album_count : R.string.folder_count, groups.size())
                 : ui.say(R.string.song_count, shown.size()));
-        playAll.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
+        playInOrder.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
+        playShuffled.setVisibility(playInOrder.getVisibility());
+        fitSummary();
         list.setVisibility(nothing ? View.GONE : View.VISIBLE);
         empty.setVisibility(nothing ? View.VISIBLE : View.GONE);
         if (!nothing) return;

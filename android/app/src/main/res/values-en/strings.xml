@@ -14,7 +14,10 @@
     <string name="last_days">Last %d days</string>
     <string name="unknown_artist">Unknown artist</string>
     <string name="song_count">Songs: %d</string>
-    <string name="play_all">Play all</string>
+    <string name="play_in_order">Play all in order</string>
+    <string name="play_shuffled">Shuffle all</string>
+    <string name="in_order">Play</string>
+    <string name="shuffled">Shuffle</string>
     <string name="scanning">Looking for music…</string>
     <string name="empty_title">No songs here yet</string>
     <string name="empty_text">Choose a folder with music, or download some songs first.</string>
@@ -65,6 +68,12 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="remove_from_queue">Remove from queue</string>
+    <string name="by_title">Title</string>
+    <string name="by_artist">Artist</string>
+    <string name="by_added">Date added</string>
+    <string name="from_z">Z to A</string>
+    <string name="oldest_first">Oldest first</string>
+    <string name="sorted_by">Sorted by: %s</string>
     <string name="artists">Artists</string>
     <string name="albums">Albums</string>
     <string name="folders">Folders</string>

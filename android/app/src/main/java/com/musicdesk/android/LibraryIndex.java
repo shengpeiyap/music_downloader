@@ -27,6 +27,8 @@ final class LibraryIndex {
         final String path;
         /** When it came into the library, in milliseconds; 0 when nobody knows. */
         final long added;
+        /** Its place on the album, as Android counts: disc * 1000 + track. 0 without one, -1 when nobody has looked yet. */
+        final int track;
 
         Song(String uri, String name, String folderPath, long modified, String title, String artist, String album) {
             this(uri, name, folderPath, modified, title, artist, album, PhoneFolders.pathOfDocument(uri));
@@ -37,6 +39,10 @@ final class LibraryIndex {
         }
 
         Song(String uri, String name, String folderPath, long modified, String title, String artist, String album, String path, long added) {
+            this(uri, name, folderPath, modified, title, artist, album, path, added, -1);
+        }
+
+        private Song(String uri, String name, String folderPath, long modified, String title, String artist, String album, String path, long added, int track) {
             this.uri = uri;
             this.name = name;
             this.folderPath = folderPath;
@@ -46,9 +52,23 @@ final class LibraryIndex {
             this.album = album;
             this.path = path;
             this.added = added;
+            this.track = track;
         }
 
-        Song addedAt(long time) { return new Song(uri, name, folderPath, modified, title, artist, album, path, time); }
+        Song addedAt(long time) { return new Song(uri, name, folderPath, modified, title, artist, album, path, time, track); }
+
+        Song onTrack(int place) { return new Song(uri, name, folderPath, modified, title, artist, album, path, added, place); }
+
+        /** From tags such as "3/12" and "1/2". */
+        static int place(String track, String disc) {
+            int number = number(track);
+            return number == 0 ? 0 : number(disc) * 1000 + number;
+        }
+
+        private static int number(String tag) {
+            String digits = tag == null ? "" : tag.trim().replaceFirst("\\D.*", "");
+            return digits.isEmpty() || digits.length() > 3 ? 0 : Integer.parseInt(digits);
+        }
 
         /** The date of the file, for songs that were there before. The phone's list counts in seconds, folders in milliseconds. */
         long fileDate(long now) {
