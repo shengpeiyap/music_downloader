@@ -312,10 +312,10 @@ function initSettings() {
   $('openLicensesBtn').addEventListener('click', () => {
     // A frame, because Android opens the page from a file, where fetch() may not read another file.
     if (!$('licensesText').getAttribute('src')) $('licensesText').src = 'THIRD_PARTY_NOTICES.txt';
-    $('licensesDialog').showModal();
+    openDialog('licensesDialog');
   });
   $('closeLicensesBtn').addEventListener('click', () => $('licensesDialog').close());
-  $('openSettingsHelpBtn').addEventListener('click', () => $('helpDialog').showModal());
+  $('openSettingsHelpBtn').addEventListener('click', () => openDialog('helpDialog'));
   $('guideNext').addEventListener('click', () => {
     if (guideIndex >= GUIDE_STEPS.length - 1) {
       const findMusic = guideFindsMusic();

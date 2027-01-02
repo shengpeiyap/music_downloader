@@ -1323,6 +1323,8 @@ function openQueue() {
 }
 
 function closeQueue() {
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog) { dialog.close(); return; }  // it lies on top of everything else
   if ($('queueBackdrop').hidden) {
     if (!$('trackMenuBackdrop').hidden) closeTrackMenu();
     else if (!$('guideBackdrop').hidden) closeGuide();
