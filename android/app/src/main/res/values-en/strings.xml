@@ -132,6 +132,14 @@
     <string name="lyrics_reading">Reading the lyrics…</string>
     <string name="lyrics_none">This song has no lyrics.\nYou can add them on the Edit page.</string>
     <string name="lyrics_unreadable">The lyrics of this song cannot be read.</string>
+    <string name="lyrics_minus">−0.5</string>
+    <string name="lyrics_plus">+0.5</string>
+    <string name="lyrics_earlier">Lyrics 0.5 seconds earlier</string>
+    <string name="lyrics_later">Lyrics 0.5 seconds later</string>
+    <string name="lyrics_timing">Timing</string>
+    <string name="lyrics_are_earlier">%s s earlier</string>
+    <string name="lyrics_are_later">%s s later</string>
+    <string name="lyrics_timing_reset">, tap to reset</string>
     <string name="translation">Translation</string>
     <string name="translation_on">Translation: on</string>
     <string name="translation_off">Translation: off</string>

@@ -132,6 +132,14 @@
     <string name="lyrics_reading">正在读取歌词…</string>
     <string name="lyrics_none">这首歌里没有歌词。\n可以在“编辑”页加入。</string>
     <string name="lyrics_unreadable">无法读取这首歌的歌词。</string>
+    <string name="lyrics_minus">−0.5</string>
+    <string name="lyrics_plus">+0.5</string>
+    <string name="lyrics_earlier">歌词提前 0.5 秒</string>
+    <string name="lyrics_later">歌词延后 0.5 秒</string>
+    <string name="lyrics_timing">歌词时间</string>
+    <string name="lyrics_are_earlier">提前 %s 秒</string>
+    <string name="lyrics_are_later">延后 %s 秒</string>
+    <string name="lyrics_timing_reset">，点这里恢复原来的时间</string>
     <string name="translation">译文</string>
     <string name="translation_on">译文：开</string>
     <string name="translation_off">译文：关</string>

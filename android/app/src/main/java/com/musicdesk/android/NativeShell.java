@@ -407,10 +407,13 @@ final class NativeShell {
         long modified = song == null ? 0 : song.modified;
         if (panel.expect(SongLyrics.key(uri, modified))) lyrics.read(uri, song == null ? "" : song.name, modified, text -> {
             if (closed || panel != playerScreen.lyrics) return;
-            panel.showText(text);
+            panel.showText(text, uri, song == null ? "" : song.path);
             showState();
         });
     }
+
+    /** Another line may be the one being sung now. */
+    void lyricsMoved() { showState(); }
 
     /** On unless it was switched off, as in the page. */
     boolean translates() { return !AppSettings.get(host).value("musicdesk-bilingual-lyrics").equals("0"); }

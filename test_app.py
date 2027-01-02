@@ -530,7 +530,7 @@ class DesktopLauncherTests(unittest.TestCase):
             self.assertEqual(re.findall(r"%\w", texts["values"][name]), re.findall(r"%\w", english), name)
         screens = "".join((main / "java/com/musicdesk/android" / name).read_text(encoding="utf-8")
                           for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
-                                       "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java",
+                                       "LyricsPanel.java", "LyricsTiming.java", "SongLyrics.java", "SongDeleter.java", "Ui.java",
                                        "SettingsScreen.java", "FolderChooser.java", "AppUpdater.java", "UpdateFile.java",
                                        "Texts.java", "MusicPlaybackService.java", "PlaylistDialogs.java", "DragList.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
