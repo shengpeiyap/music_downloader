@@ -20,6 +20,13 @@
     </div>
     <button id="statusChip" class="status-chip" type="button" onclick="switchTab('settings')" aria-label="连接状态，点按查看设置"><span class="dot" aria-hidden="true"></span><span id="statusChipText">本机运行</span></button>
   </div>
+  <dialog id="licensesDialog" class="help-dialog licenses-dialog" aria-labelledby="licensesTitle">
+    <div class="help-dialog-header">
+      <h2 id="licensesTitle">开源许可证</h2>
+      <button id="closeLicensesBtn" type="button">关闭</button>
+    </div>
+    <iframe id="licensesText" title="开源许可证"></iframe>
+  </dialog>
   <dialog id="helpDialog" class="help-dialog" aria-labelledby="helpTitle">
     <div class="help-dialog-header">
       <h2 id="helpTitle">MusicDesk 使用帮助</h2>
@@ -540,7 +547,7 @@
       <p>MusicDesk · 本地音乐播放器与曲目信息工具</p>
       <p>Android 可直接联网检索 MusicBrainz 曲目信息和 LRCLIB 歌词；格式转换与自定义封装仍需电脑服务。</p>
       <p><a href="https://github.com/shengpeiyap/music_downloader" rel="noopener">项目主页与更新记录</a></p>
-      <button id="openSettingsHelpBtn" class="lrc-btn" type="button">使用帮助与快捷键</button>
+      <div class="licenses-row"><button id="openSettingsHelpBtn" class="lrc-btn" type="button">使用帮助与快捷键</button><button id="openLicensesBtn" class="lrc-btn" type="button">开源许可证</button></div>
     </section>
   </div>
 

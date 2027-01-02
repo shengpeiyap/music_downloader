@@ -309,6 +309,12 @@ function initSettings() {
     const url = $('openReleaseBtn').dataset.url;
     if (url && window.AndroidMusic) AndroidMusic.openReleasePage(url);
   });
+  $('openLicensesBtn').addEventListener('click', () => {
+    // A frame, because Android opens the page from a file, where fetch() may not read another file.
+    if (!$('licensesText').getAttribute('src')) $('licensesText').src = 'THIRD_PARTY_NOTICES.txt';
+    $('licensesDialog').showModal();
+  });
+  $('closeLicensesBtn').addEventListener('click', () => $('licensesDialog').close());
   $('openSettingsHelpBtn').addEventListener('click', () => $('helpDialog').showModal());
   $('guideNext').addEventListener('click', () => {
     if (guideIndex >= GUIDE_STEPS.length - 1) {

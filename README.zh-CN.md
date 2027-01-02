@@ -1,90 +1,91 @@
 # MusicDesk
 
-> 面向 Windows 与 Android 的本地音乐库、播放器、元数据与歌词工具。项目处于早期开发阶段，接口和功能可能变化。
+> Windows 和 Android 上的音乐库与播放器，也能查歌曲信息和歌词、下载和转换音频、编辑标签。
 >
 > [English](README.md) · 简体中文
 
 [![CI](https://github.com/shengpeiyap/music_downloader/actions/workflows/ci.yml/badge.svg)](https://github.com/shengpeiyap/music_downloader/actions/workflows/ci.yml)
-[![最新发行版](https://img.shields.io/github/v/release/shengpeiyap/music_downloader)](https://github.com/shengpeiyap/music_downloader/releases)
-[![许可证：MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![最新发行版](https://img.shields.io/github/v/release/shengpeiyap/music_downloader)](https://github.com/shengpeiyap/music_downloader/releases/latest)
+[![源码许可证：MIT](https://img.shields.io/badge/Source-MIT-blue.svg)](LICENSE)
 
-MusicDesk 将本地播放、歌曲信息检索、歌词处理、音频转换和标签封装放在一个应用中。Windows 桌面端由 Python 服务和网页界面构成；Android 使用原生应用外壳与 WebView，并通过 Chaquopy 运行部分 Python 逻辑。在线服务依赖网络及对应数据源可用性。
+![电脑版的曲库](docs/images/windows-library-zh.png)
 
-**项目状态：**早期开发，功能与接口仍可能变化。升级前请查看对应发行说明；报告问题时请按模板提供可复现步骤和环境信息。
+![正在播放，显示歌词和译文](docs/images/windows-player-zh.png)
+
+<sub>图里的歌曲、封面和歌词都是为截图编的。</sub>
+
+你的音乐留在自己的设备上：不用注册，也没有云端曲库。MusicDesk 免费、开源，仍在早期开发，不同版本之间可能会有变化。
+
+## 安装
+
+到[发布页](https://github.com/shengpeiyap/music_downloader/releases/latest)下载最新版本。
+
+**Windows**：`MusicDesk-v…-windows-portable.zip`
+
+1. 解压到一个新文件夹。
+2. 打开 `MusicDesk.exe`。下载需要的工具都已内置。
+3. 如果 Windows 询问是否要运行，是因为程序没有签名。确认是从本页下载的，就选“更多信息”→“仍要运行”。
+
+**Android**：`MusicDesk-v…-android-release.apk`（Android 7 或更新，64 位 ARM）
+
+1. 在手机上打开文件。系统询问时，允许浏览器或文件管理器安装应用。
+2. 以后的新版可以直接在 App 里安装：设置 → 检查更新。
+
+更新时，手机直接覆盖安装，电脑解压到新文件夹，设置都会保留。
 
 ## 功能
 
-- 本地音乐库和播放器：播放队列、搜索、收藏、随机与循环、均衡器、双语歌词。
-- 播放列表下载：粘贴 YouTube 或 Spotify 的歌单、专辑链接，选好歌曲后逐首存进曲库，电脑和手机都可以。
-- Windows 窗口版：悬浮歌词，可选的 AI 歌词转写（草稿）和 Discord 播放状态。
-- Android：使用系统自带的播放器在后台播放，睡眠计时，最近添加，查找手机里的音乐并选择要显示的文件夹，以及在 App 里更新。
-- Android 新界面：更省内存，播放列表可以拖动排序。仍在测试，默认关闭，可在设置里打开。
-- 元数据与歌词检索：支持公开数据源以及 YouTube / Spotify 分享链接的公开信息解析。
-- 音频处理：转换为 MP3、WAV、FLAC、OGG 或 M4A；编辑元数据、封面及歌词，并导出音频。
-- 下载引擎：桌面端可使用 yt-dlp 与 SpotDL；Android 单独使用时保存为 MP3，其他格式需要连接电脑。
-- Android 连接桌面端后，可通过局域网使用部分桌面处理功能。
+**播放**
+- 按歌曲、歌手、专辑、文件夹浏览，可以搜索和收藏。
+- 播放列表、随机与循环、五段均衡器，歌词跟着歌曲走，并显示译文。
+- 电脑：在其他窗口上方显示悬浮歌词，可选的 Discord 状态。
+- 手机：后台播放、睡眠计时、最近添加，并可选择要显示哪些文件夹。
 
-不同容器对封面、标签和同步歌词的支持并不完全相同。第三方网站、网络策略和媒体格式变化也可能影响解析或下载。
+**下载**
+- 粘贴 YouTube 或 Spotify 的单曲、专辑、歌单链接，或按歌手和歌名搜索。
+- 自动加上封面和同步歌词，下载后直接进曲库。
+- 电脑可存成 MP3、M4A、FLAC、WAV、OGG；手机单独使用时存 MP3，连接电脑后也能用其他格式。
 
-## 下载
+**编辑**
+- 修改歌名、封面和歌词，裁剪音频，转换格式。
+- 逐句给歌词对时间。电脑上还可以用 AI 生成歌词草稿，再由你校对。
 
-请从 [GitHub Releases](https://github.com/shengpeiyap/music_downloader/releases) 获取当前发行版。每个版本的文件、平台和已知限制以对应发行说明为准。Debug 构建仅供测试，不是正式发行版。
+手机新界面正在测试，占用的内存少很多。可以在“设置 → 新界面”里打开，随时能换回来。
 
-## 从源码运行
+## 常见问题
 
-### Windows 桌面端
+<details>
+<summary><b>提示“MusicDesk 原生窗口启动失败”（0.4.0）</b></summary>
 
-需要 Python 3.12 或更新版本。在仓库根目录运行：
+请改用 0.5.0 或更新的版本。想继续用 0.4.0 的话：删掉解压出来的文件夹，右键 ZIP → 属性 → 勾选“解除锁定” → 确定，再重新解压。
+</details>
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python app.py
-```
+<details>
+<summary><b>下载失败</b></summary>
 
-随后访问 <http://127.0.0.1:8765>。也可使用仓库提供的 `start.bat`。
+YouTube 和 Spotify 经常改版，请先看有没有新版本。还是不行，就带上看到的提示[提交问题](https://github.com/shengpeiyap/music_downloader/issues/new/choose)。
+</details>
 
-### Android
+<details>
+<summary><b>手机怎样连接电脑？</b></summary>
 
-需要 JDK 17、Android SDK Platform 36 和 Python 3.14（Chaquopy 构建依赖）。在仓库根目录运行：
+只有要用其他格式和少数功能时才需要。在电脑上[从源码运行](CONTRIBUTING.md#run-from-source) `start_lan.bat`，再把它显示的地址和令牌填进手机的设置。只在自己信任的 Wi-Fi 里使用，不要把端口开放到互联网。
+</details>
 
-```powershell
-cd android
-.\gradlew.bat assembleDebug
-```
+<details>
+<summary><b>哪些内容会发送到网上？</b></summary>
 
-Release 构建请参考 Gradle 配置和对应发行说明。不要提交个人签名密钥或密码。
+你的音频文件不会上传到网上的服务。查歌时，输入的文字或歌曲信息会发给对应的服务，例如 MusicBrainz、LRCLIB、YouTube 和 Spotify。手机连接电脑后，会把要处理的文件发给那台电脑。
+</details>
 
-## 局域网连接与隐私
+其他问题请看 [Support](SUPPORT.md)。安全问题请[私下报告](SECURITY.md)。
 
-桌面端默认只监听本机回环地址。LAN 模式用于可信的私人 Wi-Fi，并要求访问令牌。不要将服务端口暴露到互联网或不可信网络；连接前请核对设备地址和配对令牌。
+## 给开发者
 
-本地音频由应用在设备上处理。检索、下载和歌词等在线功能会按用户操作访问对应的第三方服务；启用 Android 到桌面端的 LAN 连接时，请将电脑视为该处理请求的服务端。请先阅读各数据源和第三方工具的隐私政策及服务条款。
+电脑和手机共用一份网页。电脑由本地 Python 服务处理，手机由 Java 处理，App 里也内置了 Python。怎样运行、编译和测试见 [CONTRIBUTING.md](CONTRIBUTING.md)，架构见 [AGENTS.md](AGENTS.md)。
 
-## 测试
+## 许可证
 
-在仓库根目录安装 `requirements.txt`，并准备 Node.js 20 后运行：
+MusicDesk 的源码按 [MIT 许可证](LICENSE)发布。Windows 和 Android 安装包里还有其他人的软件，其中一部分是 GPL，所以每个安装包整体按 GPL 第 3 版发布。[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 列出了这些组件、许可证和源码地址。
 
-```powershell
-python -m unittest test_app -v
-python -m unittest discover -s android/app/src/test/python -v
-python tests/test_batch_queue.py
-python tools/sync_android_assets.py --check
-```
-
-`tests/` 下的每个 `.js` 文件也要用 `node` 运行，完整清单见[贡献指南](CONTRIBUTING.md)。
-
-Android Java 编译由 GitHub Actions 检查；本地可在 `android` 目录运行 `gradlew.bat assembleDebug`。测试数量以当前 CI 结果为准，不在 README 中固定写死。
-
-## 贡献与安全
-
-欢迎提交问题报告和改进。请阅读 [贡献指南](CONTRIBUTING.md)、[行为准则](CODE_OF_CONDUCT.md) 和 [安全政策](SECURITY.md)。漏洞请通过 GitHub Security 页面私下报告，不要公开发布在普通 Issue 中。
-
-## 第三方组件与许可证
-
-MusicDesk 源码按 [MIT License](LICENSE) 发布。项目使用的 Python、Android 和媒体处理依赖各自遵循其许可证；发行包中的第三方二进制也受各自许可证约束。分发或修改发行包前，请查看对应依赖的许可与声明。MusicDesk 与 YouTube、Spotify、MusicBrainz、LRCLIB 或其他第三方平台没有隶属关系。
-
-## 版权与使用责任
-
-请仅处理你拥有或获准使用的音频，并遵守所在地法律以及第三方网站和工具的服务条款。MusicDesk 不提供版权授权，也不保证任何外部来源始终可用。
+MusicDesk 与 YouTube、Spotify、MusicBrainz、LRCLIB 等服务没有隶属关系。请只下载和编辑你拥有或获准使用的音频，并遵守当地法律和各服务的条款。

@@ -14,8 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "index.html"
-# Loaded from page code rather than a tag (DEFAULT_COVER), so it is listed explicitly.
-EXTRA_ASSETS = ("default_song_img.png",)
+# Loaded from page code rather than a tag (DEFAULT_COVER, licensesText), so they are listed explicitly.
+EXTRA_ASSETS = ("default_song_img.png", "THIRD_PARTY_NOTICES.txt")
 
 _SCRIPT = re.compile(r'<script\b[^>]*\bsrc="([^"]+)"')
 _STYLESHEET = re.compile(r'<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"|<link\b[^>]*\bhref="([^"]+)"[^>]*\brel="stylesheet"')

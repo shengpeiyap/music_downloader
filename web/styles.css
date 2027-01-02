@@ -29,6 +29,8 @@ body.android-app #tab-settings.active{flex:1;min-height:0;overflow-y:auto;oversc
 .help-dialog-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .help-dialog-header h2{margin:0;font-size:22px}
 .help-dialog-header button{margin:0;padding:6px 11px;background:#29332c;color:var(--text)}
+.licenses-dialog iframe{width:100%;height:min(62vh,560px);border:0;border-radius:10px;background:#fff;color-scheme:light}
+.licenses-row{display:flex;gap:8px;flex-wrap:wrap}
 .help-dialog section{padding:12px 0;border-top:1px solid var(--line)}
 .help-dialog h3{margin:0 0 6px;font-size:16px}
 .help-dialog p,.help-dialog li{margin:4px 0;color:var(--muted);font-size:14px}
