@@ -106,6 +106,8 @@ android/app/src/main/
     Texts.java            # 按 App 里选的语言取 strings.xml 的文案；通知也用它，因为播放进程看不到 AppSettings 的变化
     Covers.java           # 读取和缓存封面
     LibraryView.java      # 列表里显示哪些歌；不依赖 Android，可用 JUnit 测试
+    Playlists.java        # 自建歌单的规则；不依赖 Android，可用 JUnit 测试。PlaylistStore 负责保存，PlaylistDialogs 负责询问
+    DragList.java         # 可以用把手拖动排序的列表，队列和歌单共用
     ShownPlayback.java    # 推算播放进度、忽略迟到的状态；不依赖 Android，可用 JUnit 测试
     AppSettings.java      # 收藏、语言、双语歌词、均衡器和打断规则的设置文件；网页和以后的原生界面共用（见 §3.17）
     LibraryStore.java     # 音乐文件夹、曲库缓存和已隐藏的歌曲；整个进程共用一份
