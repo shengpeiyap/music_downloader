@@ -138,11 +138,13 @@ android/ffmpeg-kit-maven/  # 本地 Maven 仓库里的 ffmpeg-kit AAR
 tools/page_assets.py  # 找出页面加载的本地脚本和样式；page_source() 供测试读取「页面 + 脚本」全文
 tools/sync_android_assets.py  # 把页面及其加载的文件复制到 Android assets（--check 只检查）
 build_windows.bat     # 便携版打包（PyInstaller → dist/MusicDesk-portable.zip）
+THIRD_PARTY_NOTICES.txt # 内置组件的许可证与源码地址；随两个安装包发布，页面“开源许可证”也显示它
 package_portable.py   # 打 ZIP，并把 Deno/Node/QuickJS 放进包里（yt-dlp 需要 JS 运行时）
 start.bat / start_lan.bat  # 源码方式启动（自动建 .venv）
 test_app.py           # 桌面与跨端测试（含对页面、Java 源码的结构检查）
 tests/                # Node 回归测试（i18n、Android 界面门控等）和批量队列测试
 android/app/src/test/ # Android 的 Python 测试与 Java 单元测试
+docs/images/          # README 的截图；只用自制的示例歌曲，不放真实曲库和封面
 docs/design-notes.md  # 各项约定背后的原因、实测数据和踩过的坑
 docs/android-native-ui.md  # 手机原生界面的设计、已定事项和分步计划
 docs/mockups/         # 界面示意图，不打包
@@ -277,6 +279,7 @@ MusicBrainz 每秒最多 1 次请求（手机端用 `_MB_LOCK` 节流）。LRCLI
 - 新增 `localStorage` 键时要加进 `desktop/page_settings.py` 的 `KEYS`，否则重开窗口就会丢；不该保存的写进测试的例外表。配对令牌（`musicdesk-api-config`）不能加。
 - 保存的设置只发给桌面窗口（地址里带一次性口令），不要改成对所有访问者都发：收藏里有本机文件路径。
 - 悬浮歌词用 WPF 画：第二个 pywebview 窗口的背景不会透明。WPF 只在显示时才加载，事件处理都要经过 `_guarded()`，漏出的异常会让整个程序退出。
+- 安装包里有 GPL 组件（mutagen、FFmpeg、x264、pykakasi），整包按 GPL 3 发布；源码仍是 MIT。增减依赖时更新 `THIRD_PARTY_NOTICES.txt`（只用 ASCII，页面“开源许可证”也显示它），改 ffmpeg 构建时重新核对它启用了哪些库。
 - 便携版必须带 `MusicDesk.exe.config`（`package_portable.py` 放进去）。没有它，从浏览器下载的便携版打不开窗口；本机打包的没有下载标记，试不出来，要给 EXE 以外的文件加上标记再测（EXE 带标记时 Windows 会先弹出确认框）。
 - 只有桌面窗口（`launcher.py`、便携版）有悬浮歌词；`start.bat` 用浏览器打开，没有。
 

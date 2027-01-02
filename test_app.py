@@ -442,6 +442,10 @@ class SaveToLibraryTests(unittest.TestCase):
 
 
 class DesktopLauncherTests(unittest.TestCase):
+    def test_server_lets_every_file_of_the_page_wait_for_its_turn(self):
+        from app import MusicDeskServer
+        self.assertGreaterEqual(MusicDeskServer.request_queue_size, 2 * len(local_assets()))
+
     def test_launcher_rejects_unprotected_lan_and_uses_shared_server_factory(self):
         with patch("sys.argv", ["MusicDesk", "--lan"]), self.assertRaises(SystemExit):
             launcher_main()
@@ -844,7 +848,7 @@ class DesktopLauncherTests(unittest.TestCase):
             import zipfile
             with zipfile.ZipFile(archive_path) as archive:
                 self.assertEqual(set(archive.namelist()), {
-                    "MusicDesk.exe", "MusicDesk.exe.config", "_internal/music_tag.py", "_internal/default_song_img.png"
+                    "MusicDesk.exe", "MusicDesk.exe.config", "LICENSE", "THIRD_PARTY_NOTICES.txt", "_internal/music_tag.py", "_internal/default_song_img.png"
                 })
                 self.assertIsNone(archive.testzip())
                 config = archive.read("MusicDesk.exe.config")
@@ -1257,6 +1261,37 @@ class LocalTagMetadataTests(unittest.TestCase):
             else:
                 self.assertIn(f'--add-data "{asset};."', build_script, asset)
         self.assertIn('--add-data "index.html;."', build_script)
+
+    def test_readme_links_and_pictures_exist_in_both_languages(self):
+        root = Path(__file__).parent
+        pages = {}
+        for name in ("README.md", "README.zh-CN.md"):
+            text = (root / name).read_text(encoding="utf-8")
+            links = [link.split("#")[0] for link in re.findall(r"\]\(([^)]+)\)", text) if "://" not in link]
+            self.assertTrue(any(link.startswith("docs/images/") for link in links), name)
+            for link in links:
+                self.assertTrue((root / link).is_file(), f"{name}: {link}")
+            pages[name] = (text.count("\n## "), text.count("<details>"), text.count("!["))
+        self.assertEqual(pages["README.md"], pages["README.zh-CN.md"])
+        self.assertIn("\n## Run from source\n", (root / "CONTRIBUTING.md").read_text(encoding="utf-8"))  # linked above
+
+    def test_notices_name_every_bundled_library_and_carry_the_gpl(self):
+        root = Path(__file__).parent
+        # Plain ASCII: the page shows the file in a frame, where nothing tells the encoding.
+        notices = (root / "THIRD_PARTY_NOTICES.txt").read_text(encoding="ascii")
+        listed = notices.split("=" * 78)[0].lower()
+        gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        names = re.findall(r"^([A-Za-z][A-Za-z0-9_-]*)", (root / "requirements.txt").read_text(encoding="utf-8"), re.M)
+        names += re.findall(r"^([A-Za-z][A-Za-z0-9_-]*)", (root / "requirements-build.txt").read_text(encoding="utf-8"), re.M)
+        names += re.findall(r'install\("([A-Za-z0-9_-]+)==', gradle)
+        self.assertIn("yt-dlp-ejs", names)
+        for name in names:
+            self.assertRegex(listed, rf"(?<![a-z0-9-]){re.escape(name.lower())}(?![a-z0-9-])")
+        for text in ("GNU GENERAL PUBLIC LICENSE\n                       Version 3", "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 3",
+                     "END OF TERMS AND CONDITIONS"):
+            self.assertIn(text, notices)
+        self.assertIn("'THIRD_PARTY_NOTICES.txt'", page_source(root / "index.html"))
+        self.assertIn('--add-data "THIRD_PARTY_NOTICES.txt;."', (root / "build_windows.bat").read_text(encoding="utf-8"))
 
     def test_android_assets_follow_the_files_the_page_loads(self):
         # sync_android_assets.py derives its list from index.html, so a file split out into

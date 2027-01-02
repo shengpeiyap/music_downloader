@@ -335,6 +335,10 @@ Handler = make_handler(sys.modules[__name__])
 
 
 class MusicDeskServer(ThreadingHTTPServer):
+    # The page asks for over twenty files at once. With Python's default of 5 waiting connections Windows
+    # refuses some of them on a busy computer, and the page opens without those scripts.
+    request_queue_size = 128
+
     def server_close(self) -> None:
         super().server_close()
         self.batch_manager.close()

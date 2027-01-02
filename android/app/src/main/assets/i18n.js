@@ -219,7 +219,7 @@
     '当前版本已是最新版本（': 'You are using the latest version (', '）。': ').', '正在检查 GitHub Release…': 'Checking GitHub releases…',
     '查看更新': 'View Release', '关于 MusicDesk': 'About MusicDesk', 'MusicDesk · 本地音乐播放器与曲目信息工具': 'MusicDesk · Local music player and track information tools',
     '音乐文件在本机处理；在线检索、下载和转换通过你连接的电脑服务完成。': 'Music files are processed locally. Online lookup, downloads, and conversion use your connected computer service.',
-    '项目主页与更新记录': 'Project page and release notes', '使用帮助与快捷键': 'Help & Keyboard Shortcuts',
+    '项目主页与更新记录': 'Project page and release notes', '使用帮助与快捷键': 'Help & Keyboard Shortcuts', '开源许可证': 'Open-Source Licenses',
     '在线': 'Online', '设置': 'Settings',
     '在线资料、歌词、SpotDL 下载与转换可用；yt-dlp 可在手机本机下载。': 'Online track details, lyrics, SpotDL downloads, and conversion are available; yt-dlp can download on this device.',
     '请测试连接后使用在线资料和歌词。yt-dlp 下载在手机本机执行。': 'Test the connection to use online track details and lyrics. yt-dlp downloads run on this device.',

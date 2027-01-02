@@ -1,90 +1,91 @@
 # MusicDesk
 
-> A local-first music library and player with metadata, lyrics, audio conversion, and tagging tools for Windows and Android.
+> A music library and player for Windows and Android that also finds song details and lyrics, downloads and converts audio, and edits tags.
 >
-> [简体中文](README.zh-CN.md) · English
+> English · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/shengpeiyap/music_downloader/actions/workflows/ci.yml/badge.svg)](https://github.com/shengpeiyap/music_downloader/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/shengpeiyap/music_downloader)](https://github.com/shengpeiyap/music_downloader/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/shengpeiyap/music_downloader)](https://github.com/shengpeiyap/music_downloader/releases/latest)
+[![Source license: MIT](https://img.shields.io/badge/Source-MIT-blue.svg)](LICENSE)
 
-MusicDesk brings local playback, metadata lookup, lyric handling, audio conversion, and tag editing into one application. The Windows desktop app uses a Python service and web UI. The Android app uses a native shell and WebView, with Chaquopy for selected Python components. Online features depend on network access and third-party availability.
+![The library on Windows](docs/images/windows-library-en.png)
 
-**Project status:** early-stage and under active development. Features and interfaces may change. Check the release notes before upgrading, and report reproducible issues with the steps and environment details requested in the issue templates.
+![Now playing, with lyrics and their translation](docs/images/windows-player-en.png)
 
-## Features
+<sub>The songs, covers and lyrics in these pictures were made up for them.</sub>
 
-- Local music library and player with search, favorites, playback queue, shuffle and repeat, an equalizer, and bilingual lyrics.
-- Playlist downloads: paste a YouTube or Spotify playlist or album link, pick the songs, and each one is saved to the library. Works on Windows and Android.
-- Windows desktop window: floating lyrics, plus optional AI lyric transcription (a draft to correct) and Discord playback status.
-- Android: background playback with the system's own player, a sleep timer, recently added songs, a search for music on the phone with a choice of folders to show, and updates from inside the app.
-- A new native Android interface that needs much less memory, with a queue to sort by dragging. It is being tested and off by default; turn it on in the settings.
-- Metadata and lyric lookup from public data sources, plus public information from supported YouTube and Spotify links.
-- Audio conversion to MP3, WAV, FLAC, OGG, or M4A; metadata, cover, and lyric editing; audio export.
-- Desktop downloads through yt-dlp and SpotDL. Android saves MP3 on its own; other formats need a connected desktop.
-- Optional LAN access from Android to selected desktop processing features.
+MusicDesk keeps your music on your own device: no account, no cloud library. It is free, open source and still young, so expect changes between versions.
 
-Metadata, embedded artwork, and synchronized lyrics are not supported uniformly across every media container. Third-party services, network policies, and format changes can affect lookup and downloads.
+## Install
 
-## Downloads
+Download the newest version from [Releases](https://github.com/shengpeiyap/music_downloader/releases/latest).
 
-Get builds from [GitHub Releases](https://github.com/shengpeiyap/music_downloader/releases). The assets and limitations listed in each release are authoritative. Debug builds are for testing and are not production releases.
+**Windows** – `MusicDesk-v…-windows-portable.zip`
 
-## Run from source
+1. Unzip it into a new folder.
+2. Open `MusicDesk.exe`. Everything needed for downloads is included.
+3. If Windows asks whether to run it, that is because the app is not signed. Choose *More info* → *Run anyway* if you got it from this page.
 
-### Windows desktop
+**Android** – `MusicDesk-v…-android-release.apk` (Android 7 or newer, 64-bit ARM)
 
-Requires Python 3.12 or newer. From the repository root:
+1. Open the file on the phone and allow your browser or file manager to install apps when Android asks.
+2. Later versions can be installed from inside the app: *Settings → Check for updates*.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python app.py
-```
+To update, install over the old version on Android, and unzip into a new folder on Windows. Your settings are kept.
 
-Then open <http://127.0.0.1:8765>. You can also use the provided `start.bat` launcher.
+## What it does
 
-### Android
+**Play**
+- Library by song, artist, album and folder, with search and favorites.
+- Queue, shuffle and repeat, a five-band equalizer, and lyrics that follow the song, with their translation.
+- Windows: floating lyrics above other windows, and an optional Discord status.
+- Android: background playback, a sleep timer, recently added songs, and a choice of which folders to show.
 
-Requires JDK 17, Android SDK Platform 36, and Python 3.14 for the Chaquopy build. From the repository root:
+**Download**
+- Paste a link to a YouTube or Spotify song, album or playlist, or search by artist and title.
+- Covers and synchronized lyrics are added, and the songs go straight into the library.
+- MP3, M4A, FLAC, WAV or OGG on Windows; MP3 on the phone, or the other formats with a connected computer.
 
-```powershell
-cd android
-.\gradlew.bat assembleDebug
-```
+**Edit**
+- Change titles, covers and lyrics, trim, and convert between formats.
+- Time lyrics line by line. On Windows, an AI model can write a first draft for you to correct.
 
-For release builds and signing, follow the Android project documentation and release notes. Never commit a personal signing key or password.
+A new Android interface that needs much less memory is being tested. Turn it on in *Settings → New interface*; you can switch back at any time.
 
-## LAN access and privacy
+## Questions
 
-The desktop service binds to the local loopback interface by default. LAN mode is intended for a trusted private Wi-Fi network and requires an access token. Do not expose the service port to the public internet or an untrusted network. Verify the device address and pairing token before connecting.
+<details>
+<summary><b>“MusicDesk 原生窗口启动失败” – the window does not open (version 0.4.0)</b></summary>
 
-Local audio is processed on the device. Online lookup, download, and lyric features contact their respective third-party services when requested. When Android is connected to the desktop over LAN, the desktop handles the selected processing request. Review the privacy policies and terms of the services you use.
+Use 0.5.0 or newer. To keep 0.4.0: delete the unzipped folder, right-click the ZIP → *Properties* → tick *Unblock* → *OK*, and unzip it again.
+</details>
 
-## Tests
+<details>
+<summary><b>A download fails</b></summary>
 
-Install dependencies from `requirements.txt` and use Node.js 20, then run from the repository root:
+YouTube and Spotify change often. Check for a newer version first. If it still fails, [report it](https://github.com/shengpeiyap/music_downloader/issues/new/choose) with the message you saw.
+</details>
 
-```powershell
-python -m unittest test_app -v
-python -m unittest discover -s android/app/src/test/python -v
-python tests/test_batch_queue.py
-python tools/sync_android_assets.py --check
-```
+<details>
+<summary><b>How do I connect the phone to the computer?</b></summary>
 
-Every `.js` file in `tests/` runs with `node` as well; the [contribution guide](CONTRIBUTING.md) has the full list.
+You only need this for the other formats and a few other tasks. Run the computer part [from source](CONTRIBUTING.md#run-from-source) with `start_lan.bat`, and enter the address and token it shows in the phone's settings. Use it only on a private Wi-Fi that you trust, and never open its port to the internet.
+</details>
 
-GitHub Actions also compiles the Android Java app. To build it locally, run `gradlew.bat assembleDebug` from `android`. Test counts are intentionally omitted here because they change as coverage evolves; see the current CI run for results.
+<details>
+<summary><b>What is sent over the internet?</b></summary>
 
-## Contributing
+Your audio files are not uploaded to an online service. A search sends what you typed or the song's details to the services that answer it, such as MusicBrainz, LRCLIB, YouTube and Spotify. With a connected computer, the phone sends it the files it should work on.
+</details>
 
-Bug reports and improvements are welcome. Please read the [contribution guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), and [security policy](SECURITY.md). Do not disclose vulnerabilities in a public issue.
+Something else? See [Support](SUPPORT.md). Please report security problems [privately](SECURITY.md).
 
-## Third-party components and licensing
+## For developers
 
-MusicDesk source code is licensed under the [MIT License](LICENSE). Python, Android, and media-processing dependencies have their own licenses; bundled third-party binaries remain subject to their respective terms. Review those licenses and notices before redistributing or modifying a release package. MusicDesk is not affiliated with YouTube, Spotify, MusicBrainz, LRCLIB, or other third-party services.
+One web page is shared by both apps. On Windows a local Python service does the work; on Android it is Java, with Python inside the app. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run, build and test MusicDesk. The architecture is described in [AGENTS.md](AGENTS.md) (in Chinese).
 
-## Copyright and acceptable use
+## License
 
-Only process audio you own or are authorized to use, and follow local law and third-party service terms. MusicDesk does not grant rights to third-party content and cannot guarantee that external sources remain available.
+MusicDesk's source code is under the [MIT License](LICENSE). The packages for Windows and Android also contain software by other people, some of it under the GPL, so each package as a whole is distributed under the GPL, version 3. [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) lists the components, their licenses and where to get their source.
+
+MusicDesk is not affiliated with YouTube, Spotify, MusicBrainz, LRCLIB or any other service. Only download and edit audio that you own or are allowed to use, and follow your local law and the terms of each service.

@@ -8,6 +8,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 WINDOW_CONFIG = "MusicDesk.exe.config"
+# The GPL parts have to be handed on together with their license.
+LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.txt")
 
 
 def create_portable_archive(
@@ -22,7 +24,8 @@ def create_portable_archive(
         raise FileNotFoundError(f"Portable app folder not found: {package_dir}")
 
     # Without this file the window does not open in a copy that was downloaded with a browser.
-    shutil.copy2(ROOT / WINDOW_CONFIG, package_dir / WINDOW_CONFIG)
+    for name in (WINDOW_CONFIG, *LICENSE_FILES):
+        shutil.copy2(ROOT / name, package_dir / name)
 
     # yt-dlp needs an external JS runtime for current YouTube challenge solving.
     # Keep it beside MusicDesk.exe, which tells yt-dlp where it is.
