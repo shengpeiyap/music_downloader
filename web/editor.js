@@ -509,7 +509,16 @@ document.addEventListener('keydown', event => {
   }
 });
 
-$('helpBtn').addEventListener('click', () => $('helpDialog').showModal());
+/** Opens a window of the page; on the phone the back button closes it, through closeQueue(). */
+function openDialog(id) {
+  const dialog = $(id);
+  if (window.AndroidMusic) {
+    AndroidMusic.setQueueOpen(true);
+    dialog.addEventListener('close', () => AndroidMusic.setQueueOpen(false), {once: true});
+  }
+  dialog.showModal();
+}
+$('helpBtn').addEventListener('click', () => openDialog('helpDialog'));
 $('closeHelpBtn').addEventListener('click', () => $('helpDialog').close());
 $('helpDialog').addEventListener('click', event => {
   if (event.target === $('helpDialog')) $('helpDialog').close();

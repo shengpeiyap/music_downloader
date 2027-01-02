@@ -12,7 +12,9 @@
 
 ![Now playing, with lyrics and their translation](docs/images/windows-player-en.png)
 
-<sub>The songs, covers and lyrics in these pictures were made up for them.</sub>
+![The new Android interface: library, now playing and lyrics](docs/images/android-en.png)
+
+<sub>The songs, covers and lyrics in these pictures were made up for them. The phone pictures show the new interface, which you turn on in Settings.</sub>
 
 MusicDesk keeps your music on your own device: no account, no cloud library. It is free, open source and still young, so expect changes between versions.
 
