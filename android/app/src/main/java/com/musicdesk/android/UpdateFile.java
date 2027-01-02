@@ -32,7 +32,13 @@ final class UpdateFile {
         Problem(int text, Object... values) { this.text = text; this.values = values; }
     }
 
-    private static final String DOWNLOADS = "https://github.com/shengpeiyap/music_downloader/releases/download/";
+    /**
+     * The project is to be renamed to MusicDesk. GitHub sends questions for the old name on, but answers
+     * with addresses that have the new one, so an app that knows only the old name could not update.
+     */
+    private static final String[] DOWNLOADS = {
+            "https://github.com/shengpeiyap/music_downloader/releases/download/",
+            "https://github.com/shengpeiyap/MusicDesk/releases/download/"};
     private static final long MAX_SIZE = 500L * 1024 * 1024;
 
     final String url;
@@ -48,9 +54,14 @@ final class UpdateFile {
     /** Null for everything that is not an app package of this project with a checksum. */
     static UpdateFile of(String name, String url, long size, String digest) {
         if (name == null || url == null || digest == null) return null;
-        if (!name.endsWith(".apk") || !url.startsWith(DOWNLOADS) || url.contains("..")) return null;
+        if (!name.endsWith(".apk") || !fromThisProject(url) || url.contains("..")) return null;
         if (size <= 0 || size > MAX_SIZE || !digest.matches("sha256:[0-9a-fA-F]{64}")) return null;
         return new UpdateFile(url, size, digest.substring(7).toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean fromThisProject(String url) {
+        for (String downloads : DOWNLOADS) if (url.startsWith(downloads)) return true;
+        return false;
     }
 
     /** Compares "v0.5.0" with "0.4.1-debug" by their numbers. False when one of them has none. */

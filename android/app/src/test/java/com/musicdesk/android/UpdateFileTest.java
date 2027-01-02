@@ -31,6 +31,14 @@ public class UpdateFileTest {
         assertNull(UpdateFile.of("app.apk", URL, Long.MAX_VALUE, DIGEST));
     }
 
+    @Test public void updatesGoOnAfterTheProjectIsRenamed() {
+        String renamed = URL.replace("music_downloader", "MusicDesk");
+        assertNotNull(UpdateFile.of("app.apk", renamed, 3, DIGEST));
+        assertNull(UpdateFile.of("app.apk", renamed.replace("shengpeiyap", "someone"), 3, DIGEST));
+        assertNull(UpdateFile.of("app.apk", renamed.replace("MusicDesk", "MusicDesk-copy"), 3, DIGEST));
+        assertNull(UpdateFile.of("app.apk", renamed.replace("v9", "../../../../else"), 3, DIGEST));
+    }
+
     @Test public void onlyGitHubMayAnswerTheDownload() {
         assertTrue(UpdateFile.trusted("https://release-assets.githubusercontent.com/a?b=c"));
         assertTrue(UpdateFile.trusted(URL));
