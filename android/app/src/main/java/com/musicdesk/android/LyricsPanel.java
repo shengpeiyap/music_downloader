@@ -13,6 +13,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import java.util.Locale;
 
 /** The lyrics in "now playing", in the place of the cover: follow the song, and a tap on a line goes there. */
 final class LyricsPanel {
@@ -24,9 +25,12 @@ final class LyricsPanel {
     private final Ui ui;
     final LinearLayout view;
     private final ListView list;
-    private final TextView message, translation;
+    private final TextView message, translation, shiftState;
+    private final LinearLayout bar, timing;
     private Lyrics lyrics = Lyrics.NONE;
-    private String key = "";
+    private String key = "", timingKey = "";
+    /** Shown this much later than written; below zero for earlier. */
+    private int shift;
     private int current = -1;
     private boolean translate, lookingAround, touching;
     private long followAgain;
@@ -36,10 +40,24 @@ final class LyricsPanel {
         this.ui = ui;
         view = ui.stack(LinearLayout.VERTICAL);
         translation = ui.button(R.string.translation, false, shell::toggleTranslation);
-        LinearLayout.LayoutParams right = ui.size(Ui.WRAP, Ui.WRAP, 0);
-        right.gravity = Gravity.END;
-        right.rightMargin = ui.dp(20);
-        view.addView(translation, right);
+        timing = ui.stack(LinearLayout.HORIZONTAL);
+        timing.addView(shiftButton(R.string.lyrics_minus, R.string.lyrics_earlier, -LyricsTiming.STEP_MS));
+        shiftState = ui.text(13, Ui.MUTED, false);
+        shiftState.setGravity(Gravity.CENTER);
+        shiftState.setMinHeight(ui.dp(Ui.TOUCH));
+        shiftState.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        shiftState.setBackground(ui.touchable(ui.box(0, 12)));
+        shiftState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        timing.addView(shiftState);
+        timing.addView(shiftButton(R.string.lyrics_plus, R.string.lyrics_later, LyricsTiming.STEP_MS));
+        // With large letters the two do not fit next to each other.
+        boolean large = ui.context.getResources().getConfiguration().fontScale > 1.15f;
+        bar = ui.stack(large ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        bar.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+        bar.addView(timing);
+        if (!large) bar.addView(new View(ui.context), ui.size(0, 1, 1));
+        bar.addView(translation, ui.size(Ui.WRAP, Ui.WRAP, 0));
+        view.addView(bar, ui.size(Ui.FILL, Ui.WRAP, 0));
 
         FrameLayout place = new FrameLayout(ui.context);
         list = new ListView(ui.context);
@@ -53,7 +71,7 @@ final class LyricsPanel {
         list.setAdapter(rows);
         list.setOnItemClickListener((parent, row, line, id) -> {
             lookingAround = false;
-            shell.playFrom(lyrics.lines.get(line).time);
+            shell.playFrom(Math.max(0, lyrics.lines.get(line).time + shift / 1000.0));
         });
         list.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView scrolled, int state) {
@@ -93,8 +111,39 @@ final class LyricsPanel {
         return true;
     }
 
-    /** @param text "" when the song has none, null when it could not be read */
-    void showText(String text) {
+    private TextView shiftButton(int text, int meaning, int by) {
+        TextView button = ui.button(text, false, () -> shift(LyricsTiming.moved(shift, by)));
+        button.setContentDescription(ui.say(meaning));
+        return button;
+    }
+
+    private void shift(int wanted) {
+        if (!LyricsTimingStore.get(ui.context).set(timingKey, wanted)) {
+            shell.say(ui.say(R.string.not_saved));
+            return;
+        }
+        shift = wanted;
+        followAgain = 0;  // the change is seen at the line being sung
+        showShift();
+        shell.lyricsMoved();
+    }
+
+    private void showShift() {
+        String seconds = String.format(Locale.ROOT, "%.1f", Math.abs(shift) / 1000.0);
+        String state = shift == 0 ? ui.say(R.string.lyrics_timing) : ui.say(shift < 0 ? R.string.lyrics_are_earlier : R.string.lyrics_are_later, seconds);
+        shiftState.setText(shift == 0 ? state : state + " \u2715");
+        shiftState.setContentDescription(shift == 0 ? state : state + ui.say(R.string.lyrics_timing_reset));
+        shiftState.setTextColor(shift == 0 ? Ui.MUTED : Ui.GREEN);
+        shiftState.setOnClickListener(shift == 0 ? null : tapped -> shift(0));
+        shiftState.setClickable(shift != 0);
+    }
+
+    /**
+     * @param text "" when the song has none, null when it could not be read
+     * @param path of the song, "" when it is not in the library
+     */
+    void showText(String text, String uri, String path) {
+        timingKey = text == null ? "" : LyricsTiming.key(uri, path, text);
         show(text == null ? Lyrics.NONE : new Lyrics(text));
         say(text == null ? R.string.lyrics_unreadable : lyrics.lines.isEmpty() ? R.string.lyrics_none : 0);
         if (text == null) key = "";  // opening them again tries again
@@ -102,6 +151,9 @@ final class LyricsPanel {
 
     private void show(Lyrics shown) {
         lyrics = shown;
+        shift = lyrics.timed ? LyricsTimingStore.get(ui.context).of(timingKey) : 0;
+        showShift();
+        timing.setVisibility(lyrics.timed ? View.VISIBLE : View.GONE);
         current = -1;
         lookingAround = touching = false;
         translation.setVisibility(lyrics.translated() ? View.VISIBLE : View.GONE);
@@ -119,7 +171,7 @@ final class LyricsPanel {
     }
 
     void showTime(double seconds) {
-        int line = lyrics.at(seconds);
+        int line = lyrics.at(seconds - shift / 1000.0);
         boolean back = lookingAround && !touching && SystemClock.elapsedRealtime() >= followAgain;
         if (back) lookingAround = false;
         if (line == current && !back) return;
@@ -131,7 +183,7 @@ final class LyricsPanel {
         follow(false);
     }
 
-    double untilNext(double seconds) { return lyrics.untilNext(seconds); }
+    double untilNext(double seconds) { return lyrics.untilNext(seconds - shift / 1000.0); }
 
     private void follow(boolean atOnce) {
         // A screen reader moves through the lines itself.
