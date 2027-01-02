@@ -82,6 +82,7 @@ final class NativeShell {
     private TextView miniTitle, miniArtist;
     private ImageButton miniPlay;
     private QueuePanel queuePanel;
+    private PlaylistDialogs playlists;
     private final SongDeleter deleter;
     private final Collator order = collator();
     /** Kept, because the list asks with every letter of a search. Null when it has to be sorted again. */
@@ -95,7 +96,7 @@ final class NativeShell {
     private boolean playerOpen, lyricsOpen, loaded, keyboardOpen, resumed, closed;
 
     private List<LibraryIndex.Song> songs = Collections.emptyList();
-    private Map<String, LibraryIndex.Song> byUri = Collections.emptyMap();
+    private Map<String, LibraryIndex.Song> byUri = Collections.emptyMap(), byPath = Collections.emptyMap();
     private Set<String> favorites;
     private int searches;
     private boolean accessLost;
@@ -197,6 +198,7 @@ final class NativeShell {
     /** Also used again when the language was changed; the page moves over as it is. */
     private void build() {
         ui = new Ui(host, AppSettings.get(host).value("musicdesk-language"));
+        playlists = new PlaylistDialogs(this, ui, PlaylistStore.get(host));
         root.removeAllViews();
         if (content != null) content.removeAllViews();
         main = ui.stack(LinearLayout.VERTICAL);
@@ -507,14 +509,18 @@ final class NativeShell {
         worker.execute(() -> {
             List<LibraryIndex.Song> sorted = LibraryStore.get(host).songs();
             sort(sorted);
-            Map<String, LibraryIndex.Song> index = new HashMap<>();
-            for (LibraryIndex.Song song : sorted) index.put(song.uri, song);
+            Map<String, LibraryIndex.Song> index = new HashMap<>(), paths = new HashMap<>();
+            for (LibraryIndex.Song song : sorted) {
+                index.put(song.uri, song);
+                if (!song.path.isEmpty()) paths.put(PhoneFolders.key(song.path), song);
+            }
             handler.post(() -> {
                 if (closed) return;
                 boolean first = songs.isEmpty();
                 songs = sorted;
                 arranged = null;
                 byUri = index;
+                byPath = paths;
                 loaded = true;
                 library.refresh(first);
                 showSong();
@@ -541,7 +547,22 @@ final class NativeShell {
         });
     }
 
-    List<LibraryView.Group> groups(LibraryView.Category by, String search) { return LibraryView.groups(songs, by, search, order::compare); }
+    List<LibraryView.Group> groups(LibraryView.Category by, String search) {
+        return by == LibraryView.Category.PLAYLISTS ? LibraryView.playlists(PlaylistStore.get(host).now(), byUri, byPath, search, order::compare)
+                : LibraryView.groups(songs, by, search, order::compare);
+    }
+
+    PlaylistDialogs playlists() { return playlists; }
+
+    void addToPlaylist(List<LibraryIndex.Song> chosen) { playlists.addSomewhere(chosen); }
+
+    List<Playlists.Playlist> sortedPlaylists() {
+        List<Playlists.Playlist> sorted = new ArrayList<>(PlaylistStore.get(host).now().all());
+        sorted.sort((a, b) -> order.compare(a.name(), b.name()));
+        return sorted;
+    }
+
+    void playlistsChanged() { library.refresh(false); }
 
     LibraryIndex.Song song(String uri) { return byUri.get(uri); }
 
@@ -734,6 +755,8 @@ final class NativeShell {
     void onDeleteResult(int request, int result, android.content.Intent data) { deleter.onResult(request, result, data); }
 
     private void afterDeleting(LibraryIndex.Song song, boolean deleted) {
+        PlaylistStore store = PlaylistStore.get(host);
+        if (deleted && store.now().contain(song)) store.change(lists -> lists.forget(song));
         if (closed) {
             if (deleted) LibraryStore.get(host).forget(song);
             return;

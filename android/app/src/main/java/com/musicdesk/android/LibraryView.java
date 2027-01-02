@@ -1,6 +1,7 @@
 package com.musicdesk.android;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -13,8 +14,8 @@ import java.util.Set;
 /** Which songs of the library a list shows. The page has the same rules in web/player.js. Free of Android classes, for JUnit. */
 final class LibraryView {
     enum Category {
-        SONGS, ARTISTS, ALBUMS, FOLDERS, FAVORITES, RECENT;
-        boolean grouped() { return this == ARTISTS || this == ALBUMS || this == FOLDERS; }
+        SONGS, PLAYLISTS, FAVORITES, ARTISTS, ALBUMS, FOLDERS, RECENT;
+        boolean grouped() { return this == PLAYLISTS || this == ARTISTS || this == ALBUMS || this == FOLDERS; }
     }
 
     /** How the user wants the songs to be sorted. */
@@ -40,6 +41,8 @@ final class LibraryView {
         /** Empty for songs that have no artist or album. */
         final String name;
         final List<LibraryIndex.Song> songs = new ArrayList<>();
+        /** Songs of a playlist that are hidden or cannot be read now. */
+        int missing;
         Group(String key, String name) { this.key = key; this.name = name; }
     }
 
@@ -116,8 +119,25 @@ final class LibraryView {
             String key = full.trim().toLowerCase(Locale.ROOT);
             groups.computeIfAbsent(key, missing -> new Group(key, by == Category.FOLDERS ? lastPart(full) : full.trim())).songs.add(song);
         }
+        return find(groups.values(), words, order);
+    }
+
+    /** The user's own playlists, in which the songs keep the order of the playlist. */
+    static List<Group> playlists(Playlists playlists, Map<String, LibraryIndex.Song> byUri, Map<String, LibraryIndex.Song> byPath, String search,
+            Comparator<String> order) {
+        List<Group> groups = new ArrayList<>();
+        for (Playlists.Playlist each : playlists.all()) {
+            Group group = new Group(each.id, each.name());
+            group.songs.addAll(each.songs(byUri, byPath));
+            group.missing = each.entries().size() - group.songs.size();
+            groups.add(group);
+        }
+        return find(groups, search.trim().toLowerCase(Locale.ROOT), order);
+    }
+
+    private static List<Group> find(Collection<Group> groups, String words, Comparator<String> order) {
         List<Group> shown = new ArrayList<>();
-        for (Group group : groups.values()) {
+        for (Group group : groups) {
             boolean found = words.isEmpty() || contains(group.name, words);
             for (int i = 0; i < group.songs.size() && !found; i++) found = matches(group.songs.get(i), words);
             if (found) shown.add(group);

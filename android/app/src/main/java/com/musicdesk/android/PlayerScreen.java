@@ -227,6 +227,7 @@ final class PlayerScreen {
         Ui.add(menu, ui.say(R.string.song_details), shell::showDetails);
         LibraryIndex.Song song = shell.song(shell.currentUri());
         if (song != null) {  // it may have left the library while it plays
+            Ui.add(menu, ui.say(R.string.add_to_playlist), () -> shell.addToPlaylist(java.util.Collections.singletonList(song)));
             Ui.add(menu, ui.say(R.string.hide), () -> shell.hide(java.util.Collections.singletonList(song)));
             Ui.add(menu, ui.red(R.string.delete_file), () -> shell.askToDelete(song));
         }

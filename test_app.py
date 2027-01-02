@@ -532,7 +532,7 @@ class DesktopLauncherTests(unittest.TestCase):
                           for name in ("NativeShell.java", "LibraryScreen.java", "PlayerScreen.java", "QueuePanel.java",
                                        "LyricsPanel.java", "SongLyrics.java", "SongDeleter.java", "Ui.java",
                                        "SettingsScreen.java", "FolderChooser.java", "AppUpdater.java", "UpdateFile.java",
-                                       "Texts.java", "MusicPlaybackService.java"))
+                                       "Texts.java", "MusicPlaybackService.java", "PlaylistDialogs.java", "DragList.java"))
         self.assertNotRegex(screens, r"[\u4e00-\u9fff]")
         # These also report to the page, where i18n.js translates; their notifications use the same texts as here.
         downloads = (main / "java/com/musicdesk/android/DownloadService.java").read_text(encoding="utf-8")
@@ -550,7 +550,7 @@ class DesktopLauncherTests(unittest.TestCase):
         self.assertIn("R.string.delete, () -> deleter.delete(song))", shell)
         # Hiding several songs at once must never become deleting several files.
         bar = re.findall(r"addChoice\(R\.string\.\w+, shell::(\w+)\)", (java / "LibraryScreen.java").read_text(encoding="utf-8"))
-        self.assertEqual(bar, ["playAll", "playNext", "hide"])
+        self.assertEqual(bar, ["playAll", "playNext", "addToPlaylist", "hide"])
         # Songs restored or folders chosen in the settings must show up in the native list at once.
         activity = (java / "MainActivity.java").read_text(encoding="utf-8")
         publish = activity[activity.index("void publishTrackChunks("):]
