@@ -56,7 +56,7 @@ final class LyricsPanel {
         bar.setPadding(ui.dp(12), 0, ui.dp(12), 0);
         bar.addView(timing);
         if (!large) bar.addView(new View(ui.context), ui.size(0, 1, 1));
-        bar.addView(translation);
+        bar.addView(translation, ui.size(Ui.WRAP, Ui.WRAP, 0));
         view.addView(bar, ui.size(Ui.FILL, Ui.WRAP, 0));
 
         FrameLayout place = new FrameLayout(ui.context);
