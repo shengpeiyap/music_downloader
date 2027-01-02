@@ -30,7 +30,7 @@ final class PhoneMusic {
     /** Null when the list cannot be read, which is not the same as an empty phone. */
     @SuppressWarnings("deprecation")  // DATA is only read for the path; the files are opened by their address
     static List<PhoneFolders.Audio> list(Context context) {
-        String[] columns = {Media._ID, Media.DATA, Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.IS_MUSIC, Media.TRACK};
+        String[] columns = {Media._ID, Media.DATA, Media.DISPLAY_NAME, Media.DATE_MODIFIED, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.IS_MUSIC, Media.TRACK, Media.DURATION};
         if (!allowed(context)) return null;
         try (Cursor row = context.getContentResolver().query(SONGS, columns, null, null, Media.DATA)) {
             if (row == null) return null;
@@ -43,7 +43,7 @@ final class PhoneMusic {
                 files.add(new PhoneFolders.Audio(new LibraryIndex.Song(ContentUris.withAppendedId(SONGS, row.getLong(0)).toString(),
                         name, folder.substring(folder.indexOf(':') + 1), row.getLong(3),
                         text(row.getString(4), name.replaceFirst("(?i)\\.[^.]+$", "")), text(row.getString(5), "未知歌手"),
-                        text(row.getString(6), "未知专辑"), path).onTrack(Math.max(0, row.getInt(8))), row.getInt(7) != 0));
+                        text(row.getString(6), "未知专辑"), path).onTrack(Math.max(0, row.getInt(8))).lasting(Math.max(0, row.getLong(9))), row.getInt(7) != 0));
             }
             return files;
         } catch (RuntimeException unavailable) { return null; }

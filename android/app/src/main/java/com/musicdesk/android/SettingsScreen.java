@@ -36,7 +36,7 @@ final class SettingsScreen {
     final ScrollView view;
     private final LinearLayout column;
 
-    private Row translation, equalizer, preset, callAccess, scan, scanFolders, hidden, notifications, version;
+    private Row translation, equalizer, preset, callAccess, scan, scanFolders, brief, hidden, notifications, version;
     private LinearLayout bands, folders;
     private final SeekBar[] sliders = new SeekBar[BANDS.length];
     private final TextView[] levels = new TextView[BANDS.length];
@@ -371,6 +371,7 @@ final class SettingsScreen {
         folders = ui.stack(LinearLayout.VERTICAL);
         box.addView(folders);
         new Row(box, ui.say(R.string.add_folder), "", shell::chooseFolder).name.setTextColor(Ui.GREEN);
+        brief = new Row(box, ui.say(R.string.hide_short), "", this::chooseShortest);
         hidden = new Row(box, ui.say(R.string.hidden_title), "", this::chooseHidden);
         notifications = new Row(box, ui.say(R.string.notifications), "", host::openNotificationSettings);
         new Row(box, ui.say(R.string.app_access), ui.say(R.string.app_access_text), host::openAppSettings);
@@ -384,6 +385,20 @@ final class SettingsScreen {
         if (library.usesPhoneList()) shell.choosePhoneFolders(null);
         else if (library.hasChosenPhoneFolders() && PhoneMusic.allowed(host)) shell.choosePhoneFolders(Collections.emptyMap());
         else shell.findMusic();
+    }
+
+    private static final int[] SHORTEST = {0, 30, 60};
+
+    private CharSequence[] shortestNames() {
+        return new CharSequence[]{ui.say(R.string.short_shown), ui.say(R.string.shorter_than, SHORTEST[1]), ui.say(R.string.shorter_than, SHORTEST[2])};
+    }
+
+    private void chooseShortest() {
+        int now = Arrays.binarySearch(SHORTEST, LibraryStore.get(host).shortest());
+        ui.dialog(R.string.hide_short).setSingleChoiceItems(shortestNames(), now, (dialog, which) -> {
+            dialog.dismiss();
+            if (which != now && !host.hideShorter(SHORTEST[which])) shell.say(ui.say(R.string.not_saved));
+        }).setNegativeButton(ui.say(R.string.cancel), null).show();
     }
 
     private static final class Folder {
@@ -404,18 +419,21 @@ final class SettingsScreen {
         boolean allowed = PhoneMusic.allowed(host);
         LibraryStore library = LibraryStore.get(host);
         List<Folder> chosen = new ArrayList<>();
-        int[] hiddenSongs = {0};
+        int[] hiddenSongs = {0}, shorts = {0, 0};
         boolean[] scans = {false};
         // The library may be busy with writing a long list.
         shell.work(() -> {
             for (String address : library.savedFolders()) chosen.add(new Folder(address, library.isReadable(address)));
             chosen.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
             hiddenSongs[0] = library.hidden().length();
+            shorts[0] = library.shortest();
+            shorts[1] = library.tooShort();
             scans[0] = library.usesPhoneList();
         }, () -> {
             scan.say(ui.say(!scans[0] ? R.string.scan_off : allowed ? R.string.scan_on : R.string.scan_refused));
             scan.button.setChecked(scans[0]);
             scanFolders.show(scans[0]);
+            brief.say(shorts[0] == 0 ? ui.say(R.string.short_shown) : ui.say(R.string.short_hidden, ui.say(R.string.shorter_than, shorts[0]), shorts[1]));
             hidden.show(hiddenSongs[0] > 0);
             hidden.say(ui.say(R.string.hidden_count, hiddenSongs[0]));
             folders.removeAllViews();

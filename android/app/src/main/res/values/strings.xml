@@ -184,6 +184,15 @@
     <string name="remove_folder_title">从曲库移除这个文件夹？</string>
     <string name="remove_folder_text">%s\n\n里面的歌会离开曲库，手机里的文件不会被删除。以后可以再添加。</string>
     <string name="remove">移除</string>
+    <string name="hide_short">隐藏很短的音频</string>
+    <string name="short_shown">不隐藏</string>
+    <string name="shorter_than">%d 秒以内</string>
+    <string name="short_hidden">%1$s · 已隐藏 %2$d 个</string>
+    <string name="short_left_out">%d 个太短，不显示</string>
+    <string name="too_short">太短，不显示</string>
+    <string name="look_inside">查看</string>
+    <string name="look_inside_folder">查看“%s”里的歌曲</string>
+    <string name="back_to_folders">返回</string>
     <string name="hidden_title">已隐藏的歌曲</string>
     <string name="hidden_count">%d 首，点这里恢复</string>
     <string name="hidden_choose">选择要恢复的歌曲</string>

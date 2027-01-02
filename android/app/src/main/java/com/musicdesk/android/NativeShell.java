@@ -475,7 +475,18 @@ final class NativeShell {
     void findMusic() { host.findMusicFolders(); }
 
     void showPhoneFolders(JSONArray folders, boolean allowed) {
-        if (!closed) FolderChooser.show(ui, folders, allowed, host::openAppSettings, this::choosePhoneFolders);
+        if (!closed) FolderChooser.show(ui, folders, allowed, host::openAppSettings, this::showFolderSongs, this::choosePhoneFolders);
+    }
+
+    private void showFolderSongs(String folder, String name) {
+        List<LibraryIndex.Song> found = new ArrayList<>();
+        int[] shortest = {0};
+        work(() -> {
+            List<LibraryIndex.Song> there = LibraryStore.get(host).songsIn(folder);
+            if (there != null) found.addAll(there);
+            sort(found);
+            shortest[0] = LibraryStore.get(host).shortest();
+        }, () -> FolderChooser.showSongs(ui, name, found, shortest[0] * 1000L));
     }
 
     /** @param choices null stops using the phone's own list */

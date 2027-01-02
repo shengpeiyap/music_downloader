@@ -38,6 +38,8 @@ final class LibraryStore {
     private static final String PREF_SAVED_FOLDERS = "saved-folder-uris";
     /** Folders that were read to the end once. Only what appears in them later is new to the library. */
     private static final String PREF_READ_FOLDERS = "read-folder-uris";
+    /** In seconds; 0 shows everything. */
+    private static final String PREF_SHORTEST = "shortest-song-seconds";
     private static LibraryStore instance;
 
     private final Context context;
@@ -114,6 +116,32 @@ final class LibraryStore {
         return false;
     }
 
+    // ---- Very short audio ----
+
+    synchronized int shortest() { return preferences().getInt(PREF_SHORTEST, 0); }
+
+    /** Returns false when it could not be saved. Nothing is forgotten, so the songs are back as soon as it is 0 again. */
+    synchronized boolean hideShorter(int seconds) {
+        load();
+        if (!preferences().edit().putInt(PREF_SHORTEST, seconds).commit()) return false;
+        index.hideShorter(seconds * 1000L);
+        return true;
+    }
+
+    synchronized int tooShort() { load(); return index.tooShort(); }
+
+    /** What a screen that shows these songs has to add and take away. */
+    synchronized Changes changesSince(Set<String> shown) { load(); return changesSince(shown, Collections.emptyList()); }
+
+    private Changes changesSince(Set<String> shown, List<String> newFolders) {
+        Set<String> now = index.visibleAddresses();
+        List<LibraryIndex.Song> added = index.visible();
+        added.removeIf(song -> shown.contains(song.uri));
+        JSONArray gone = new JSONArray();
+        for (String uri : shown) if (!now.contains(uri)) gone.put(uri);
+        return new Changes(toJson(added), gone, newFolders);
+    }
+
     // ---- Songs ----
 
     /** The songs of the last visit, without those of folders that were removed since. */
@@ -186,15 +214,21 @@ final class LibraryStore {
             for (LibraryIndex.Song song : index.visible()) if (!song.path.isEmpty()) inLibrary.add(PhoneFolders.key(PhoneFolders.folderOf(song.path)));
             JSONArray folders = new JSONArray();
             try {
-                for (PhoneFolders.Folder folder : PhoneFolders.group(files)) {
+                for (PhoneFolders.Folder folder : PhoneFolders.group(files, shortest() * 1000L)) {
                     // What is in the library already must not leave it because of a guess.
                     boolean shown = usesPhoneList && phoneFolders.isChosen(folder.path) ? phoneFolders.shows(folder)
                             : inLibrary.contains(PhoneFolders.key(folder.path)) || phoneFolders.shows(folder);
-                    folders.put(new JSONObject().put("path", folder.path).put("songs", folder.songs).put("shown", shown));
+                    folders.put(new JSONObject().put("path", folder.path).put("songs", folder.songs).put("short", folder.brief).put("shown", shown));
                 }
             } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
             return folders;
         }
+    }
+
+    /** What is in one of these folders, by title; null when the list cannot be read. */
+    List<LibraryIndex.Song> songsIn(String folder) {
+        List<PhoneFolders.Audio> files = PhoneMusic.list(context);
+        return files == null ? null : PhoneFolders.songsIn(folder, files);
     }
 
     /** Whether folders were chosen before; the choice is kept while the phone's list is not used. */
@@ -229,7 +263,9 @@ final class LibraryStore {
             else if (files != null) {
                 Set<String> folders = new HashSet<>();
                 Map<String, Boolean> additions = new HashMap<>();
-                for (PhoneFolders.Folder folder : PhoneFolders.group(files)) {
+                Set<String> silent = new HashSet<>();  // with nothing to show yet, so not worth a message
+                for (PhoneFolders.Folder folder : PhoneFolders.group(files, shortest() * 1000L)) {
+                    if (folder.songs == 0) silent.add(folder.path);
                     if (!phoneFolders.shows(folder)) continue;
                     folders.add(PhoneFolders.key(folder.path));
                     if (!phoneFolders.isChosen(folder.path)) additions.put(folder.path, true);
@@ -237,7 +273,7 @@ final class LibraryStore {
                 if (!additions.isEmpty()) {
                     phoneFolders.choose(additions);
                     savePhoneFolders();
-                    for (String path : additions.keySet()) newFolders.add(path.substring(path.indexOf(':') + 1));
+                    for (String path : additions.keySet()) if (!silent.contains(path)) newFolders.add(path.substring(path.indexOf(':') + 1));
                 }
                 index.remove(PhoneFolders.gone(index.inFolder(PhoneMusic.PREFIX).values(), files));
                 List<LibraryIndex.Song> songs = new ArrayList<>();
@@ -256,12 +292,7 @@ final class LibraryStore {
                 index.add(songs, song -> newlyShown.contains(PhoneFolders.key(PhoneFolders.folderOf(song.path))) ? song.fileDate(now) : now);
             }
             saveIndex();
-            Set<String> now = index.visibleAddresses();
-            List<LibraryIndex.Song> added = index.visible();
-            added.removeIf(song -> shown.contains(song.uri));
-            JSONArray gone = new JSONArray();
-            for (String uri : shown) if (!now.contains(uri)) gone.put(uri);
-            return new Changes(toJson(added), gone, newFolders);
+            return changesSince(shown, newFolders);
         }
     }
 
@@ -339,6 +370,7 @@ final class LibraryStore {
         if (loaded) return;
         loaded = true;
         loadPhoneFolders();
+        index.hideShorter(shortest() * 1000L);
         index.add(read(indexFile()));
         index.hideAll(read(hiddenFile()));
     }
@@ -354,7 +386,7 @@ final class LibraryStore {
                 if (record == null || record.optString("uri").isEmpty()) continue;
                 LibraryIndex.Song song = new LibraryIndex.Song(record.optString("uri"), record.optString("name"), record.optString("folderPath"),
                         record.optLong("modified", -1), record.optString("title"), record.optString("artist"), record.optString("album"),
-                        record.optString("path", PhoneFolders.pathOfDocument(record.optString("uri"))), record.optLong("added")).onTrack(record.optInt("track", -1));
+                        record.optString("path", PhoneFolders.pathOfDocument(record.optString("uri"))), record.optLong("added")).onTrack(record.optInt("track", -1)).lasting(record.optLong("length", -1));
                 songs.add(song.added > 0 ? song : song.addedAt(song.fileDate(System.currentTimeMillis())));  // from before 0.5.0
             }
         } catch (IOException | JSONException missing) { /* the next scan fills it again */ }
@@ -379,7 +411,7 @@ final class LibraryStore {
         try {
             for (LibraryIndex.Song song : songs) {
                 JSONObject record = new JSONObject().put("uri", song.uri).put("name", song.name).put("folderPath", song.folderPath)
-                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album).put("added", song.added).put("track", song.track);
+                        .put("modified", song.modified).put("title", song.title).put("artist", song.artist).put("album", song.album).put("added", song.added).put("track", song.track).put("length", song.length);
                 // The address of a song from the phone's list does not tell where the file is.
                 if (song.uri.startsWith(PhoneMusic.PREFIX)) record.put("path", song.path);
                 records.put(record);
@@ -432,6 +464,7 @@ final class LibraryStore {
         @Override public LibraryIndex.Song read(LibraryScan.Entry entry, String uri, String folderPath) {
             String title = null, artist = null, album = null;
             int track = 0;
+            long length = 0;
             MediaMetadataRetriever metadata = new MediaMetadataRetriever();
             try {
                 metadata.setDataSource(context, Uri.parse(uri));
@@ -440,13 +473,15 @@ final class LibraryStore {
                 album = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
                 track = LibraryIndex.Song.place(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
                         metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER));
+                String duration = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (duration != null) length = Long.parseLong(duration);
             } catch (RuntimeException ignored) {
                 // The file name is still good enough when the tags cannot be read.
             } finally {
                 try { metadata.release(); } catch (IOException ignored) { }
             }
             return new LibraryIndex.Song(uri, entry.name, folderPath, entry.modified,
-                    text(title, entry.name.replaceFirst("(?i)\\.[^.]+$", "")), text(artist, "未知歌手"), text(album, "未知专辑")).onTrack(track);
+                    text(title, entry.name.replaceFirst("(?i)\\.[^.]+$", "")), text(artist, "未知歌手"), text(album, "未知专辑")).onTrack(track).lasting(length);
         }
 
         private static String text(String value, String fallback) { return value == null || value.trim().isEmpty() ? fallback : value; }

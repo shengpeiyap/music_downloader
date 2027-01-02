@@ -299,6 +299,19 @@ public final class MainActivity extends Activity {
         return true;
     }
 
+    /** @param seconds 0 shows everything again. False when it could not be saved. */
+    boolean hideShorter(int seconds) {
+        LibraryStore library = LibraryStore.get(this);
+        java.util.Set<String> shown = library.visibleAddresses();
+        if (!library.hideShorter(seconds)) return false;
+        folderExecutor.execute(() -> {
+            LibraryStore.Changes changes = library.changesSince(shown);
+            publishGoneSongs(changes.gone);
+            publishTrackChunks(changes.songs, true);
+        });
+        return true;
+    }
+
     /** One of Android's own questions, for example before it deletes a file. */
     void askAndroid(android.content.IntentSender question, int request) throws android.content.IntentSender.SendIntentException {
         startIntentSenderForResult(question, request, null, 0, 0, 0);
